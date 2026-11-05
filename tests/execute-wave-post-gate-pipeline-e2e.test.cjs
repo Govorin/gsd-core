@@ -54,6 +54,11 @@ function gitAddCommit(dir, message) {
   gitSync(['commit', '--allow-empty', '-m', message], dir);
 }
 
+// The fork's mn-verify-gate capability adds default-on advisory gates at this point (the
+// undeclared-exports report); the upstream pipeline under test is what is left once they are set apart.
+const FORK_CAP_ID = 'mn-verify-gate';
+const upstreamHooks = (hooks) => hooks.filter((h) => h.capId !== FORK_CAP_ID);
+
 // ─── GSD CLI runner ──────────────────────────────────────────────────────────
 
 /**
@@ -103,7 +108,7 @@ describe('A. loop render-hooks execute:wave:post — resolution', () => {
     const result = runTool(['loop', 'render-hooks', 'execute:wave:post', '--raw'], { cwd: dir });
     assert.strictEqual(result.status, 0, result.stderr);
     assert.deepStrictEqual(
-      result.parsed.activeHooks.map((hook) => [hook.capId, hook.check?.query]),
+      upstreamHooks(result.parsed.activeHooks).map((hook) => [hook.capId, hook.check?.query]),
       [['drift', 'verify.schema-drift'], ['drift', 'verify.codebase-drift'], ['ui', 'ui.safety-gate']],
     );
   });
@@ -122,8 +127,11 @@ describe('A. loop render-hooks execute:wave:post — resolution', () => {
     assert.strictEqual(env.point, 'execute:wave:post');
     assert.ok(Array.isArray(env.activeHooks), 'activeHooks must be an array');
     // Real registry: 3 gates (schema-drift blocking, codebase-drift non-blocking, ui-safety blocking)
-    assert.strictEqual(env.activeHooks.length, 3,
-      `expected 3 gates; got ${env.activeHooks.length}: ${JSON.stringify(env.activeHooks.map(h => h.capId || h.check?.query))}`);
+    assert.strictEqual(upstreamHooks(env.activeHooks).length, 3,
+      `expected 3 gates; got ${upstreamHooks(env.activeHooks).length}: ${JSON.stringify(env.activeHooks.map(h => h.capId || h.check?.query))}`);
+    // ...and the fork's report is on by default, advisory.
+    const forkGates = env.activeHooks.filter(h => h.capId === FORK_CAP_ID);
+    assert.deepStrictEqual(forkGates.map(h => [h.check?.query, h.blocking]), [['mn-undeclared-exports', false]]);
 
     // Verify the three expected gate queries
     const queries = env.activeHooks.map(h => h.check?.query);
@@ -137,7 +145,7 @@ describe('A. loop render-hooks execute:wave:post — resolution', () => {
     fs.mkdirSync(path.join(dir, '.planning'), { recursive: true });
     fs.writeFileSync(
       path.join(dir, '.planning', 'config.json'),
-      JSON.stringify({ workflow: { schema_drift_gate: false, ui_safety_gate: false } }),
+      JSON.stringify({ workflow: { schema_drift_gate: false, ui_safety_gate: false, undeclared_exports: false } }),
     );
 
     const r = runTool(['loop', 'render-hooks', 'execute:wave:post', '--raw'], { cwd: dir });
@@ -159,7 +167,7 @@ describe('A. loop render-hooks execute:wave:post — resolution', () => {
     // ui_safety_gate defaults to true so ui.safety-gate stays active
     fs.writeFileSync(
       path.join(dir, '.planning', 'config.json'),
-      JSON.stringify({ workflow: { schema_drift_gate: false, ui_safety_gate: true } }),
+      JSON.stringify({ workflow: { schema_drift_gate: false, ui_safety_gate: true, undeclared_exports: false } }),
     );
 
     const r = runTool(['loop', 'render-hooks', 'execute:wave:post', '--raw'], { cwd: dir });
@@ -577,8 +585,8 @@ describe('E. Full execute:wave:post pipeline — render-hooks then dispatch gate
     const envelope = step1.parsed;
 
     assert.strictEqual(envelope.point, 'execute:wave:post');
-    assert.strictEqual(envelope.activeHooks.length, 3,
-      `step1: expected 3 gates, got ${envelope.activeHooks.length}`);
+    assert.strictEqual(upstreamHooks(envelope.activeHooks).length, 3,
+      `step1: expected 3 gates, got ${upstreamHooks(envelope.activeHooks).length}`);
 
     // Confirm schema-drift gate is present and has correct metadata
     const schemaDriftHook = envelope.activeHooks.find(h => h.check?.query === 'verify.schema-drift');
