@@ -1784,7 +1784,7 @@ describe('bug #950: quick-task SUMMARY must carry status: complete', () => {
 
       assert.equal(audit(tmpDir).counts.uat_gaps, 1);
 
-      const result = ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', '01-UAT.md', '--milestone', 'v1.0', '--at', '2026-08-15']);
+      const result = ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', '01-UAT.md', '--milestone', 'v1.0', '--at', '2026-08-15', '--reason', 'device check']);
       assert.ok(result.success, `acknowledge must succeed. stderr: ${result.error}`);
 
       const after = audit(tmpDir);
@@ -1805,7 +1805,7 @@ describe('bug #950: quick-task SUMMARY must carry status: complete', () => {
 
       assert.equal(audit(tmpDir).counts.verification_gaps, 1);
 
-      const result = ack(tmpDir, ['--category', 'verification_gaps', '--phase', '01', '--file', '01-VERIFICATION.md', '--milestone', 'v1.0', '--at', '2026-08-15']);
+      const result = ack(tmpDir, ['--category', 'verification_gaps', '--phase', '01', '--file', '01-VERIFICATION.md', '--milestone', 'v1.0', '--at', '2026-08-15', '--reason', 'device check']);
       assert.ok(result.success, `acknowledge must succeed. stderr: ${result.error}`);
 
       const after = audit(tmpDir);
@@ -1923,7 +1923,7 @@ describe('bug #950: quick-task SUMMARY must carry status: complete', () => {
       const filePath = path.join(phaseDir, '01-UAT.md');
       fs.writeFileSync(filePath, '---\nstatus: gaps_found\n---\n# UAT\n\n## Gaps\n\n- truth: "something broke"\n  status: open\n');
 
-      assert.ok(ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', '01-UAT.md', '--milestone', 'v1.0', '--at', '2026-08-15']).success);
+      assert.ok(ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', '01-UAT.md', '--milestone', 'v1.0', '--at', '2026-08-15', '--reason', 'device check']).success);
       assert.equal(audit(tmpDir).counts.uat_gaps, 0, 'BEFORE edit: suppressed');
 
       const content = fs.readFileSync(filePath, 'utf-8').replace('status: gaps_found', 'status: human_needed');
@@ -1938,7 +1938,7 @@ describe('bug #950: quick-task SUMMARY must carry status: complete', () => {
       const filePath = path.join(phaseDir, '01-VERIFICATION.md');
       fs.writeFileSync(filePath, '---\nstatus: gaps_found\n---\n# Verification\n\nGaps found.\n');
 
-      assert.ok(ack(tmpDir, ['--category', 'verification_gaps', '--phase', '01', '--file', '01-VERIFICATION.md', '--milestone', 'v1.0', '--at', '2026-08-15']).success);
+      assert.ok(ack(tmpDir, ['--category', 'verification_gaps', '--phase', '01', '--file', '01-VERIFICATION.md', '--milestone', 'v1.0', '--at', '2026-08-15', '--reason', 'device check']).success);
       assert.equal(audit(tmpDir).counts.verification_gaps, 0, 'BEFORE edit: suppressed');
 
       const content = fs.readFileSync(filePath, 'utf-8').replace('status: gaps_found', 'status: human_needed');
@@ -2445,7 +2445,7 @@ describe('bug #950: quick-task SUMMARY must carry status: complete', () => {
       const filePath = path.join(phaseDir, '01-UAT.md');
       fs.writeFileSync(filePath, '---\nstatus: gaps_found\n---\n# UAT\n\n## Scenarios\n\n1. result: pending\n');
 
-      assert.ok(ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', '01-UAT.md', '--milestone', 'v1.0', '--at', '2026-08-15']).success);
+      assert.ok(ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', '01-UAT.md', '--milestone', 'v1.0', '--at', '2026-08-15', '--reason', 'device check']).success);
       let after = audit(tmpDir);
       assert.equal(after.counts.uat_gaps, 0, 'BEFORE: 1 pending scenario, suppressed');
 
@@ -2469,7 +2469,7 @@ describe('bug #950: quick-task SUMMARY must carry status: complete', () => {
       fs.mkdirSync(phaseDir, { recursive: true });
       const filePath = path.join(phaseDir, '01-UAT.md');
       fs.writeFileSync(filePath, '---\nstatus: gaps_found\n---\n# UAT\n\n## Gaps\n\n- truth: "x"\n  status: open\n');
-      assert.ok(ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', '01-UAT.md', '--milestone', 'v1.0', '--at', '2026-08-15']).success);
+      assert.ok(ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', '01-UAT.md', '--milestone', 'v1.0', '--at', '2026-08-15', '--reason', 'device check']).success);
 
       // All-clear case: the only item left is a previously-acknowledged one.
       const clearReport = runGsdTools(['audit-open'], tmpDir);
@@ -2755,7 +2755,7 @@ describe('#4802: acknowledge refuses targets whose frontmatter fails to parse', 
     fs.writeFileSync(filePath, before, 'utf-8');
     fs.writeFileSync(path.join(ctxDir, '01-01-PLAN.md'), '# Plan\n');
 
-    const result = ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', 'CONTEXT.md', '--milestone', 'v1.0']);
+    const result = ack(tmpDir, ['--category', 'uat_gaps', '--phase', '01', '--file', 'CONTEXT.md', '--milestone', 'v1.0', '--reason', 'device check']);
     assert.ok(!result.success, `acknowledge must refuse; stdout: ${result.output}\nstderr: ${result.error}`);
     assert.strictEqual(fs.readFileSync(filePath, 'utf-8'), before,
       'the file must be byte-identical — no splice may discard frontmatter');

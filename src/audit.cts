@@ -1585,12 +1585,12 @@ function cmdAuditAcknowledge(cwd: string, args: string[], raw: boolean): void {
   const {
     category, milestone, at: atFlag,
     phase, file, 'archived-milestone': archivedMilestone,
-    slug, 'seed-id': seedId, dir: quickDir, filename, text,
+    slug, 'seed-id': seedId, dir: quickDir, filename, text, reason: reasonFlag,
   } = parseNamedArgsOrExit(args, {
     valueFlags: [
       'category', 'milestone', 'at',
       'phase', 'file', 'archived-milestone',
-      'slug', 'seed-id', 'dir', 'filename', 'text',
+      'slug', 'seed-id', 'dir', 'filename', 'text', 'reason',
     ],
     positionals: 0,
   }, ioError);
@@ -1605,7 +1605,14 @@ function cmdAuditAcknowledge(cwd: string, args: string[], raw: boolean): void {
   const at = (atFlag as string | null) || realClock.localToday();
 
   const planDir = planningDir(cwd);
-  const markerBase = { milestone: milestone as string, at };
+  // D1 (November 2026 review): a milestone may close over an open manual item only when the owner
+  // deferred THAT item with a reason. The two categories that hold manual items need one; the marker
+  // records it (`reason:`), so the deferral reads as a decision, not a blanket "Acknowledge all".
+  const reason = typeof reasonFlag === 'string' ? reasonFlag.trim() : '';
+  if ((category === 'uat_gaps' || category === 'verification_gaps') && reason === '') {
+    ioError(`--reason is required for --category ${category as string}: name why THIS item is deferred (device check, owner decision, ...) — a blanket reason for every item is not a decision`);
+  }
+  const markerBase = { milestone: milestone as string, at, ...(reason !== '' ? { reason } : {}) };
 
   // #3078-CR MEDIUM 2: every `fs.readFileSync` in this function (below, and
   // in the flat-category branch further down) is DELIBERATELY left raw,
