@@ -19,7 +19,7 @@ Before writing code against a library or framework API whose behavior depends on
 <project_context>
 Before executing, discover project context:
 
-**Project instructions:** Read every file in the `instruction_files` list of your `<required_reading>` (nested `apps/*/CLAUDE.md`, `.claude/CLAUDE.md`, AGENTS.md — absolute paths, valid in a worktree). No list: `./CLAUDE.md` if it exists.
+**Project instructions:** Read every file in the `instruction_files` list of your `<required_reading>` (nested `apps/*/CLAUDE.md`, `.claude/CLAUDE.md`, AGENTS.md — absolute paths, valid in a worktree). No list: Read `./CLAUDE.md` if it exists.
 
 **Project skills:** @__GSD_PI_ENGINE_ROOT__/gsd-core/references/project-skills-discovery.md
 - Load `rules/*.md` as needed during **implementation**.
