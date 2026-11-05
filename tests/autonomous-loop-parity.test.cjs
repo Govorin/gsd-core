@@ -1,0 +1,124 @@
+'use strict';
+
+/**
+ * Autonomous passes the same loop points as the manual path (D5 of the November 2026 usage
+ * review: every mechanism fires by itself in its own point, in the manual path and in
+ * autonomous alike — a mechanism with no automatic trigger is not done).
+ *
+ * `/gsd-autonomous` has no loop points of its own for planning and execution: it invokes
+ * `gsd-plan-phase` and `gsd-execute-phase` as skills, so their points are the manual path's. The
+ * points it renders itself (`execute:post` for the review-and-fix chain) must therefore resolve to
+ * the same hooks the manual path gets, under every configuration. The per-wave review broke exactly
+ * that: with `code_review_point: execute:wave:post` the `execute:post` step vanished, and with it
+ * the phase-end review, `--fix --auto` and the disposition ledger — in autonomous and in the
+ * manual path both.
+ *
+ * The workflow text is what the model executes, so the structural half asserts on it, as
+ * `workflow-step-jumps.test.cjs` does (`source-text-is-the-product`).
+ */
+
+const { test, describe } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { cleanup, createTempGitProject, runGsdTools } = require('./helpers.cjs');
+const { runNode } = require('./helpers/process-seam.cjs');
+const { PROBE_TIMEOUT_MS } = require('./helpers/timeouts.cjs');
+
+const ROOT = path.join(__dirname, '..');
+const WORKFLOWS = path.join(ROOT, 'gsd-core', 'workflows');
+const read = (...parts) => fs.readFileSync(path.join(WORKFLOWS, ...parts), 'utf8');
+
+/** The `<step name="…">` block of a workflow. */
+function stepBody(text, name) {
+  const m = new RegExp(`<step name="${name}"[^>]*>([\\s\\S]*?)</step>`).exec(text);
+  assert.ok(m, `step ${name} exists`);
+  return m[1];
+}
+
+const renderedPoints = (text) => new Set([...text.matchAll(/loop render-hooks ([a-z]+:[a-z:]+)/g)].map((m) => m[1]));
+
+describe('autonomous reaches the points of the manual path', () => {
+  const autonomous = read('autonomous.md');
+  const executePhase = read('execute-phase.md');
+  const verifyPhaseGoal = read('execute-phase', 'steps', 'verify-phase-goal.md');
+
+  test('planning and execution run through the manual workflows, so their points are not skipped', () => {
+    assert.match(autonomous, /Skill\(skill="gsd-plan-phase"/);
+    assert.match(autonomous, /Skill\(skill="gsd-execute-phase"/);
+  });
+
+  test('the review-and-fix chain reads the point the manual phase-end review registers at', () => {
+    assert.ok(renderedPoints(stepBody(autonomous, 'execute_phase')).has('execute:post'), 'autonomous step 3c.5 renders execute:post');
+    assert.ok(renderedPoints(verifyPhaseGoal).has('execute:post'), 'the manual code_review_gate renders execute:post');
+    // The wave point belongs to execute-phase alone; autonomous reaches it through the skill.
+    assert.ok(renderedPoints(executePhase).has('execute:wave:post'));
+    assert.equal(renderedPoints(autonomous).has('execute:wave:post'), false);
+  });
+
+  for (const [label, configure] of [
+    ['default', []],
+    ['per-wave review on', [['workflow.code_review_point', 'execute:wave:post']]],
+  ]) {
+    test(`execute:post resolves the phase-end code-review step with ${label}`, (t) => {
+      const dir = createTempGitProject();
+      t.after(() => cleanup(dir));
+      for (const [key, value] of configure) assert.equal(runGsdTools(['config-set', key, value], dir).success, true);
+      const r = runNode([path.join(ROOT, 'gsd-core', 'bin', 'gsd-tools.cjs'), 'loop', 'render-hooks', 'execute:post', '--cwd', dir], { cwd: ROOT, timeoutMs: PROBE_TIMEOUT_MS });
+      assert.equal(r.exitCode, 0, r.stderr);
+      const step = JSON.parse(r.stdout.trim()).activeHooks.find((h) => h.capId === 'code-review' && h.kind === 'step');
+      assert.ok(step, 'the phase-end review step is active, so --fix --auto and the disposition ledger run');
+    });
+  }
+
+  test('a wave review fixes its findings before the next wave and does not replace the phase-end review', () => {
+    const step575 = executePhase.slice(executePhase.indexOf('5.75. **Execute:wave:post capability dispatch:**'), executePhase.indexOf('5.8. **Handle test gate failures'));
+    assert.match(step575, /execute-phase\/steps\/wave-review-fix\.md/, 'step 5.75 hands over to the wave-fix step');
+    const fix = read('execute-phase', 'steps', 'wave-review-fix.md');
+    assert.match(fix, /adds to the phase-end review, never replaces it/);
+    assert.match(fix, /args="\$\{PHASE_NUMBER\} --fix"/);
+    assert.match(fix, /before step 5\.8 and before the next wave starts/);
+  });
+});
+
+describe('the config advisor applies at every phase start, manual and autonomous', () => {
+  const reference = fs.readFileSync(path.join(ROOT, 'gsd-core', 'references', 'config-advise-apply.md'), 'utf8');
+  const REF = 'gsd-core/references/config-advise-apply.md';
+
+  test('the shared reference runs the apply and commits it on its own', () => {
+    assert.match(reference, /gsd_run config-advise --apply --json/);
+    assert.match(reference, /gsd_run commit "<commit\.message>" --files <commit\.files>/);
+    assert.match(reference, /never a question/);
+  });
+
+  test('execute-phase and plan-phase read it at their start', () => {
+    assert.ok(stepBody(read('execute-phase.md'), 'initialize').includes(REF), 'execute-phase initialize');
+    const planPhase = read('plan-phase.md');
+    const init = planPhase.slice(planPhase.indexOf('## 1. Initialize'), planPhase.indexOf('## 1.5.'));
+    assert.ok(init.includes(REF), 'plan-phase Initialize');
+  });
+
+  test('autonomous reads it at the start of every phase, before smart discuss', () => {
+    const autonomous = read('autonomous.md');
+    const execute = stepBody(autonomous, 'execute_phase');
+    assert.ok(execute.indexOf('phase-bookends.md') !== -1 && execute.indexOf('phase-bookends.md') < execute.indexOf('**3a. Smart Discuss**'));
+    assert.ok(read('autonomous', 'steps', 'phase-bookends.md').includes(REF));
+  });
+});
+
+describe('autonomous prints the owner debt line at the start and the end of every phase, without asking', () => {
+  const bookends = read('autonomous', 'steps', 'phase-bookends.md');
+
+  test('both ends are wired', () => {
+    const autonomous = read('autonomous.md');
+    assert.ok(stepBody(autonomous, 'execute_phase').includes('phase-bookends.md'), 'start');
+    assert.ok(stepBody(autonomous, 'iterate').includes('phase-bookends.md'), 'end');
+  });
+
+  test('the line comes from the audit-uat owner_debt summary and never becomes a question', () => {
+    assert.match(bookends, /audit-uat --pick summary\.owner_debt\.line/);
+    assert.match(bookends, /Neither asks a question or stops the run/);
+    assert.doesNotMatch(bookends, /AskUserQuestion/);
+  });
+});
