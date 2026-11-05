@@ -1069,7 +1069,7 @@ const capabilities = {
           "execute:wave:post"
         ],
         "default": "execute:post",
-        "description": "Loop point at which the code-review step registers — execute:post reviews once per phase (default); execute:wave:post reviews once per completed wave, scoped to that wave's diff."
+        "description": "Whether the review also runs after each completed wave — execute:post (default) reviews once per phase, at its end; execute:wave:post adds a review per completed wave, scoped to that wave's diff, with its findings fixed before the next wave. The phase-end review, its --fix --auto chain and the REVIEW-DISPOSITION ledger run in both."
       },
       "code_review.window_lenses": {
         "type": "string",
@@ -1106,7 +1106,6 @@ const capabilities = {
         ],
         "supportsReviewerLanes": true,
         "when": "workflow.code_review",
-        "pointFrom": "workflow.code_review_point",
         "onError": "skip"
       },
       {
@@ -6362,7 +6361,6 @@ const byLoopPoint = {
         ],
         "supportsReviewerLanes": true,
         "when": "workflow.code_review",
-        "pointFrom": "workflow.code_review_point",
         "onError": "skip"
       },
       {
@@ -7144,7 +7142,7 @@ const configSchema = {
     "owner": "code-review",
     "type": "enum",
     "default": "execute:post",
-    "description": "Loop point at which the code-review step registers — execute:post reviews once per phase (default); execute:wave:post reviews once per completed wave, scoped to that wave's diff.",
+    "description": "Whether the review also runs after each completed wave — execute:post (default) reviews once per phase, at its end; execute:wave:post adds a review per completed wave, scoped to that wave's diff, with its findings fixed before the next wave. The phase-end review, its --fix --auto chain and the REVIEW-DISPOSITION ledger run in both.",
     "values": [
       "execute:post",
       "execute:wave:post"
