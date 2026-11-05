@@ -1,35 +1,74 @@
 /**
  * Instruction Files — every project-instruction file an executor or reviewer must read.
  *
- * An agent that is told "read ./CLAUDE.md" reads one file relative to ITS cwd. In a
- * monorepo the rules live in `apps/<app>/CLAUDE.md` and `.claude/CLAUDE.md`, and a
- * worktree outside the orchestrator's cwd sees none of them. The list is therefore
- * built here, from the planning root (never from a process cwd), as absolute paths:
+ * An agent told "read ./CLAUDE.md" reads one file relative to ITS cwd. In a monorepo the rules
+ * live in `apps/<app>/CLAUDE.md` and `.claude/CLAUDE.md`, and a worktree outside the orchestrator's
+ * tree sees none of them. The list is therefore built here, from the planning root (never from a
+ * process cwd), as absolute paths, in PRIORITY order — the order a cap cuts from the end:
  *
- *   1. every CLAUDE.md / .claude/CLAUDE.md / AGENTS.md from the git root down to the
- *      planning root (outermost first, so the most specific file is read last);
- *   2. nested ones under the planning root (bounded depth and count, vendored and
- *      build directories skipped);
- *   3. the configured `claude_md_path`.
+ *   1. CLAUDE.md / .claude/CLAUDE.md / AGENTS.md from the git root down to the planning root
+ *      (outermost first, so the most specific file is read last);
+ *   2. the configured `claude_md_path` (a deliberate choice of the owner, never the first thing cut);
+ *   3. nested files under the planning root, shallowest first, then by path — not an alphabetical
+ *      walk into the first deep directory.
  *
- * Pure filesystem reads, no config access: the caller passes `claude_md_path`.
+ * Every candidate is confined (`tryWithinRoot`, realpath): it must resolve inside the git root, or
+ * inside a root the project trusts for global paths (`agent_skills_security.trusted_global_roots`).
+ * A path that resolves elsewhere — `claude_md_path: /etc/passwd`, a CLAUDE.md symlinked out of the
+ * tree — is dropped, reported in `dropped` and on stderr. Two names for one file (AGENTS.md ->
+ * CLAUDE.md) take one place. A file over `INSTRUCTION_FILE_LARGE_BYTES` is listed but marked
+ * `large`: read its headings only (an AGENTS.md can be 100 KB+).
+ *
+ * The cap never cuts silently: `truncated` is the number of valid files left out.
+ *
+ * Pure filesystem reads, no config access: the caller passes `claude_md_path` and the trusted roots.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { tryWithinRoot, PathAcceptance } from './security.cjs';
 
 /** File names that carry instructions, per directory. */
 export const INSTRUCTION_FILE_NAMES: readonly string[] = ['CLAUDE.md', '.claude/CLAUDE.md', 'AGENTS.md'];
 
 /** How deep below the planning root the nested scan descends. */
 export const NESTED_SCAN_MAX_DEPTH = 3;
-/** Hard cap on the whole list — a prompt line, not a corpus. */
+/** Hard cap on the whole list — a prompt block, not a corpus. */
 export const INSTRUCTION_FILES_MAX = 24;
+/** Above this a file is `large`: headings only. */
+export const INSTRUCTION_FILE_LARGE_BYTES = 40 * 1024;
+/** Directories the nested scan visits at most (a monorepo is wide; the scan is not a crawl). */
+const NESTED_SCAN_MAX_DIRS = 5000;
 
 const SKIPPED_DIRS: ReadonlySet<string> = new Set([
   'node_modules', '.git', '.planning', 'dist', 'build', 'out', 'target', 'vendor',
   'coverage', '.next', '.nuxt', '.venv', 'venv', '__pycache__', '.turbo', '.nx', '.worktrees',
 ]);
+
+export interface DroppedInstructionFile {
+  path: string;
+  reason: 'outside-root' | 'unreadable';
+}
+
+export interface InstructionFilesResult {
+  /** Absolute posix paths, priority order, at most `INSTRUCTION_FILES_MAX`. */
+  files: string[];
+  /** The subset of `files` over `INSTRUCTION_FILE_LARGE_BYTES`: headings only. */
+  large: string[];
+  /** Valid files the cap left out. */
+  truncated: number;
+  /** Candidates refused by the confinement check. */
+  dropped: DroppedInstructionFile[];
+}
+
+export interface InstructionFilesOptions {
+  /** Canonical roots (`loadTrustedGlobalRoots`) an absolute path may live under besides the git root. */
+  trustedRoots?: readonly string[];
+  /** Receives one line per dropped candidate; defaults to stderr. */
+  warn?: (message: string) => void;
+  /** Cap override (tests). */
+  max?: number;
+}
 
 function isFile(p: string): boolean {
   try {
@@ -68,9 +107,12 @@ function ancestorDirs(root: string): string[] {
   }
 }
 
-function nestedFiles(root: string, found: string[], cap: number): void {
+/** Nested instruction files below `root`, shallowest first, then by path. */
+function nestedFiles(root: string): string[] {
+  const found: Array<{ depth: number; file: string }> = [];
+  let visited = 0;
   const walk = (dir: string, depth: number): void => {
-    if (depth > NESTED_SCAN_MAX_DEPTH || found.length >= cap) return;
+    if (depth > NESTED_SCAN_MAX_DEPTH || visited >= NESTED_SCAN_MAX_DIRS) return;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -79,39 +121,88 @@ function nestedFiles(root: string, found: string[], cap: number): void {
     }
     entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
-      if (found.length >= cap) return;
       if (!entry.isDirectory() || SKIPPED_DIRS.has(entry.name) || entry.name.startsWith('.')) continue;
+      visited += 1;
       const sub = path.join(dir, entry.name);
-      for (const file of instructionFilesIn(sub)) {
-        if (found.length < cap) found.push(file);
-      }
+      for (const file of instructionFilesIn(sub)) found.push({ depth, file });
       walk(sub, depth + 1);
     }
   };
   walk(root, 1);
+  found.sort((a, b) => a.depth - b.depth || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
+  return found.map((f) => f.file);
+}
+
+export function resolveInstructionFiles(
+  planningRoot: string,
+  claudeMdPath?: string | null,
+  options: InstructionFilesOptions = {},
+): InstructionFilesResult {
+  const root = path.resolve(planningRoot);
+  const empty: InstructionFilesResult = { files: [], large: [], truncated: 0, dropped: [] };
+  if (!isDir(root)) return empty;
+
+  const max = options.max ?? INSTRUCTION_FILES_MAX;
+  const warn = options.warn ?? ((message: string): void => { process.stderr.write(`${message}\n`); });
+  const ancestors = ancestorDirs(root);
+  const boundary = ancestors[0] ?? root;
+  const trusted = options.trustedRoots ?? [];
+
+  const dropped: DroppedInstructionFile[] = [];
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  let reachable = 0;
+
+  const consider = (file: string): void => {
+    const inside = tryWithinRoot(file, boundary, PathAcceptance.AbsoluteInsideRoot)
+      ?? trusted.map((r) => tryWithinRoot(file, r, PathAcceptance.AbsoluteInsideRoot)).find((r) => r !== null)
+      ?? null;
+    if (inside === null) {
+      dropped.push({ path: toPosix(file), reason: 'outside-root' });
+      warn(`[instruction-files] dropped ${toPosix(file)}: resolves outside ${toPosix(boundary)} and trusted_global_roots`);
+      return;
+    }
+    if (seen.has(inside)) return;
+    seen.add(inside);
+    reachable += 1;
+    valid.push(toPosix(file));
+  };
+
+  for (const dir of ancestors) for (const file of instructionFilesIn(dir)) consider(file);
+  if (claudeMdPath) {
+    const configured = path.resolve(root, claudeMdPath);
+    if (isFile(configured)) consider(configured);
+  }
+  for (const file of nestedFiles(root)) consider(file);
+
+  const files = valid.slice(0, max);
+  const large = files.filter((f) => {
+    try {
+      return fs.statSync(f).size > INSTRUCTION_FILE_LARGE_BYTES;
+    } catch {
+      return false;
+    }
+  });
+  return { files, large, truncated: reachable - files.length, dropped };
+}
+
+/** Absolute, posix-separated, de-duplicated, confined instruction file paths for `planningRoot`. */
+export function collectInstructionFiles(
+  planningRoot: string,
+  claudeMdPath?: string | null,
+  options: InstructionFilesOptions = {},
+): string[] {
+  return resolveInstructionFiles(planningRoot, claudeMdPath, options).files;
 }
 
 /**
- * Absolute, posix-separated, de-duplicated instruction file paths for `planningRoot`.
- * `claudeMdPath` (the `claude_md_path` config value) is resolved against the root when relative.
+ * The prompt block an orchestrator pastes into an agent's prompt: one `- path` line per file
+ * (`large` ones say headings only), and a line when the cap cut files. Empty when there are none.
  */
-export function collectInstructionFiles(planningRoot: string, claudeMdPath?: string | null): string[] {
-  const root = path.resolve(planningRoot);
-  if (!isDir(root)) return [];
-  const ordered: string[] = [];
-  for (const dir of ancestorDirs(root)) ordered.push(...instructionFilesIn(dir));
-  nestedFiles(root, ordered, INSTRUCTION_FILES_MAX);
-  if (claudeMdPath) {
-    const configured = path.resolve(root, claudeMdPath);
-    if (isFile(configured)) ordered.push(configured);
-  }
-  const seen = new Set<string>();
-  const unique: string[] = [];
-  for (const file of ordered) {
-    const key = toPosix(file);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    unique.push(key);
-  }
-  return unique.slice(0, INSTRUCTION_FILES_MAX);
+export function renderInstructionFilesBlock(result: InstructionFilesResult): string {
+  if (result.files.length === 0) return '';
+  const largeSet = new Set(result.large);
+  const lines = result.files.map((f) => (largeSet.has(f) ? `- ${f} (large: read headings only)` : `- ${f}`));
+  if (result.truncated > 0) lines.push(`- (${result.truncated} more instruction file(s) not listed — the list is capped at ${INSTRUCTION_FILES_MAX})`);
+  return `<instruction_files>\nRead every file below; follow them as project rules.\n${lines.join('\n')}\n</instruction_files>`;
 }

@@ -25,7 +25,24 @@ import configLoader = require('./config-loader.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- capability-ledger.cjs is an export= CommonJS module
 import capabilityLedger = require('./capability-ledger.cjs');
 import { findProjectRoot } from './project-root.cjs';
-import { collectInstructionFiles } from './instruction-files.cjs';
+import { resolveInstructionFiles, renderInstructionFilesBlock } from './instruction-files.cjs';
+
+/**
+ * TC-1 / CR-3: the instruction-file list as init fields — the paths, the headings-only subset, how
+ * many the cap cut, what confinement refused, and the ready-to-paste `<instruction_files>` block.
+ */
+function instructionFilesFields(cwd: string, config: { claude_md_path?: unknown }): Record<string, unknown> {
+  const r = resolveInstructionFiles(cwd, config.claude_md_path as string | null, {
+    trustedRoots: loadTrustedGlobalRoots(config),
+  });
+  return {
+    instruction_files: r.files,
+    instruction_files_large: r.large,
+    instruction_files_truncated: r.truncated,
+    instruction_files_dropped: r.dropped,
+    instruction_files_block: renderInstructionFilesBlock(r),
+  };
+}
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- model-resolver.cjs is an export= CommonJS module
 import modelResolver = require('./model-resolver.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- phase-locator.cjs is an export= CommonJS module
@@ -1155,7 +1172,7 @@ function cmdInitExecutePhase(
     verifier_enabled: config.verifier,
     // TC-1: every CLAUDE.md/AGENTS.md from the git root to the planning root, nested ones and
     // claude_md_path — absolute, built from the planning root (a worktree's cwd sees none of them).
-    instruction_files: collectInstructionFiles(cwd, config.claude_md_path as string | null),
+    ...instructionFilesFields(cwd, config),
 
     phase_found: !!phaseInfo,
     // #2376: absolute (anchored on cwd/project_root), not orchestrator-cwd-relative —
@@ -2212,7 +2229,7 @@ function cmdInitCodeReview(
   const result: Record<string, unknown> = {
     commit_docs: config.commit_docs,
     // TC-1 / CR-3: the same list the executor reads — the reviewer judges against these rules.
-    instruction_files: collectInstructionFiles(cwd, config.claude_md_path as string | null),
+    ...instructionFilesFields(cwd, config),
 
     phase_found: !!phaseInfo,
     // #2376: absolute — see comment on phase_dir in cmdInitExecutePhase.
