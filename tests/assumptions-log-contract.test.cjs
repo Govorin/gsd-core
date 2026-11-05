@@ -1,5 +1,3 @@
-// allow-test-rule: source-text-is-the-product — researcher, planner and plan-checker are prompts; their .md text IS what the runtime loads
-
 /**
  * The Assumptions Log is read by the planner and held by the plan-checker (I4 / S15).
  *

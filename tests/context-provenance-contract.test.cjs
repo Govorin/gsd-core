@@ -1,5 +1,3 @@
-// allow-test-rule: source-text-is-the-product — discuss auto mode and plan-checker are prompts; their .md text IS what the runtime loads
-
 /**
  * A default is not an owner decision (I3 / S16).
  *

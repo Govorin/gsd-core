@@ -1,5 +1,3 @@
-// allow-test-rule: source-text-is-the-product — the workflows and references are prompts; their .md text IS what the runtime loads
-
 /**
  * Discuss-bypass routing (I1 + I2): where the signal from `init` is acted on.
  *

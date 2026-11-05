@@ -1,5 +1,3 @@
-// allow-test-rule: source-text-is-the-product — pattern-mapper and plan-checker are prompts; their .md text IS what the runtime loads
-
 /**
  * Import, do not copy (TC-3 / S7).
  *

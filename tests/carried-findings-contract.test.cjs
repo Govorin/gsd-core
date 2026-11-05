@@ -1,5 +1,3 @@
-// allow-test-rule: source-text-is-the-product — the carried-findings reference, planner and plan-checker are prompts; their .md text IS what the runtime loads
-
 /**
  * The planner and plan-checker read deferred findings (CR-6 / S11).
  *

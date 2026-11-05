@@ -1,5 +1,3 @@
-// allow-test-rule: source-text-is-the-product — plan-checker and the source-grounding reference are prompts; their .md text IS what the runtime loads
-
 /**
  * The ADR-22 source-grounding pass runs in the ordinary plan-checker (TC-6 / S9).
  *
