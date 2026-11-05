@@ -95,7 +95,6 @@ flowchart LR
   end
   u_step_execute_phase["execute_phase"]
   u_section_blocking_gates("§ blocking-gates")
-  u_section_human_needed("§ human-needed")
   p_execute_post -.-> c_execute_post_code_review_skill_code_review
   p_execute_post -.-> c_execute_post_refactor_trigger_command_refactor_evaluate
   p_execute_post -.-> c_execute_post_retro_command_retro_stage
@@ -113,7 +112,6 @@ flowchart LR
   u_section_blocking_gates -->|"через autonomous/steps/blocking-gates.md"| p_ship_pre
   u_section_blocking_gates -->|"через autonomous/steps/blocking-gates.md"| p_verify_pre
   u_step_execute_phase -.-> w_gsd_core_workflows_transition_md
-  u_section_human_needed -.-> w_gsd_core_workflows_transition_md
   classDef missing fill:#fdecea,stroke:#d33,stroke-dasharray:4 3
   classDef unparsed fill:#f5f5f5,stroke:#999999,stroke-dasharray:4 3,color:#555
   classDef conditional fill:#fff8e1,stroke:#b28704

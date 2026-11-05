@@ -160,6 +160,8 @@ import verificationMod = require('./verification.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- verify.cjs is an export= CommonJS module
 import verifyMod = require('./verify.cjs');
 const { readVerificationStatus, VERIFICATION_STATUS, findVerificationStatusError } = verificationMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- deferred-verification.cjs is an export= CommonJS module
+import deferredVerificationMod = require('./deferred-verification.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- plan-dependency-graph.cjs is an export= CommonJS module
 import planDependencyGraphMod = require('./plan-dependency-graph.cjs');
 const { computeHaltPropagation, buildSummaryFileIndex, isSummaryFileHalted, isSummaryFileBlocked } = planDependencyGraphMod;
@@ -6503,7 +6505,20 @@ function auditArtifactWarnings(cwd: string, phaseFullDir: string): string[] {
   return out;
 }
 
-function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
+/**
+ * `phase complete <N> [--defer-human "<reason>"]`.
+ *
+ * `--defer-human` closes the phase in ROADMAP/STATE while its manual items stay
+ * open (D1 of the November 2026 review: a phase is never blocked on a human;
+ * only the milestone close waits for the list). The report is NOT rewritten —
+ * it stays `human_needed` / `passed_unattested`, so the owner never calls the
+ * phase passed, `audit-open` keeps listing the items, and `complete-milestone`
+ * asks for a reason per item. The reason lands in STATE.md's Deferred
+ * Verification table. Only those two statuses can be deferred: `gaps_found`,
+ * `stale` and `missing` still block (an automatable gap is not the owner's to
+ * defer).
+ */
+function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { deferHuman?: string } = {}): void {
   const directoryContext = phaseDirectoryOptions(cwd);
   if (!phaseNum) {
     error('phase number required for phase complete');
@@ -6783,6 +6798,7 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
   // still refresh state.json's `updated_at` (design doc §40 row 26).
   let anyPlanningWrite = false;
 
+  let deferredHuman: { reason: string; items: number } | null = null;
   const verificationBlocked = withPlanningLock(cwd, () => {
     // #3311: completing a phase while a live milestone claim (phase + session)
     // holds a DIFFERENT phase means two sessions are working two phases against
@@ -6825,8 +6841,20 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
         `verification staleness check could not complete for phase ${phaseNum} — routed as not-stale, but this was not actually verified (#3057)`,
       );
     }
-    if (verificationStatus.status !== VERIFICATION_STATUS.PASSED) {
+    const deferrable = opts.deferHuman !== undefined
+      && (verificationStatus.status === VERIFICATION_STATUS.HUMAN_NEEDED
+        || verificationStatus.status === VERIFICATION_STATUS.PASSED_UNATTESTED);
+    if (verificationStatus.status !== VERIFICATION_STATUS.PASSED && !deferrable) {
       return verificationStatus;
+    }
+    if (deferrable) {
+      deferredHuman = { reason: opts.deferHuman as string, items: verificationStatus.open_manual_items ?? 0 };
+      warnings.push(
+        `phase ${phaseNum} closed with ${deferredHuman.items} manual item(s) deferred (${deferredHuman.reason}) — ` +
+          'the report stays human_needed; the milestone close asks for a reason per item (audit-open)',
+      );
+    } else if (opts.deferHuman !== undefined) {
+      warnings.push(`--defer-human ignored: phase ${phaseNum} verification has no open manual item to defer`);
     }
 
     // #5118 (no write before the error): the transaction below writes ROADMAP,
@@ -7958,6 +7986,14 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
           preservationWarnings.push({ field, reason: 'preserved-over-disagreeing-derived' });
         }
 
+        if (deferredHuman) {
+          // The disclosure record of a deferral (the report itself stays human_needed).
+          stateContent = deferredVerificationMod.recordDeferredVerification(stateContent, {
+            phase: phaseNum,
+            reason: deferredHuman.reason,
+          });
+        }
+
         writes.push({ filePath: statePath, before: originalStateContent, after: stateContent });
         // #3685 / #3691: normalize both sides before comparing (same
         // transitionCore-regenerated-section artifact cmdMilestoneComplete
@@ -8042,6 +8078,7 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
     // would break a shipped output contract. Absent when the line is clean.
     ...(reqLineWarningCode ? { requirements_line_warning: { code: reqLineWarningCode } } : {}),
     verification_stale_check_indeterminate: staleCheckIndeterminate,
+    ...(deferredHuman ? { deferred_human: deferredHuman } : {}),
     milestone_conflict: milestoneConflict,
     preservation_warnings: preservationWarnings,
   };

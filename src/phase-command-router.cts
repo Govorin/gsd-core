@@ -46,7 +46,7 @@ interface PhaseHandlers {
     allocation?: 'nested' | 'sibling',
   ) => void;
   cmdPhaseRemove: (cwd: string, phaseNum: string, opts: { force: boolean }, raw: boolean) => void;
-  cmdPhaseComplete: (cwd: string, phaseNum: string | undefined, raw: boolean) => void;
+  cmdPhaseComplete: (cwd: string, phaseNum: string | undefined, raw: boolean, opts?: { deferHuman?: string }) => void;
   cmdPhaseUatPassed: (cwd: string, phaseNum: string | undefined, raw: boolean, opts?: { policy?: { requireVerification?: boolean; uatOnly?: boolean } }) => void;
   cmdPhaseListPlans: (cwd: string, phaseNum: string | undefined, raw: boolean) => void;
 }
@@ -202,6 +202,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }: RoutePhaseCommandOp
         // family already accepts --phase). An unrecognized flag is a usage
         // error, not "Phase --phase not found".
         let phaseNum: string | null = null;
+        let deferHuman: string | undefined;
         for (let i = 2; i < args.length; i++) {
           if (args[i] === '--phase') {
             phaseNum = args[++i];
@@ -209,6 +210,13 @@ function routePhaseCommand({ phase, args, cwd, raw, error }: RoutePhaseCommandOp
               return makeInvalidArgs('--phase', '--phase requires a value') as never;
           } else if (args[i].startsWith('--phase=')) {
             phaseNum = args[i].slice(8);
+          } else if (args[i] === '--defer-human' || args[i].startsWith('--defer-human=')) {
+            // Close the phase with its manual items still open; the reason is recorded
+            // in STATE.md's Deferred Verification table and is required.
+            const reason = args[i] === '--defer-human' ? args[++i] : args[i].slice('--defer-human='.length);
+            if (reason === undefined || reason.trim() === '' || reason.startsWith('--'))
+              return makeInvalidArgs('--defer-human', '--defer-human requires a non-empty reason') as never;
+            deferHuman = reason.trim();
           } else if (args[i] === '--raw') {
             continue;
           } else if (args[i].startsWith('--')) {
@@ -219,7 +227,7 @@ function routePhaseCommand({ phase, args, cwd, raw, error }: RoutePhaseCommandOp
         }
         if (!phaseNum)
           return makeInvalidArgs('--phase', 'phase number required (positional or --phase N)') as never;
-        phase.cmdPhaseComplete(cwd, phaseNum, raw);
+        phase.cmdPhaseComplete(cwd, phaseNum, raw, deferHuman !== undefined ? { deferHuman } : undefined);
         return { ok: true as const, data: null };
       },
       'uat-passed': (_ctx: Record<string, unknown>): { ok: true; data: null } => {

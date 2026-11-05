@@ -195,6 +195,13 @@ node gsd-tools.cjs phase remove <phase> [--force]
 # is not on disk — see "Phase SUMMARY artifact check" below.
 node gsd-tools.cjs phase complete <phase>
 
+# Close a phase whose manual items are still open (`human_needed`, or a `passed` written over open
+# items = `passed_unattested`). The reason is required. The phase advances in ROADMAP/STATE, STATE.md's
+# `## Deferred Verification` table gets the phase's row (state, resume command, reason), and the report
+# is NOT rewritten: it stays `human_needed`, so `audit-open` keeps listing the items and the milestone
+# close, not the phase, waits for the owner. `gaps_found`, `stale` and a missing report still refuse.
+node gsd-tools.cjs phase complete <phase> --defer-human "<reason>"
+
 # Evaluate HUMAN-UAT results for a phase (markdown-aware; ignores false-positive contexts)
 # Returns JSON: { passed, uat_files[], verification_files[], checks[], blockers[], policy }
 # Exit 0 when passed, 1 when not (#5170); a phase it cannot read is error() with empty stdout

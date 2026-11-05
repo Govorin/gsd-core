@@ -443,6 +443,7 @@
       "decision-coverage-support.cjs",
       "decision-tree.cjs",
       "decisions.cjs",
+      "deferred-verification.cjs",
       "diagrams-check.cjs",
       "diagrams-command-router.cjs",
       "discuss-bypass.cjs",

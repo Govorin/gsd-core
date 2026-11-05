@@ -1367,6 +1367,8 @@ interface RouteResultContext {
   message?: string;
   /** #4817: the stale diagnostic's detail — which artifacts the report never covered, and whether a covered file also changed. */
   staleDetail?: StaleDetail;
+  /** Open manual items of a `human_needed` / `passed_unattested` report. */
+  openManualItems?: number;
 }
 
 /** At most this many uncovered artifact names are spelled out in `next_action`; the rest are counted. */
@@ -1412,6 +1414,7 @@ function routeResult(status: VerificationStatus, ctx: RouteResultContext): Verif
     ...(detail && detail.uncovered.length > 0 ? { uncovered_artifacts: detail.uncovered } : {}),
     ...(detail && detail.moved.length > 0 ? { moved_files: detail.moved } : {}),
     ...(ctx.staleCheckIndeterminate ? { staleCheckIndeterminate: true } : {}),
+    ...(ctx.openManualItems !== undefined && ctx.openManualItems > 0 ? { open_manual_items: ctx.openManualItems } : {}),
   };
 }
 
@@ -2115,6 +2118,12 @@ interface VerificationStatusResult {
    */
   staleCheckIndeterminate?: boolean;
   /**
+   * How many `human_verification` / `behavior_unverified_items` entries are still open — present only on
+   * `human_needed` and `passed_unattested`, and only when above zero. The count `phase complete
+   * --defer-human` records.
+   */
+  open_manual_items?: number;
+  /**
    * #4817: on a `stale` result for a legacy (v1/v2) report, the current phase plans/summaries the report
    * never declared in `covered_files` (phase-relative file names, sorted). Omitted when there are none, so
    * "a covered file changed" and "an artifact was never covered" are distinguishable. v3+ reports cannot
@@ -2384,12 +2393,18 @@ function readVerificationStatus(
 
   // The word `passed` is not proof: a report that still lists open manual
   // items passes only when the phase's UAT attests them.
-  if (reportStatus === VERIFICATION_STATUS.PASSED && unattestedManualItemCount(phaseDir, located.content) > 0) {
-    return route(VERIFICATION_STATUS.PASSED_UNATTESTED, { staleCheckIndeterminate });
+  if (reportStatus === VERIFICATION_STATUS.PASSED) {
+    const unattested = unattestedManualItemCount(phaseDir, located.content);
+    if (unattested > 0) {
+      return route(VERIFICATION_STATUS.PASSED_UNATTESTED, { staleCheckIndeterminate, openManualItems: unattested });
+    }
   }
 
   // 3. Route the writer-set member through the one table.
-  return route(reportStatus, { staleCheckIndeterminate });
+  return route(reportStatus, {
+    staleCheckIndeterminate,
+    ...(reportStatus === VERIFICATION_STATUS.HUMAN_NEEDED ? { openManualItems: openManualItemCount(located.content) } : {}),
+  });
 }
 
 interface IsPhaseCompleteDeps {

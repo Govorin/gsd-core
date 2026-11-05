@@ -346,6 +346,7 @@ build/
 /gsd-core/bin/lib/check-command-router.cjs
 /gsd-core/bin/lib/check-auto-mode.cjs
 /gsd-core/bin/lib/decision-coverage-support.cjs
+/gsd-core/bin/lib/deferred-verification.cjs
 /gsd-core/bin/lib/gate-args.cjs
 /gsd-core/bin/lib/gate-config.cjs
 /gsd-core/bin/lib/gate-decision-coverage-plan.cjs
