@@ -522,21 +522,6 @@ issue:
   fix_hint: "Move token validation to API route handler per Architectural Responsibility Map"
 ```
 
-**Example — non-security mismatch (warning):**
-```yaml
-issue:
-  dimension: architectural_tier_compliance
-  severity: warning
-  required_property: "Each capability sits in its Responsibility Map tier"
-  description: "Task places data formatting in API tier, but Architectural Responsibility Map assigns it to Frontend Server"
-  plan: "02"
-  task: 1
-  capability: "Date/currency formatting for display"
-  expected_tier: "Frontend Server (SSR)"
-  actual_tier: "API / Backend"
-  fix_hint: "Consider moving display formatting to frontend server per Architectural Responsibility Map"
-```
-
 ## Dimension 8: Nyquist Compliance
 
 **Question:** Is every task's completion decided by an automated check that can fail?
@@ -667,6 +652,7 @@ issue:
    a. Find the corresponding PLAN.md that creates/modifies this file
    b. Verify the plan's action section references the analog file from PATTERNS.md
    c. Check that the plan's approach aligns with the extracted pattern (imports, auth, error handling)
+   d. Where PATTERNS.md marks a symbol **Import**, the plan must import it, not re-declare it; where it carries an **Extract** card (analog shape already in ≥2 places), the plan must schedule the extraction, not add a copy
 3. For files in `## No Analog Found`, verify the plan references RESEARCH.md patterns instead
 4. For `## Shared Patterns`, verify all applicable plans include the cross-cutting concern
 
@@ -675,6 +661,7 @@ issue:
 - Plan uses a different pattern than the one mapped in PATTERNS.md without justification
 - Shared pattern (auth, error handling) missing from a plan that creates a file it applies to
 - Plan references an analog that does not exist in the codebase
+- Plan copies a symbol PATTERNS.md marks **Import**, or adds another copy of an **Extract** shape (BLOCKER when the plan itself adds the third copy)
 
 **Example — pattern not referenced:**
 ```yaml
@@ -688,16 +675,15 @@ issue:
   fix_hint: "Add analog reference and pattern excerpts to plan action section"
 ```
 
-**Example — shared pattern missing:**
+**Example — copy instead of import:**
 ```yaml
 issue:
   dimension: pattern_compliance
   severity: warning
-  required_property: "Plans reusing a PATTERNS.md shared pattern reference it"
-  description: "Plan 01-02 creates a controller but does not include the shared auth middleware pattern from PATTERNS.md"
+  required_property: "A symbol PATTERNS.md marks Import is imported, never re-declared"
+  description: "Plan 01-02 re-declares AppError; PATTERNS.md marks it Import from ../utils/errors"
   file: "01-02-PLAN.md"
-  shared_pattern: "Authentication"
-  fix_hint: "Add auth middleware pattern from PATTERNS.md ## Shared Patterns to plan"
+  fix_hint: "Import AppError; delete the local declaration"
 ```
 
 ## Dimension: Verify Command Format Sanity (#1478, #1479)
