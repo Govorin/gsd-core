@@ -119,3 +119,44 @@ describe('every CONTEXT.md writer without a DISCUSSION-LOG stamps itself', () =>
     assert.equal(detectDiscussBypass({ phaseHeading: 'X', files: ['01-CONTEXT.md'], contextText: template }), null);
   });
 });
+
+describe('smart discuss starts from an existing hand-written CONTEXT.md instead of overwriting it (CR-01)', () => {
+  const smart = read('gsd-core', 'references', 'autonomous-smart-discuss.md');
+  const existing = section(smart, '**Existing CONTEXT.md of THIS phase', '## Sub-step 2');
+
+  test('it reads the existing file in full and builds its starting decisions from it', () => {
+    assert.match(existing, /Read `\$\{phase_dir\}\/\$\{padded_phase\}-CONTEXT\.md`\s+in full before anything else/);
+    assert.match(existing, /every `D-NN`/);
+  });
+
+  test('the existing decision is the recommended answer and the rewrite drops none silently', () => {
+    assert.match(existing, /the recommended answer to a question the file already decides is \*\*that decision\*\*/);
+    assert.match(existing, /same `D-NN` ids/);
+    assert.match(existing, /dropping none silently/);
+  });
+
+  test('the infrastructure shortcut never replaces an existing file', () => {
+    assert.match(existing, /Infrastructure detection \(below\) does NOT apply/);
+    assert.match(smart, /\*\*If infrastructure-only \(and no CONTEXT\.md exists for this phase\):\*\*/);
+  });
+});
+
+describe('the plan-phase step does not repeat itself or ask where it must not (WR-01)', () => {
+  const step = read('gsd-core', 'workflows', 'plan-phase', 'steps', 'discuss-bypass.md');
+
+  test('it states the signal is silent for skip_discuss and for plans, so reviews, gaps and re-plans never ask', () => {
+    assert.match(step, /silent when `workflow\.skip_discuss` is on and when the phase has PLAN files/);
+    assert.match(step, /`--reviews`,\s+`--gaps` and every re-plan never reach this step/);
+  });
+
+  test('an inserted phase planned without discussion gets a stamped CONTEXT.md that is the record', () => {
+    assert.match(step, /\*\*Mode:\*\* Owner chose to plan without discussion \(\{date\}\)/);
+    assert.match(step, /is why the question is not asked again on the next run/);
+    const stamped = '# Phase 2.1 - Context\n\n**Status:** Ready\n**Mode:** Owner chose to plan without discussion (2026-11-06)\n';
+    assert.equal(detectDiscussBypass({ phaseHeading: 'X (INSERTED)', files: ['02.1-CONTEXT.md'], contextText: stamped }), null);
+  });
+
+  test('assumptions mode relabels option 1 as section 4 does', () => {
+    assert.match(step, /"Gather context \(assumptions mode\)" when `DISCUSS_MODE` is `assumptions`/);
+  });
+});
