@@ -330,8 +330,8 @@ describe('broken-windows: markFixed', () => {
 // ---------------------------------------------------------------------------
 
 describe('broken-windows: parse/render roundtrip property', () => {
-  const arbKind = fc.constantFrom('stub', 'todo', 'fixme', 'skipped-test', 'lint-warning', 'unmet-truth', 'unrun-verify', 'deviation');
-  const arbStatus = fc.constantFrom('open', 'waived', 'fixed');
+  const arbKind = fc.constantFrom('stub', 'todo', 'fixme', 'skipped-test', 'lint-warning', 'unmet-truth', 'unrun-verify', 'deviation', 'polish');
+  const arbStatus = fc.constantFrom('open', 'waived', 'fixed', 'deferred');
   const arbPhase = fc.integer({ min: 1, max: 99 }).map(n => String(n));
   const arbText = fc.string({ minLength: 1, maxLength: 80 }).map(s => s.replace(/[\r\n\t|]/g, ' ').trim() || 'x');
 
@@ -347,6 +347,8 @@ describe('broken-windows: parse/render roundtrip property', () => {
     // survive parse/render identically, which is exactly the distinction
     // validateEntryShape/renderLedger have to get right.
     milestoneCase: fc.constantFrom('absent', 'null', 'string'),
+    // S10: severity and fingerprint are optional like milestone -- absent must stay absent.
+    findingCase: fc.constantFrom('absent', 'present'),
   }).map((e) => ({
     id: e.id,
     kind: e.kind,
@@ -355,21 +357,24 @@ describe('broken-windows: parse/render roundtrip property', () => {
     line: e.id % 2 === 0 ? null : e.id * 10,
     description: e.description,
     status: e.status,
-    reason: e.status === 'waived' ? 'justified' : '',
+    reason: e.status === 'waived' || e.status === 'deferred' ? 'justified' : '',
     recorded_at: '2026-07-19T00:00:00Z',
-    resolved_at: e.status === 'open' ? null : '2026-07-19T01:00:00Z',
+    resolved_at: e.status === 'open' || e.status === 'deferred' ? null : '2026-07-19T01:00:00Z',
     ...(e.milestoneCase === 'absent' ? {} : { milestone: e.milestoneCase === 'null' ? null : 'v2.0' }),
+    ...(e.findingCase === 'absent' ? {} : { severity: 'warning', fingerprint: 'wr:0123456789' }),
   }));
 
   const arbLedger = fc.array(arbEntry, { maxLength: 6 }).map((entries) => {
     const open = entries.filter(e => e.status === 'open').length;
     const waived = entries.filter(e => e.status === 'waived').length;
     const fixed = entries.filter(e => e.status === 'fixed').length;
+    const deferred = entries.filter(e => e.status === 'deferred').length;
     return {
       schema_version: 1,
       open_count: open,
       waived_count: waived,
       fixed_count: fixed,
+      deferred_count: deferred,
       total_count: entries.length,
       last_updated: '2026-07-19T00:00:00Z',
       entries,
@@ -2118,3 +2123,95 @@ describe('#5418: parseLedger counts mismatch names the table-only / JSON-only ro
   });
 });
 
+
+// ---------------------------------------------------------------------------
+// S10 (CR-4 = CU-1): a review finding outside the fix scope is recorded `deferred`
+// ---------------------------------------------------------------------------
+
+describe('broken-windows: the deferred status and the review vocabulary (S10)', () => {
+  const { windowOutcome, listWindows, recordWindows, entryFingerprint } = brokenWindowsLib;
+  const NOW = { now: '2026-11-06T00:00:00.000Z' };
+  const FP = 'wr:0123456789';
+
+  test('a deferred window needs a reason and does not count as open', () => {
+    const base = emptyLedger(NOW.now);
+    assert.throws(
+      () => appendWindow(base, makeEntry({ kind: 'polish', status: 'deferred' }), NOW),
+      reasonIs(REASON.WINDOWS_APPEND_MISSING_FIELD),
+    );
+    const { ledger, entry } = appendWindow(base, makeEntry({ kind: 'polish', status: 'deferred', reason: 'not selected by fix scope (info)', severity: 'info', fingerprint: FP }), NOW);
+    assert.equal(entry.status, 'deferred');
+    assert.deepEqual([ledger.open_count, ledger.deferred_count, ledger.total_count], [0, 1, 1]);
+    assert.equal(openCount(ledger), 0, 'a deferred finding never blocks ship');
+  });
+
+  test('the ledger round-trips a deferred entry with its severity and fingerprint', () => {
+    const { ledger } = appendWindow(emptyLedger(NOW.now), makeEntry({ kind: 'polish', status: 'deferred', reason: 'r', severity: 'info', fingerprint: FP }), NOW);
+    const back = parseLedger(renderLedger(ledger));
+    assert.deepEqual([back.entries[0].status, back.entries[0].severity, back.entries[0].fingerprint, back.deferred_count], ['deferred', 'info', FP, 1]);
+  });
+
+  test('a ledger written before the status existed (no deferred_count) still parses', () => {
+    const raw = renderLedger(appendWindow(emptyLedger(NOW.now), makeEntry(), NOW).ledger).replace(/^deferred_count: \d+\n/m, '');
+    assert.equal(parseLedger(raw).deferred_count, 0);
+  });
+
+  test('a ledger whose deferred_count disagrees with its entries is refused', () => {
+    const { ledger } = appendWindow(emptyLedger(NOW.now), makeEntry({ status: 'deferred', reason: 'r' }), NOW);
+    const raw = renderLedger(ledger).replace('deferred_count: 1', 'deferred_count: 0');
+    assert.throws(() => parseLedger(raw), reasonIs(REASON.WINDOWS_LEDGER_MALFORMED));
+  });
+
+  test('fixed and waive both resolve a deferred entry', () => {
+    const { ledger } = appendWindow(emptyLedger(NOW.now), makeEntry({ status: 'deferred', reason: 'r' }), NOW);
+    assert.equal(markFixed(ledger, 1, NOW).entries[0].status, 'fixed');
+    assert.equal(markWaived(ledger, 1, 'accepted', NOW).entries[0].status, 'waived');
+  });
+
+  test('windowOutcome names every status in the review vocabulary', () => {
+    assert.deepEqual(
+      ['fixed', 'waived', 'deferred', 'open'].map((status) => windowOutcome({ status })),
+      ['patched', 'wontfix', 'deferred', 'backlog'],
+    );
+  });
+
+  test('listWindows defaults to the unresolved entries and filters by phase and status', () => {
+    let ledger = emptyLedger(NOW.now);
+    for (const [phase, status] of [['1', 'open'], ['1', 'deferred'], ['2', 'open']]) {
+      ledger = appendWindow(ledger, makeEntry({ phase, status, ...(status === 'deferred' ? { reason: 'r' } : {}) }), NOW).ledger;
+    }
+    ledger = markFixed(ledger, 1, NOW);
+    assert.deepEqual(listWindows(ledger).map((e) => [e.id, e.outcome]), [[2, 'deferred'], [3, 'backlog']]);
+    assert.deepEqual(listWindows(ledger, { phase: '2' }).map((e) => e.id), [3]);
+    assert.deepEqual(listWindows(ledger, { statuses: ['fixed'] }).map((e) => e.outcome), ['patched']);
+  });
+
+  test('entryFingerprint reads the structured field, else the description suffix, else null', () => {
+    assert.equal(entryFingerprint({ description: 'x', fingerprint: FP }), FP);
+    assert.equal(entryFingerprint({ description: `window review a WR-01: t [${FP}]` }), FP);
+    assert.equal(entryFingerprint({ description: 'plain' }), null);
+  });
+
+  test('recordWindows records a fingerprint once however often it is settled, and closes fixed ids', (t) => {
+    const tmp = createTempDir('bw-record-');
+    t.after(() => cleanup(tmp));
+    const input = makeEntry({ kind: 'polish', status: 'deferred', reason: 'r', severity: 'info', fingerprint: FP });
+    const first = recordWindows(tmp, { append: [input, input] });
+    assert.deepEqual([first.appended.length, first.alreadyRecorded], [1, 1], 'a duplicate inside one batch is skipped');
+    const second = recordWindows(tmp, { append: [input] });
+    assert.deepEqual([second.appended.length, second.alreadyRecorded], [0, 1]);
+    const closed = recordWindows(tmp, { append: [], fixedIds: [1, 1, 99] });
+    assert.deepEqual(closed.fixed, [1], 'an id already resolved or unknown is skipped, not an error');
+    const listed = JSON.parse(runGsdTools(['windows', 'list', '--status', 'all'], tmp).output);
+    assert.deepEqual(listed.entries.map((e) => [e.id, e.outcome, e.severity, e.fingerprint]), [[1, 'patched', 'info', FP]]);
+  });
+
+  test('windows list: unresolved by default, a bad --status is a usage error', (t) => {
+    const tmp = createTempDir('bw-list-');
+    t.after(() => cleanup(tmp));
+    assert.equal(runGsdTools(['windows', 'append', '--kind', 'polish', '--phase', '3', '--description', 'naming', '--status', 'deferred', '--reason', 'not selected by fix scope (info)', '--severity', 'info', '--fingerprint', FP], tmp).success, true);
+    const listed = JSON.parse(runGsdTools(['windows', 'list'], tmp).output);
+    assert.deepEqual(listed.entries.map((e) => [e.phase, e.status, e.outcome, e.reason]), [['3', 'deferred', 'deferred', 'not selected by fix scope (info)']]);
+    assert.equal(runGsdTools(['windows', 'list', '--status', 'nonsense'], tmp).success, false);
+  });
+});

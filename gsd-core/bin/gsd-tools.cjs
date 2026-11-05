@@ -3525,7 +3525,7 @@ function dispatchOverlayCapabilityCommand({ command, args, cwd, raw, error, load
   }
 
   function routeWindows({ args, cwd, raw, error }) {
-    // windows status | append | waive | fixed  (issue #1950)
+    // windows status | list | append | waive | fixed  (issue #1950)
     // All subcommands emit JSON; `--raw` is accepted for forward-compat with
     // capture-stdout hooks but is a no-op (output shape is JSON in both modes).
     const subcommand = args[1];
@@ -3533,6 +3533,8 @@ function dispatchOverlayCapabilityCommand({ command, args, cwd, raw, error, load
     try {
       if (subcommand === 'status') {
         brokenWindows.cmdWindowsStatus(cwd, { raw });
+      } else if (subcommand === 'list') {
+        brokenWindows.cmdWindowsList(cwd, rest, { raw });
       } else if (subcommand === 'append') {
         brokenWindows.cmdWindowsAppend(cwd, rest, { raw });
       } else if (subcommand === 'waive') {
@@ -3541,7 +3543,7 @@ function dispatchOverlayCapabilityCommand({ command, args, cwd, raw, error, load
         brokenWindows.cmdWindowsMarkFixed(cwd, rest, { raw });
       } else {
         error(
-          `Unknown windows subcommand: ${subcommand || '(none)'}. Available: status, append, waive, fixed`,
+          `Unknown windows subcommand: ${subcommand || '(none)'}. Available: status, list, append, waive, fixed`,
           ERROR_REASON.SDK_UNKNOWN_COMMAND,
         );
       }
