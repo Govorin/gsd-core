@@ -306,6 +306,16 @@ export const VERIFY_COMMAND_ALIASES: CommandAlias[] = [
     "mutation": true
   },
   {
+    // Read-only (CR-5): the project's `workflow.verify_gates.lint` command, or
+    // why there is none. The post-merge gate reads it; nothing is recorded.
+    "canonical": "verify.lint-command",
+    "aliases": [
+      "verify lint-command"
+    ],
+    "subcommand": "lint-command",
+    "mutation": false
+  },
+  {
     // Read-only (LG-01): does the installed executor grant the tools a plan
     // names? `/gsd-quick` reads `status` before its executor spawn.
     "canonical": "verify.tool-preflight",

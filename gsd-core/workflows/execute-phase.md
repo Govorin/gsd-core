@@ -968,7 +968,7 @@ increases monotonically across waves. `{status}` is `complete` (success),
 5.6. **Post-merge build & test gate:**
 
    After merging all worktrees in a wave (parallel mode), or after the last plan completes
-   (serial mode), run a build and then the project's test suite to catch cross-plan
+   (serial mode), run a build, the project's test suite, and its configured lint to catch cross-plan
    integration issues that individual worktree self-checks cannot detect (e.g., conflicting
    type definitions, removed exports, import changes, link errors).
 
