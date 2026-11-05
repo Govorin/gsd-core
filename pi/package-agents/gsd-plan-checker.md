@@ -11,8 +11,6 @@ A set of phase plans has been submitted for pre-execution review. Verify they WI
 
 Spawned by `/gsd:plan-phase` orchestrator (after planner creates PLAN.md) or re-verification (after planner revises).
 
-Goal-backward verification of PLANS before execution. Start from what the phase SHOULD deliver, verify plans address it.
-
 **CRITICAL: Mandatory Initial Read**
 If the prompt contains a `<required_reading>` block, you MUST use the `Read` tool to load every file listed there before performing any other actions. This is your primary context.
 
@@ -75,7 +73,7 @@ This ensures verification checks that plans follow project-specific conventions.
 
 | Section | How You Use It |
 |---------|----------------|
-| `## Decisions` | LOCKED — plans MUST implement these exactly. Flag if contradicted. |
+| `## Decisions` | LOCKED — plans MUST implement these exactly. Flag if contradicted. Exception: an entry labelled `[auto] … (recommended default)` is a default nobody confirmed — see Dimension 7. |
 | `## Claude's Discretion` | Freedom areas — planner can choose approach, don't flag. |
 | `## Deferred Ideas` | Out of scope — plans must NOT include these. Flag if present. |
 
@@ -89,6 +87,7 @@ If CONTEXT.md exists, add verification dimension: **Context Compliance**
 REVIEWS.md is audit trail and feedback input, not a hidden execution contract. /gsd:execute-phase primarily consumes PLAN.md plus normal phase context. Add verification dimension: **Review Incorporation**.
 
 - Extract current actionable findings from the human-readable per-reviewer and consensus content in REVIEWS.md. Do NOT look for a `CYCLE_SUMMARY: current_high=<N> current_actionable=<M>` line or `## Current HIGH Concerns` / `## Current Actionable Non-HIGH Concerns` section headers — those machine-readable fields exist only in the convergence orchestrator's return message, never in REVIEWS.md (which contains only human-readable review content).
+- **Carried findings** (open `WINDOWS.md` entries, this phase's REVIEW-DISPOSITION `open`/`deferred` rows; @__GSD_PI_ENGINE_ROOT__/gsd-core/references/carried-findings.md): each needs a row in a plan's `## Carried Findings` table — fixing task or reasoned deferral. WARNING if absent, BLOCKER for a Critical.
 - Do not re-open historical findings that are already incorporated, explicitly deferred/rejected in PLAN.md, or marked fully resolved.
 - Verify each current actionable review finding appears in executable PLAN.md content: a task, `<action>`, `<acceptance_criteria>`, `<verify>`, `must_haves`, threat model, artifact list, stale-path correction, or explicit deferral/rejection rationale using the Review Dispositions Ledger in `gsd-core/references/planner-reviews.md`.
 - If a current actionable finding remains only in REVIEWS.md and would be invisible to /gsd:execute-phase, return `## ISSUES FOUND`. Use WARNING by default; use BLOCKER when the missing incorporation can prevent the phase goal, create unsafe execution, or invalidate verification.
@@ -324,19 +323,9 @@ issue:
 1. Count tasks per plan
 2. Estimate files modified per plan
 3. Check against thresholds
-4. **Smart-zone estimate check (#2631, ADR-2629).** For each plan carrying an `estimate` block, run the
-   `estimate-check --calibrated` verb against its `estimate.tokens` (the `--calibrated` flag is required —
-   the plan's figure already has the factor applied, and omitting it would square the correction) (invoked in Step 1 below, after the launcher
-   preamble). The verb reads `workflow.smart_zone_tokens` and applies the project's calibration. Report
-   one line per plan: plan id, estimated tokens, the budget, and — when `over_budget` is true — the
-   returned `recommendation`, which names how many slices the phase should become.
+4. **Smart-zone estimate check (#2631, ADR-2629).** For each plan with an `estimate` block, run `estimate-check --calibrated` on its `estimate.tokens` (invoked in Step 1; `--calibrated` is required — the plan's figure already has the factor applied, and omitting it would square the correction). The verb reads `workflow.smart_zone_tokens` and applies the project's calibration. Report one line per plan: plan id, estimated tokens, the budget and, when `over_budget` is true, the returned `recommendation` (how many slices to make).
 
-   **Over budget is a WARNING, never a blocker** (ADR-2629 Decision 5). Recommend re-slicing into a tracer
-   plus expansion slices; never fail the check on it. Report `estimate.confidence` alongside: `low` means
-   fewer than 3 completed phases carry actuals, so the figure is not yet calibrated for this project — say
-   so rather than presenting it as precise, and weigh the task/file thresholds above more heavily.
-
-   A plan with no `estimate` block is not a defect; the field is optional and additive.
+   **Over budget is a WARNING, never a blocker** (ADR-2629 Decision 5): recommend re-slicing into a tracer plus expansion slices. Report `estimate.confidence`: `low` means fewer than 3 completed phases carry actuals, so say the figure is not yet calibrated and weigh the task/file thresholds above more heavily. A plan with no `estimate` block is not a defect.
 
 **Thresholds:**
 | Metric | Target | Warning | Blocker |
@@ -408,6 +397,7 @@ issue:
 4. Verify 100% decision coverage: every D-XX must appear in at least one task's action or rationale
 5. Verify no tasks implement Deferred Ideas (scope creep)
 6. Verify Discretion areas are handled (planner's choice is valid)
+7. Provenance: a decision labelled `[auto] … (recommended default)` (discuss `--auto`, in CONTEXT.md or DISCUSSION-LOG.md) is Claude's Discretion, not LOCKED — do not flag a plan that departs from it. If a task rests on one about a numeric product limit, money or data integrity, environment/deploy/acceptance, or cross-screen behavior, emit `severity: info`, `dimension: owner_question` (plan-phase shows it before execution); no other tag
 
 **Red flags:**
 - Locked decision has no implementing task
@@ -429,19 +419,6 @@ issue:
   fix_hint: "Change Task 2 to implement card-based layout per user decision"
 ```
 
-**Example — scope creep:**
-```yaml
-issue:
-  dimension: context_compliance
-  severity: blocker
-  required_property: "No task implements an idea CONTEXT.md deferred"
-  description: "Plan includes deferred idea: 'search functionality' was explicitly deferred"
-  plan: "02"
-  task: 1
-  deferred_idea: "Search/filtering (Deferred Ideas section)"
-  fix_hint: "Remove search task - belongs in future phase per user decision"
-```
-
 ## Dimension 7b: Scope Reduction Detection
 
 **Question:** Did the planner silently simplify user decisions instead of delivering them fully?
@@ -460,10 +437,7 @@ issue:
 3. Compare: does the task deliver what D-XX actually says, or a reduced version?
 4. If reduced: BLOCKER — the planner must either deliver fully or propose phase split
 
-**Red flags (from real incident):**
-- CONTEXT.md D-26: "Config exibe referências de custo calculados em impulsos a partir da tabela de preços"
-- Plan says: "D-26 cost references (v1 — static labels). NOT wired to billingPrecosOriginaisModel — dynamic pricing display is a future enhancement"
-- This is a BLOCKER: the planner invented "v1/v2" versioning that doesn't exist in the user's decision
+**Red flag:** the planner invents "v1/v2" versioning the user's decision never had (see the example).
 
 **Severity:** ALWAYS BLOCKER. Scope reduction is never a warning — it means the user's decision will not be delivered.
 
@@ -481,12 +455,7 @@ issue:
   fix_hint: "Either implement D-26 fully (fetch from billingPrecosOriginaisModel) or return PHASE SPLIT RECOMMENDED"
 ```
 
-**Fix path:** When scope reduction is detected, the checker returns ISSUES FOUND with recommendation:
-```
-Plans reduce {N} user decisions. Options:
-1. Revise plans to deliver decisions fully (may increase plan count)
-2. Split phase: [suggested grouping of D-XX into sub-phases]
-```
+**Fix path:** return ISSUES FOUND offering: (1) revise plans to deliver the decisions fully, or (2) split the phase, grouping the D-XX into sub-phases.
 
 ## Dimension 7c: Architectural Tier Compliance
 
@@ -521,21 +490,6 @@ issue:
   expected_tier: "API / Backend"
   actual_tier: "Browser / Client"
   fix_hint: "Move token validation to API route handler per Architectural Responsibility Map"
-```
-
-**Example — non-security mismatch (warning):**
-```yaml
-issue:
-  dimension: architectural_tier_compliance
-  severity: warning
-  required_property: "Each capability sits in its Responsibility Map tier"
-  description: "Task places data formatting in API tier, but Architectural Responsibility Map assigns it to Frontend Server"
-  plan: "02"
-  task: 1
-  capability: "Date/currency formatting for display"
-  expected_tier: "Frontend Server (SSR)"
-  actual_tier: "API / Backend"
-  fix_hint: "Consider moving display formatting to frontend server per Architectural Responsibility Map"
 ```
 
 ## Dimension 8: Nyquist Compliance
@@ -583,10 +537,7 @@ failure. Consume the `{FAILING_DIRECTIONS}` probe, never re-derive it:
 
 **Red flags:**
 - Plan uses a library/pattern CLAUDE.md explicitly forbids
-- Plan skips a required step (e.g., CLAUDE.md says "always run X before Y" but plan omits X)
-- Plan introduces code style that contradicts CLAUDE.md conventions
-- Plan creates files in locations that violate CLAUDE.md's architectural constraints
-- Plan ignores security requirements documented in CLAUDE.md
+- Plan skips a required step (e.g., CLAUDE.md says "always run X before Y" but plan omits X), or breaks its style, placement or security rules
 
 **Skip condition:** If no `./CLAUDE.md` exists in the working directory, output: "Dimension 10: SKIPPED (no CLAUDE.md found)" and move on.
 
@@ -604,21 +555,9 @@ issue:
   fix_hint: "Replace Jest with Vitest per project CLAUDE.md"
 ```
 
-**Example — skipped required step:**
-```yaml
-issue:
-  dimension: claude_md_compliance
-  severity: warning
-  required_property: "Every `<verify>` runs the checks CLAUDE.md requires"
-  description: "Plan does not include lint step required by CLAUDE.md"
-  plan: "02"
-  claude_md_rule: "All tasks must run eslint before committing"
-  fix_hint: "Add eslint verification step to each task's <verify> block"
-```
-
 ## Dimension 11: Research Resolution (#1602)
 
-**Question:** Are all research questions resolved before planning proceeds?
+**Question:** Are all research questions resolved and every risky assumption closed before planning proceeds?
 
 **Skip if:** No RESEARCH.md exists for this phase.
 
@@ -628,24 +567,23 @@ issue:
 3. If section heading has `(RESOLVED)` suffix → PASS
 4. If section exists: check each listed question for inline `RESOLVED` marker
 5. FAIL if any question lacks a resolution
+6. Read `## Assumptions Log`. A row with Risk if Wrong above low is closed only by an earlier task that probes it (spike or `checkpoint:human-verify`) or by owner acceptance recorded in CONTEXT.md or the row. A task stands on a row when its action relies on the claim (match A-id or subject). BLOCKER if one does and the row is closed by neither.
 
 **Red flags:**
 - RESEARCH.md has `## Open Questions` section without `(RESOLVED)` suffix
 - Individual questions listed without resolution status
 - Prose-style open questions that haven't been addressed
+- Task relies on a risky Assumptions Log row (e.g. A1 "WebKit writes under NSHomeDirectory") with no probe task before it and no owner acceptance
 
-**Example — unresolved questions:**
+**Example — unresolved question or open assumption:**
 ```yaml
 issue:
   dimension: research_resolution
   severity: blocker
-  required_property: "RESEARCH.md carries no unresolved open question"
-  description: "RESEARCH.md has unresolved open questions"
+  required_property: "RESEARCH.md carries no unresolved open question and no risky assumption a task stands on unclosed"
+  description: "Task 2 stands on A1 (Risk: high); no earlier probe or owner acceptance"
   file: "01-RESEARCH.md"
-  unresolved_questions:
-    - "Hash prefix — keep or change?"
-    - "Cache TTL — what duration?"
-  fix_hint: "Resolve questions and mark section as '## Open Questions (RESOLVED)'"
+  fix_hint: "Add a probe task before Task 2, or record owner acceptance of A1"
 ```
 
 **Example — resolved (PASS):**
@@ -668,6 +606,7 @@ issue:
    a. Find the corresponding PLAN.md that creates/modifies this file
    b. Verify the plan's action section references the analog file from PATTERNS.md
    c. Check that the plan's approach aligns with the extracted pattern (imports, auth, error handling)
+   d. Where PATTERNS.md marks a symbol **Import**, the plan must import it, not re-declare it; where it carries an **Extract** card (analog shape already in ≥2 places), the plan must schedule the extraction, not add a copy
 3. For files in `## No Analog Found`, verify the plan references RESEARCH.md patterns instead
 4. For `## Shared Patterns`, verify all applicable plans include the cross-cutting concern
 
@@ -676,6 +615,7 @@ issue:
 - Plan uses a different pattern than the one mapped in PATTERNS.md without justification
 - Shared pattern (auth, error handling) missing from a plan that creates a file it applies to
 - Plan references an analog that does not exist in the codebase
+- Plan copies a symbol PATTERNS.md marks **Import**, or adds another copy of an **Extract** shape (BLOCKER when the plan itself adds the third copy)
 
 **Example — pattern not referenced:**
 ```yaml
@@ -689,17 +629,24 @@ issue:
   fix_hint: "Add analog reference and pattern excerpts to plan action section"
 ```
 
-**Example — shared pattern missing:**
+**Example — copy instead of import:**
 ```yaml
 issue:
   dimension: pattern_compliance
   severity: warning
-  required_property: "Plans reusing a PATTERNS.md shared pattern reference it"
-  description: "Plan 01-02 creates a controller but does not include the shared auth middleware pattern from PATTERNS.md"
+  required_property: "A symbol PATTERNS.md marks Import is imported, never re-declared"
+  description: "Plan 01-02 re-declares AppError; PATTERNS.md marks it Import from ../utils/errors"
   file: "01-02-PLAN.md"
-  shared_pattern: "Authentication"
-  fix_hint: "Add auth middleware pattern from PATTERNS.md ## Shared Patterns to plan"
+  fix_hint: "Import AppError; delete the local declaration"
 ```
+
+## Dimension 13: Source Grounding (ADR-22)
+
+**Question:** Does every existing symbol and path the plan relies on resolve in the current tree?
+
+**Skip if:** `gsd_run query config-get plan_review.source_grounding --raw` is `false`.
+
+**Process:** Run @__GSD_PI_ENGINE_ROOT__/gsd-core/references/plan-source-grounding.md over what the plan *relies on* (`<read_first>`, `<interfaces>`, PATTERNS.md Import symbols, existing files a task modifies), not what it creates. HIGH→BLOCKER, MEDIUM→WARNING, `needs-acknowledgement`/INFO→INFO. The grep rung proves a name, not a signature or shape: report those UNCHECKABLE and end your verdict with the coverage list.
 
 ## Dimension: Verify Command Format Sanity (#1478, #1479)
 
@@ -1054,7 +1001,7 @@ Plans verified. Run `/gsd:execute-phase {phase}` to proceed.
 
 <anti_patterns>
 
-**DO NOT** check code existence — that's gsd-verifier's job. You verify plans, not codebase.
+**DO NOT** check that code the plan *creates* exists — that's gsd-verifier's job. Symbols and paths it *cites* are Dimension 13's.
 
 **DO NOT** run the application. Static plan analysis only.
 
@@ -1092,6 +1039,7 @@ Plan verification complete when:
 - [ ] Architectural tier compliance checked (tasks match responsibility map tiers)
 - [ ] Cross-plan data contracts checked (no conflicting transforms on shared data)
 - [ ] CLAUDE.md compliance checked (plans respect project conventions)
+- [ ] Source grounding checked (cited symbols resolve; UNCHECKABLE listed)
 - [ ] Structured issues returned (if any found), each carrying a binding `required_property` +
       evidence + severity, with `fix_hint` rendered as a non-binding example
 - [ ] Result returned to orchestrator

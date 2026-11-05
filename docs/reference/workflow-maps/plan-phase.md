@@ -244,7 +244,7 @@ flowchart LR
 | 7 | `3. Validate Phase` | H2 |  |  |  | `plan-phase/steps/prd-express-gate.md`, `plan-phase/steps/adr-ingest-express-path.md` |
 | 8 | `prd-express-gate` | section | when: flag:--prd |  |  | `plan-phase/steps/prd-express-gate.md` |
 | 9 | `adr-ingest-express-path` | section | when: flag:--ingest |  |  | `plan-phase/steps/adr-ingest-express-path.md` |
-| 10 | `4. Load CONTEXT.md` | H2 |  |  |  |  |
+| 10 | `4. Load CONTEXT.md` | H2 |  |  |  | `plan-phase/steps/discuss-bypass.md` |
 | 11 | `4.5. Resolve AI-SPEC Artifact` | H2 |  |  |  |  |
 | 12 | `4.6. Context Drift Pre-Check (drift plan:pre gate)` | H2 |  |  | `plan:pre` |  |
 | 13 | `5. Handle Research` | H2 |  | `research_hook.ref.agent` | `plan:pre` | `plan-phase/steps/research-only-modifiers.md`, `plan-phase/steps/research-only-early-exit.md` |
