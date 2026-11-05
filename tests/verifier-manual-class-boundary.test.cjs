@@ -1,11 +1,9 @@
-// allow-test-rule: source-text-is-the-product (see #1955)
-// agents/gsd-verifier.md and gsd-core/templates/verification-report.md are shipped .md
-// whose text IS what the runtime loads, so asserting on the text asserts the deployed
-// contract (the same category tests/verifier-coincidental-reliance.test.cjs uses). The
-// model's verdict is never asserted; the typed surface (`uat.classify-coverage`, the
-// byte budget) is asserted by value.
-
 'use strict';
+
+// agents/gsd-verifier.md and gsd-core/templates/verification-report.md are shipped .md whose
+// text IS what the runtime loads, so asserting on it asserts the deployed contract (the model's
+// verdict is never asserted). `uat.classify-coverage`'s reason vocabulary and the byte budget
+// are asserted by value.
 
 /**
  * November 2026 review, S2 + S3 (verify):
@@ -71,7 +69,7 @@ describe('S2: Step 8 classifies every manual candidate', () => {
   });
 
   test('a classified item is spelled in the report: `class` on the frontmatter entry and in the body format', () => {
-    assert.match(verifier, /human_verification: # Only if status: human_needed\n  - class: device \| owner-decision/);
+    assert.match(verifier, /human_verification: # Only if status: human_needed\n {2}- class: device \| owner-decision/);
     assert.match(step8, /\*\*Class:\*\* device \| owner-decision/);
     assert.match(template, /\*\*Class:\*\* device \| owner-decision/);
   });

@@ -1712,7 +1712,7 @@
     {
       "id": "SEAM.verification-passed-attestation.enforced-by",
       "klass": "SEAM",
-      "value": "test:tests/verification-passed-unattested.test.cjs"
+      "value": "test:tests/passed-unattested.test.cjs"
     },
     {
       "id": "SEAM.verification-passed-attestation.owns",
