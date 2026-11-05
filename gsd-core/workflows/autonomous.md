@@ -463,7 +463,7 @@ VERIFY_STATUS=$(gsd_run query verification.status "${PHASE_DIR}" --pick status) 
 
 If `PHASE_DIR` is absent, re-fetch `init.phase-op ${PHASE_NUM}` and parse `phase_dir`.
 
-If `VERIFY_ERROR` is set, handle_blocker with the error printed above — the report's `status` is outside the closed set (#5118); never read it as "no results".
+If `VERIFY_ERROR` is set, handle_blocker with the error printed above — the report's `status` is outside the closed set (#5118).
 
 **If `passed`:**
 
