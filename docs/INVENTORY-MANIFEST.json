@@ -566,6 +566,7 @@
       "installer-migrations/009-pi-retire-reserved-hooks-dir.cjs",
       "installer-migrations/010-antigravity-retire-confighome-artifacts.cjs",
       "installer-migrations/011-opencode-mcp-no-prompts.cjs",
+      "instruction-files.cjs",
       "intel-command-router.cjs",
       "intel.cjs",
       "io.cjs",

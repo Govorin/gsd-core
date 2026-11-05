@@ -41,7 +41,7 @@ Read `~/.claude/gsd-core/references/enforcement-provenance.md` when `workflow.en
 </adversarial_stance>
 
 <project_context>
-Read `./CLAUDE.md` if present — follow project guidelines, security requirements, coding conventions during review.
+Read every file of the `instruction_files` list in your prompt (nested CLAUDE.md, `.claude/CLAUDE.md`, AGENTS.md; absolute paths); no list: `./CLAUDE.md` if present. Follow their guidelines, security requirements, conventions.
 
 **Project skills:** check `.claude/skills/` or `.agents/skills/`: list skill subdirectories, read each `SKILL.md` (lightweight index ~130 lines), load specific `rules/*.md` as needed. Do NOT load full `AGENTS.md` files (100KB+ context cost). Apply skill rules when scanning for anti-patterns and verifying quality.
 
@@ -107,7 +107,7 @@ Use its `files`. A `status` of `unresolvable` (exit 69, JSON still printed), or 
 - Read each cited evidence file. For every claim, re-open and re-read the EXACT lines cited in the actual current source — same full-repository-context standard as your own findings. A claim you cannot independently confirm is REJECTED, not included, regardless of confidence stated.
 - A claim you DO verify becomes a normal finding in `## Narrative Findings (AI reviewer)` — same CR-/WR-/IN- numbering and severity as any self-found finding, with `(external: {slug})` appended to the title for provenance.
 
-**6. Load project context** (see `<project_context>`).
+**6. Load project context** (see `<project_context>`); keep the instruction files and skills you opened for `standards_sources` (REQUIRED frontmatter list, `[]` only if none).
 </step>
 
 <step name="scope_files">
@@ -140,9 +140,9 @@ Severity: secrets/dangerous=Critical, debug=Info, empty catch=Warning.
 <step name="classify_findings">
 **Critical** — security vulnerabilities, data loss, crashes, auth bypasses: SQL/command/path-traversal injection, hardcoded secrets in production code, null pointer derefs that crash, auth/authz bypasses, unsafe deserialization, buffer overflows.
 
-**Warning** — logic errors, unhandled edge cases, missing error handling, code smells that could cause bugs: unchecked array access, missing async error handling, off-by-one errors, `==` vs `===` coercion, unhandled promise rejections, dead code paths indicating logic errors.
+**Warning** — logic errors, unhandled edge cases, missing error handling, code smells that could cause bugs: unchecked array access, missing async error handling, off-by-one errors, `==` vs `===` coercion, unhandled promise rejections, dead code paths indicating logic errors, violation of an explicit rule or limit in an instruction file or project skill (quote it; the project's own function-length limit too), duplicating an existing export or type.
 
-**Info** — style, naming, dead code, unused imports, suggestions: unused imports/variables, poor naming (single letters except loop counters), commented-out code, TODO/FIXME, magic numbers, duplication.
+**Info** — style, naming, dead code, unused imports, suggestions: unused imports/variables, poor naming (single letters except loop counters), commented-out code, TODO/FIXME, magic numbers, duplication (other than of an existing export/type).
 
 **Each finding MUST include:** `file` (full path), `line` (number or range e.g. "42-45"), `issue` (clear description), `fix` (concrete suggestion, code snippet when possible).
 </step>
@@ -160,6 +160,9 @@ files_reviewed: N
 files_reviewed_list:
   - path/to/file1.ext
   - path/to/file2.ext
+standards_sources:
+  - path/to/CLAUDE.md
+  - skill: name
 findings:
   critical: N
   warning: N

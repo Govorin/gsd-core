@@ -51,6 +51,8 @@ if [ "$REVIEW_MODE" = "phase" ]; then
   INIT=$(gsd_run query init.code-review ${GSD_WS:+--ws=${GSD_WS##* }} "${PHASE_ARG}" $FIX_PARAM)
   if [[ "$INIT" == @file:* ]]; then INIT=$(cat "${INIT#@file:}"); fi
 fi
+# TC-1 / CR-3: init's `instruction_files` (every CLAUDE.md/AGENTS.md, nested ones, claude_md_path — absolute) reach the reviewer as a block. Empty in window mode (no init).
+INSTRUCTION_FILES_BLOCK=$(printf '%s' "${INIT:-}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const l=(JSON.parse(s).instruction_files||[]).filter(f=>typeof f==="string");if(l.length)process.stdout.write("<instruction_files>\n"+l.map(f=>"- "+f).join("\n")+"\n</instruction_files>")}catch{}})')
 AGENT_SKILLS_REVIEWER=$(gsd_run query agent-skills gsd-code-reviewer ${GSD_WS:+--ws=${GSD_WS##* }})
 # #2072: resolve the routed model so model_overrides / models.verification are honored
 # (the resolver maps gsd-code-reviewer → phaseType "verification"); thread it below.
@@ -59,7 +61,7 @@ REVIEWER_MODEL=$(gsd_run query resolve-model gsd-code-reviewer --raw)
 
 **Window mode (`REVIEW_MODE=window`):** there is no phase, so skip the init parse, the sanitization and the phase validation below; continue at `check_config_gate`.
 
-Parse from init JSON: `phase_found`, `phase_dir`, `phase_number`, `phase_name`, `padded_phase`, `commit_docs`, `fallow_enabled`, `fallow_scope`, `fallow_profile`, `fallow_mcp`, `fallow_max_crap`.
+Parse from init JSON: `phase_found`, `phase_dir`, `phase_number`, `phase_name`, `padded_phase`, `commit_docs`, `fallow_enabled`, `fallow_scope`, `fallow_profile`, `fallow_mcp`, `fallow_max_crap`, `instruction_files`.
 
 **Input sanitization (defense-in-depth):**
 ```bash
@@ -811,6 +813,7 @@ ${CONFIG_FILES}
 
 Review the listed source files at ${REVIEW_DEPTH} depth. Write findings to ${REVIEW_PATH}.
 Do NOT commit the output — the orchestrator handles that.
+${INSTRUCTION_FILES_BLOCK}
 ${AGENT_SKILLS_REVIEWER}
 
 ${REVIEWER_CONTRIBUTIONS}")
