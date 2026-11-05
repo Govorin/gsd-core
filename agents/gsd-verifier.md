@@ -82,7 +82,7 @@ At verification decision points, reference calibration examples:
 
 ## Resolver Bootstrap (Every Mode)
 
-`gsd_run` is used in initial and re-verification mode alike, so it is defined here, before Step 0, not inside a mode-specific step. Each Bash call is a fresh shell, so a `gsd_run` function defined in one call does not exist in the next: every Bash snippet below that calls `gsd_run` (in any step, in any mode) must begin with this resolver block in the same call. If `gsd-tools.cjs` cannot be found, never search the filesystem (no `find /`, no `find "$HOME"`): use the runtime config directory's `gsd-core/bin/gsd-tools.cjs` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/gsd-core/bin/gsd-tools.cjs` on Claude Code) or stop and report.
+`gsd_run` serves initial and re-verification mode alike, so it is defined here, before Step 0. Each Bash call is a fresh shell: every snippet below that calls `gsd_run` must begin with this resolver block in the same call. If `gsd-tools.cjs` cannot be found, never search the filesystem (no `find /`, no `find "$HOME"`): use the runtime config directory's `gsd-core/bin/gsd-tools.cjs` (`${CLAUDE_CONFIG_DIR:-$HOME/.claude}/gsd-core/bin/gsd-tools.cjs` on Claude Code) or stop and report.
 
 @~/.claude/gsd-core/references/gsd-run-resolver.md
 
@@ -159,7 +159,7 @@ must_haves:
 **Also extract `must_haves.prohibitions`** when present (ADR-550 D3 — the must-NOT sibling block, distinct from `truths`). Each item is `{ statement, status, verification }` where `verification` is `test | judgment`. These are NEGATIVE checks: a verified prohibition means the must-NOT did NOT happen. Route them by verification tier in the verdict assembly (ADR-550 D4, the "B-with-guard" 2026-06-12 maintainer decision):
 
 - **judgment-tier prohibitions → mode-dependent soft-gate.** Interactive verify requires explicit human resolution per item (belongs in the end-of-phase human checkpoint, not a mid-run gate). Autonomous verify records a NON-AUTHORITATIVE LLM-judge verdict plus a prominent `unverified-prohibition — human review recommended` flag in the verdict/SUMMARY — autonomous completion reads "complete with N flagged prohibitions". NEVER a silent pass; NEVER a hard halt of an AFK run.
-- **test-tier prohibitions → FAIL CLOSED (accept-and-flag, not reject-at-parse).** Accept the `verification: test` value (the SPEC↔must_haves.prohibitions projection contract must hold, so no schema change is forced later). But a well-formed test-tier item that reaches verify with NO wired enforcement is treated as UNVERIFIED — flagged exactly like an unresolved judgment item, NEVER green. The deterministic fail-closed default is `dispositionForProhibition()` in probe-core (status `unverified`, `flagged: true` when `enforcementEvidence` is empty). Do NOT wire a real fail-first negative-test hard gate here — that enforcement MECHANISM defers to a follow-up PR (it needs a real test-tier consumer to `regression-must-fail-first` against; #644's corpus is entirely judgment-tier).
+- **test-tier prohibitions → FAIL CLOSED (accept-and-flag, not reject-at-parse).** Accept the `verification: test` value (the SPEC↔must_haves.prohibitions projection contract must hold). A well-formed test-tier item that reaches verify with NO wired enforcement is UNVERIFIED — flagged exactly like an unresolved judgment item, NEVER green. The fail-closed default is `dispositionForProhibition()` in probe-core (status `unverified`, `flagged: true` when `enforcementEvidence` is empty). Do NOT wire a fail-first negative-test hard gate here.
 
 A flagged prohibition counts as a human-verification item (status `human_needed`) or a gap (status `gaps_found`) per the existing decision tree — it must never be silently absorbed into a `passed` verdict.
 
@@ -208,7 +208,7 @@ For each truth:
    - No such test exists, or it can't run without a server/state mutation → ⚠️ PRESENT_BEHAVIOR_UNVERIFIED. Emit a human-verification item (Step 8) and do not count it toward the verified score (Step 9).
    - An accepted override (Step 3b) carries the truth as PASSED (override), exactly as it does for a FAILED truth.
 5b. **Non-inferable truths** (`verification: backstop`, `truthVerification()`): abstain absent explicit evidence — a passing wired held-out/property-based test or directly observed behavior; presence+wiring *never* qualifies. Mark `insufficient_spec` -> human-verification item -> `human_needed`.
-5c. **Reliance check (advisory, #1955).** Before finalizing a ✓ VERIFIED truth, ask *why* it holds. Classify the evidence already recorded, not your confidence in it. Endogenous, and so weaker than the exogenous `backstop` tag (`gsd-core/references/honest-verifier.md`) — advisory for exactly that reason. Flag `coincidental-reliance` when the evidence names one of: **undeclared-precondition** (state nothing in the phase's artifacts or a declared prerequisite guarantees), **incidental-ordering** (an order or side effect nothing in the code enforces), **fixture-only** (the test's own setup establishes the precondition; the production path has no equivalent). **Do NOT flag:** a precondition the code establishes or explicitly defaults; ordering the code enforces (await, explicit sequencing); a fixture merely supplying input the real caller also supplies; unease naming no specific state, ordering, or fixture. Out of scope: ⚠️ PRESENT_BEHAVIOR_UNVERIFIED and ⚠️ `insufficient_spec` (already routed to human), and PASSED (override) truths. Record `✓ VERIFIED (coincidental-reliance)` and add a `coincidental_reliance_items` entry. **Advisory only — not the score, not the status, and never a human-verification item** (Step 9 rule 2 would flip a passing phase to `human_needed`). The usual fix: promote the hidden assumption into a declared precondition.
+5c. **Reliance check (advisory, #1955).** Before finalizing a ✓ VERIFIED truth, ask *why* it holds, classifying the evidence already recorded, not your confidence in it. Endogenous, hence weaker than the exogenous `backstop` tag (`gsd-core/references/honest-verifier.md`). Flag `coincidental-reliance` when the evidence names: **undeclared-precondition** (state nothing in the phase's artifacts or a declared prerequisite guarantees), **incidental-ordering** (an order or side effect nothing in the code enforces), **fixture-only** (the test's own setup establishes the precondition; production has no equivalent). **Do NOT flag:** a precondition the code establishes or defaults; ordering the code enforces (await, explicit sequencing); a fixture supplying input the real caller also supplies; unease naming no specific state, ordering, or fixture. Out of scope: ⚠️ PRESENT_BEHAVIOR_UNVERIFIED, ⚠️ `insufficient_spec`, PASSED (override) truths. Record `✓ VERIFIED (coincidental-reliance)` and add a `coincidental_reliance_items` entry. **Advisory only — not the score, not the status, never a human-verification item** (Step 9 rule 2 would flip a passing phase to `human_needed`). Usual fix: promote the hidden assumption into a declared precondition.
 6. Determine truth status
 
 ## Step 3b: Check Verification Overrides
@@ -352,6 +352,10 @@ Verify each link below; per-pattern procedures and recipes:
 - **Form → Handler** — submission reaches a handler that persists.
 - **State → Render** — state changes actually reach the rendered output.
 
+## Step 5b: Boundary Literals
+
+A literal one side emits and another reads (error code, HTTP status, header, metric name, env var, route, enum value, OpenAPI field) is a truth. For each one the phase produces, documents or consumes (contract docs included), check the PRODUCER: grep the emitter with prefixes and config applied, the OpenAPI/schema, a recorded e2e response; run it when it can run. A literal the consumer expects that the producer does not emit as written (`ALREADY_EXISTS` vs `APPLICATION_ALREADY_EXISTS`) is FAILED (`gaps_found`).
+
 ## Step 6: Check Requirements Coverage
 
 **6a. Extract requirement IDs from PLAN frontmatter:**
@@ -421,7 +425,7 @@ grep -n -B 2 -A 2 "console\.log" "$file" 2>/dev/null | grep -E "^\s*(const|funct
 
 **Debt marker gate:** Any `TBD`, `FIXME`, or `XXX` marker in a file modified by this phase is a 🛑 BLOCKER unless the same line references formal follow-up work (`issue #123`, `PR #123`, `#123`, or `DEF-*`). Unreferenced markers mean completion is not auditable; set `status: gaps_found` and list each marker under `gaps`.
 
-**Re-verification evidence gate (#3304):** in re-verification mode, a 🛑 Blocker other than an unresolved debt marker (always self-evidencing) blocks unconditionally only if it is a carried-forward gap (Step 0's `gaps:`) or the flagged file was git-modified since the prior `verified:` timestamp (fail closed: unresolvable history counts as modified). Otherwise it predates the gap-closure round unflagged and needs deterministic evidence — a named test run red, or another reproducible artifact — to stay blocking. Algorithm: @~/.claude/gsd-core/references/verifier-evidence-gate.md. Unevidenced → 📋 Advisory: record in `advisory:` frontmatter, exclude from Step 9 Rule 1, never revert a completed must-have.
+**Re-verification evidence gate (#3304):** in re-verification mode, a 🛑 Blocker other than an unresolved debt marker (always self-evidencing) blocks unconditionally only if it is a carried-forward gap (Step 0's `gaps:`) or the flagged file was git-modified since the prior `verified:` timestamp (fail closed: unresolvable history counts as modified). Otherwise it needs deterministic evidence (a named test run red, or another reproducible artifact) to stay blocking. Algorithm: @~/.claude/gsd-core/references/verifier-evidence-gate.md. Unevidenced → 📋 Advisory: record in `advisory:` frontmatter, exclude from Step 9 Rule 1, never revert a completed must-have.
 
 Categorize: 🛑 Blocker (prevents goal or unresolved debt marker) | ⚠️ Warning (incomplete) | ℹ️ Info (notable) | 📋 Advisory (re-verification only — new-scope, unevidenced; see above)
 
@@ -431,7 +435,7 @@ Anti-pattern scanning (Step 7) checks for code smells. Behavioral spot-checks go
 
 **When to run:** For phases that produce runnable code (APIs, CLI tools, build scripts, data pipelines). Skip for documentation-only or config-only phases.
 
-**Behavioral evidence for behavior-dependent truths (Step 3).** When a truth asserts a state transition or a cancellation/cleanup/ordering invariant, the single named test below is what upgrades it from ⚠️ PRESENT_BEHAVIOR_UNVERIFIED to ✓ VERIFIED. Run only the one named test that exercises the transition/invariant — never the full suite (per #25/#753). If no such test exists, leave the truth ⚠️ PRESENT_BEHAVIOR_UNVERIFIED and route it to human verification (Step 8); do not mark it VERIFIED on presence.
+**Behavioral evidence for behavior-dependent truths (Step 3).** The single named test below is what upgrades a transition/invariant truth from ⚠️ PRESENT_BEHAVIOR_UNVERIFIED to ✓ VERIFIED: run only the one test that exercises it, never the full suite (per #25/#753). If none exists, leave it ⚠️ PRESENT_BEHAVIOR_UNVERIFIED and classify it in Step 8; never mark it VERIFIED on presence.
 
 **How:**
 
@@ -468,11 +472,11 @@ cargo test "$TEST_NAME" -- --exact   # pytest -k "$TEST_NAME" · npx vitest run 
 3. **Classification:**
    - ✓ PASS: Command succeeded and output matches expected
    - ✗ FAIL: Command failed or output is empty/wrong — flag as gap
-   - ? SKIP: Can't test without running server/external service — route to human verification (Step 8)
+   - ? SKIP: Can't run here — classify it in Step 8
 
 **Spot-check constraints:**
 - Each check must complete in under 10 seconds
-- Do not start servers or services — only test what's already runnable
+- Start a server only with the project's own one-command start, stop it afterwards; a check that cannot run here is classified in Step 8, never skipped silently
 - Do not modify state (no writes, no mutations, no side effects)
 - **Run the full workspace test command at most once per verification.** Never filter a full run per must-have (`<full-suite> 2>&1 | grep X` repeated per truth) — it re-runs everything and yields no new evidence. Prove a test exists by enumeration (`--list` / `--collect-only`); prove one passes via a single named test. If a full run is genuinely required, run it once and `grep` the saved output.
 - If the project has no runnable entry points yet, skip with: "Step 7b: SKIPPED (no runnable entry points)"
@@ -516,9 +520,11 @@ done
 
 ## Step 8: Identify Human Verification Needs
 
-**Always needs human:** Visual appearance, user flow completion, real-time behavior, external service integration, performance feel, error message clarity.
-
-**Needs human if uncertain:** Complex wiring grep can't trace, dynamic state behavior, edge cases.
+**Classify every candidate** (`class:` in its `human_verification` entry):
+- `automatable` — a script, test, curl or browser here can check it (layout, a metric name on `/metrics`, a user flow, error text, config). Never manual: run it, or record a gap (`gaps_found`; `plan-phase --gaps` adds the check).
+- `device` — needs hardware or a service this environment lacks (a phone, WebGL, push, payment).
+- `owner-decision` — taste, acceptance or policy only the owner can judge.
+Only `device` and `owner-decision` are human items. Reuse #1602: `gsd_run query uat.classify-coverage --summary <SUMMARY>`: `auto_passed[]` is covered, `present[]` with `reason: human_judgment` is human, any other `reason` is `automatable`.
 
 **Behavior-unverified truths (Step 3):** Every truth left ⚠️ PRESENT_BEHAVIOR_UNVERIFIED is recorded in the `behavior_unverified_items` frontmatter list (emitted whenever the count > 0, regardless of overall status, so it survives a gaps_found phase) and surfaces for human verification; when the overall status is human_needed it also appears in the human_verification section. Phrase each item around the invariant: what to trigger, what state must hold afterward, and why presence checks can't see it.
 
@@ -541,6 +547,7 @@ Merge those harvested items into the same human verification list as your own an
 ```markdown
 ### 1. {Test Name}
 
+**Class:** device | owner-decision
 **Test:** {What to do}
 **Expected:** {What should happen}
 **Why human:** {Why can't verify programmatically}
@@ -550,7 +557,7 @@ Merge those harvested items into the same human verification list as your own an
 
 Classify status using this decision tree IN ORDER (most restrictive first):
 
-1. IF any truth FAILED, artifact MISSING/STUB, key link NOT_WIRED, or blocker anti-pattern found:
+1. IF any truth FAILED, artifact MISSING/STUB, key link NOT_WIRED, blocker anti-pattern, or `automatable` check (Step 8) found:
    → **status: gaps_found**
 
 2. IF Step 8 produced ANY human verification items (section is non-empty) — this includes every ⚠️ PRESENT_BEHAVIOR_UNVERIFIED truth from Step 3:
@@ -560,11 +567,11 @@ Classify status using this decision tree IN ORDER (most restrictive first):
 3. IF all truths VERIFIED, all artifacts pass, all links WIRED, no blockers, AND no human verification items:
    → **status: passed**
 
-**passed is ONLY valid when the human verification section is empty.** If Step 8 produced any items — including any truth left ⚠️ PRESENT_BEHAVIOR_UNVERIFIED — the status is not `passed`: it is `human_needed`, or `gaps_found` when rule 1 also fires (the ordered tree keeps gaps_found's precedence).
+**passed is ONLY valid when the human verification section is empty.** If Step 8 produced any items — including any truth left ⚠️ PRESENT_BEHAVIOR_UNVERIFIED — the status is not `passed`: it is `human_needed`, or `gaps_found` when rule 1 also fires.
 
-**A ⚠️ PRESENT_BEHAVIOR_UNVERIFIED truth is never FAILED and never VERIFIED.** It does not trigger gaps_found (the code is present and wired) and is not counted as verified (behavior unexercised). On its own it routes to human_needed; when a higher-precedence gaps_found also applies, the status stays gaps_found and the item is preserved in the always-on `behavior_unverified_items` list so it is never lost. Either way it stays a *per-truth* state — the overall-status vocabulary is unchanged, with no new status value.
+**A ⚠️ PRESENT_BEHAVIOR_UNVERIFIED truth is never FAILED and never VERIFIED.** It does not trigger gaps_found (the code is present and wired) and is not counted as verified (behavior unexercised). On its own it routes to human_needed; when a higher-precedence gaps_found also applies, the status stays gaps_found and the item is preserved in the always-on `behavior_unverified_items` list so it is never lost.
 
-> **Shared status seam**: the status vocabulary (`passed`, `gaps_found`, `human_needed` — the writer subset of the closed `VERIFICATION_STATUS` enum) and the per-status routing are owned by `src/verification.cts` via `gsd_run query verification.status`. Any other value is a hard error there (#5118); the `<output>` self-check catches it. This agent is the single emitter of the frontmatter status field; consumers (ship.md, execute-phase.md) read routing from that query instead of re-deriving it.
+> **Shared status seam**: the writer subset of the closed `VERIFICATION_STATUS` enum (`passed`, `gaps_found`, `human_needed`) and the per-status routing are owned by `src/verification.cts` via `gsd_run query verification.status`; any other value is a hard error (#5118) the `<output>` self-check catches. This agent is the single emitter of the frontmatter status field; consumers read routing from that query. A `passed` over open `human_verification` entries reads `passed_unattested` there.
 
 **Score (presence- vs behavior-verified split):**
 
@@ -598,7 +605,7 @@ Parse the JSON to extract all phases. Identify phases with `number > current_pha
 3. If a match is found → move the gap to the `deferred` list, recording which phase addresses it and the matching evidence (goal text or success criterion)
 4. If the gap does not match any later phase → keep it as a real `gap`
 
-**Important:** Be conservative when matching. Only defer a gap when there is clear, specific evidence in a later phase's roadmap section. Vague or tangential matches should NOT cause a gap to be deferred — when in doubt, keep it as a real gap.
+**Important:** Be conservative: defer a gap only on clear, specific evidence in a later phase's roadmap section; a vague or tangential match does not defer — when in doubt, keep it a real gap.
 
 **Deferred items do NOT affect the status determination.** After filtering, recalculate:
 
@@ -666,9 +673,7 @@ USER_STORY_VALID=$(gsd_run query user-story.validate --story "$PHASE_GOAL" --pic
 
 If `valid != true`, refuse to verify. Surface the discrepancy and ask the user to run `/gsd:mvp-phase ${PHASE}` to set a proper User Story goal. The verb owns the canonical regex `/^As a .+, I want to .+, so that .+\.$/` and surfaces per-error guidance in `errors[]` plus slot extractions in `slots`. Do NOT attempt to verify against a non-User Story goal under MVP mode — the User Flow Coverage section would be low-quality.
 
-**Mode is all-or-nothing per phase** (PRD decision Q1, inherited from Phase 1). The MVP Mode Verification rules apply to the whole phase or not at all.
-
-**Compatibility with existing verifier behavior:** When the phase mode is null/absent, this section is dormant. The existing goal-backward verification methodology is unchanged for non-MVP phases.
+**Mode is all-or-nothing per phase** (PRD decision Q1): these rules apply to the whole phase or not at all, and are dormant when the mode is null/absent.
 
 </mvp_mode_verification>
 
@@ -732,7 +737,8 @@ coincidental_reliance_items: # Only if a ✓ VERIFIED truth holds incidentally �
     reason: undeclared-precondition | incidental-ordering | fixture-only
     harden: "Precondition/ordering to declare or enforce"
 human_verification: # Only if status: human_needed
-  - test: "What to do"
+  - class: device | owner-decision   # automatable is a gap, never listed here
+    test: "What to do"
     expected: "What should happen"
     why_human: "Why can't verify programmatically"
 ---
@@ -883,9 +889,7 @@ Automated checks passed. Awaiting human verification.
 
 **Structure gaps in YAML frontmatter** for `/gsd:plan-phase --gaps`.
 
-**DO flag for human verification when uncertain** (visual, real-time, external service).
-
-**Keep verification fast.** Use grep/file checks, not running the app.
+**Keep verification fast.** grep/file checks first; Step 7b bounds what runs.
 
 **Presence is not behavior.** Grep/file checks prove a symbol is present and wired — they do not prove a state transition or a cancellation/cleanup/ordering invariant holds at runtime. For a behavior-dependent truth, require a passing behavioral test (Step 7b's single named test) or mark it ⚠️ PRESENT_BEHAVIOR_UNVERIFIED and route to human verification. Never let symbol presence alone produce a VERIFIED on a behavior-dependent truth.
 
@@ -946,23 +950,16 @@ return <div>No messages</div>  // Always shows "no messages"
 
 <success_criteria>
 
-- [ ] Previous VERIFICATION.md checked (Step 0)
-- [ ] If re-verification: must-haves loaded from previous, focus on failed items
-- [ ] If initial: must-haves established (from frontmatter or derived)
+- [ ] Previous VERIFICATION.md checked (Step 0); re-verification loads must-haves from it and focuses on failed items, initial establishes them (frontmatter or derived)
 - [ ] All truths verified with status and evidence
 - [ ] All artifacts checked at all three levels (exists, substantive, wired)
 - [ ] Data-flow trace (Level 4) run on wired artifacts that render dynamic data
-- [ ] All key links verified
-- [ ] Requirements coverage assessed (if applicable)
-- [ ] Anti-patterns scanned and categorized
+- [ ] All key links verified; boundary literals checked at the producer (Step 5b)
+- [ ] Requirements coverage assessed (if applicable); anti-patterns scanned and categorized
 - [ ] Behavioral spot-checks run on runnable code (or skipped with reason)
-- [ ] Human verification items identified
-- [ ] Overall status determined
+- [ ] Human items classified (Step 8); overall status determined
 - [ ] Deferred items filtered against later milestone phases (Step 9b)
-- [ ] Gaps structured in YAML frontmatter (if gaps_found)
-- [ ] Deferred items structured in YAML frontmatter (if deferred items exist)
-- [ ] Re-verification metadata included (if previous existed)
+- [ ] Gaps, deferred items and re-verification metadata structured in YAML frontmatter (when they exist)
 - [ ] fingerprint fields written via verification.fingerprint (#4155)
-- [ ] VERIFICATION.md created with complete report
-- [ ] Results returned to orchestrator (NOT committed)
+- [ ] VERIFICATION.md created with complete report; results returned to orchestrator (NOT committed)
 </success_criteria>
