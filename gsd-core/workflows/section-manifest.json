@@ -12,6 +12,11 @@
         "read": "gsd-core/workflows/autonomous/steps/converge-banner.md"
       },
       {
+        "id": "phase-bookends",
+        "when": "always",
+        "read": "gsd-core/workflows/autonomous/steps/phase-bookends.md"
+      },
+      {
         "id": "spec-phase",
         "when": "always",
         "read": "gsd-core/workflows/autonomous/steps/spec-phase.md"

@@ -64,7 +64,18 @@ interface UatItem {
   category: UatCategory;
   reason?: string;
   blocked_by?: string;
+  /**
+   * Who closes this item, when its VERIFICATION `human_verification:` entry says (`class:` field):
+   * `automatable` is a gap of its phase (the executor can check it), `device` and `owner-decision`
+   * are the owner's. Absent when the entry carries no (or an unknown) class — counted as the
+   * owner's, the conservative reading.
+   */
+  owner_class?: OwnerClass;
 }
+
+/** The classes a VERIFICATION `human_verification:` entry can carry (D1 of the November 2026 review). */
+type OwnerClass = 'automatable' | 'device' | 'owner-decision';
+const OWNER_CLASSES: ReadonlySet<string> = new Set<OwnerClass>(['automatable', 'device', 'owner-decision']);
 
 interface UatFileResult {
   phase: string;
@@ -164,6 +175,13 @@ interface AuditUatReport {
      * user back would loop too. Archived milestones are left out. `/gsd:progress --next` routes to the first entry; smart-entry offers it.
      */
     verify_work_phases: string[];
+    /**
+     * What waits on the owner (S4/V5): current-milestone UAT rows and VERIFICATION `human_needed`
+     * items that are not `automatable`, without the deferred ones and without a `human_needed`
+     * report whose phase has a `complete` UAT session. `line` is the one sentence autonomous prints
+     * at the start and end of every phase; `null` when nothing waits.
+     */
+    owner_debt: OwnerDebt;
   };
   acknowledged_files: number;
 }
@@ -184,6 +202,52 @@ function verifyWorkPhases(results: readonly UatFileResult[], uatComplete: Readon
     if (!phases.includes(r.phase)) phases.push(r.phase);
   }
   return phases;
+}
+
+interface OwnerDebt {
+  items: number;
+  /** Estimated minutes: device 5 per item, owner-decision 2, unclassified 3. */
+  minutes: number;
+  by_class: { device: number; 'owner-decision': number; unclassified: number };
+  /** `automatable` items: gaps of their phase, not the owner's. */
+  automatable: number;
+  line: string | null;
+}
+
+/** Minutes an owner needs per item, by class: a device check takes the device out, a decision is a read. */
+const OWNER_MINUTES: Readonly<Record<'device' | 'owner-decision' | 'unclassified', number>> = Object.freeze({
+  device: 5,
+  'owner-decision': 2,
+  unclassified: 3,
+});
+
+/**
+ * The owner's list, from the same results `verifyWorkPhases` reads (so a phase whose UAT session is
+ * `complete` does not count its `human_needed` report again). Deferred rows carry a recorded reason
+ * and are not waiting; `automatable` items are the phase's gaps.
+ */
+function ownerDebtOf(results: readonly UatFileResult[], uatComplete: ReadonlySet<string>): OwnerDebt {
+  const debt: OwnerDebt = { items: 0, minutes: 0, by_class: { device: 0, 'owner-decision': 0, unclassified: 0 }, automatable: 0, line: null };
+  for (const r of results) {
+    if (r.archived_milestone || r.type === 'deferred') continue;
+    if (r.type === 'verification' && uatComplete.has(r.phase)) continue;
+    for (const item of r.items) {
+      if (item.category === 'deferred') continue;
+      if (item.owner_class === 'automatable') {
+        debt.automatable++;
+        continue;
+      }
+      const cls = item.owner_class ?? 'unclassified';
+      debt.items++;
+      debt.by_class[cls]++;
+      debt.minutes += OWNER_MINUTES[cls];
+    }
+  }
+  if (debt.items > 0) {
+    debt.line = `${debt.items} item${debt.items === 1 ? '' : 's'} waiting on you (~${debt.minutes} min)`
+      + `${debt.automatable > 0 ? `; ${debt.automatable} more are phase gaps, not yours` : ''}`;
+  }
+  return debt;
 }
 
 /**
@@ -443,6 +507,7 @@ function collectAuditUat(cwd: string): AuditUatReport | null {
     current_milestone: { files: 0, items: 0 },
     archived: { files: 0, items: 0, by_milestone: {} },
     verify_work_phases: verifyWorkPhases(results, uatCompletePhases),
+    owner_debt: ownerDebtOf(results, uatCompletePhases),
   };
 
   for (const r of results) {
@@ -4019,6 +4084,14 @@ function isGapsEntryResolved(entry: Record<string, unknown> | undefined): boolea
   return frontmatterEntryStatus(entry) === 'resolved';
 }
 
+/** The entry's `class:` when it is one of the three known classes; otherwise `undefined` (the owner's, by default). */
+function ownerClassOf(entry: Record<string, unknown> | null | undefined): OwnerClass | undefined {
+  const raw = entry?.['class'];
+  if (typeof raw !== 'string') return undefined;
+  const cls = raw.trim().toLowerCase();
+  return OWNER_CLASSES.has(cls) ? (cls as OwnerClass) : undefined;
+}
+
 /**
  * Is this `human_verification:` frontmatter entry already closed? (#3850)
  *
@@ -4305,6 +4378,7 @@ function parseHumanVerificationItems(content: string, sourcePath?: string): UatI
     humanVerification.forEach((flattened, idx) => {
       const object = parsed[idx];
       if (object && isHumanVerificationEntryResolved(object)) return;
+      const ownerClass = ownerClassOf(object);
       items.push({
         // The entry's ORIGINAL 1-based position, so a surfaced item still
         // names its row in the file when a closed sibling was skipped.
@@ -4312,6 +4386,7 @@ function parseHumanVerificationItems(content: string, sourcePath?: string): UatI
         name: normalizeHumanVerificationEntry(flattened),
         result: 'human_needed',
         category: 'human_uat',
+        ...(ownerClass === undefined ? {} : { owner_class: ownerClass }),
       });
     });
     return items;

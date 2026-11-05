@@ -2,7 +2,7 @@
 
 # autonomous
 
-Источник: `gsd-core/workflows/autonomous.md`. Единицы: 7 шагов `<step>`, 10 секций `gsd:section`. Спавнов: 0. Точки цикла: `execute:post`, `verify:post`, `ship:pre`, `verify:pre`.
+Источник: `gsd-core/workflows/autonomous.md`. Единицы: 7 шагов `<step>`, 11 секций `gsd:section`. Спавнов: 0. Точки цикла: `execute:post`, `verify:post`, `ship:pre`, `verify:pre`.
 
 > **Переходы в прозе** (фразы «перейди к …»): всего 34; не называют реальный шаг и не рисуются — **18**; названы по имени шага и нарисованы пунктиром `goto` — 16.
 
@@ -20,6 +20,7 @@ flowchart TB
   u_section_converge_banner("§ converge-banner"):::conditional
   u_step_discover_phases["discover_phases"]
   u_step_execute_phase["execute_phase"]
+  u_section_phase_bookends("§ phase-bookends")
   u_section_spec_phase("§ spec-phase")
   u_section_converge_dispatch_bg("§ converge-dispatch-bg"):::conditional
   u_section_converge_dispatch_inline("§ converge-dispatch-inline"):::conditional
@@ -37,7 +38,8 @@ flowchart TB
   u_section_converge_fail_fast -->|"when#58; state#58;plan-strategy-converge"| u_section_converge_banner
   u_section_converge_banner --> u_step_discover_phases
   u_step_discover_phases --> u_step_execute_phase
-  u_step_execute_phase --> u_section_spec_phase
+  u_step_execute_phase --> u_section_phase_bookends
+  u_section_phase_bookends --> u_section_spec_phase
   u_section_spec_phase -->|"when#58; state#58;plan-strategy-converge"| u_section_converge_dispatch_bg
   u_section_converge_dispatch_bg -->|"when#58; state#58;plan-strategy-converge"| u_section_converge_dispatch_inline
   u_section_converge_dispatch_inline -->|"when#58; state#58;plan-strategy-converge"| u_section_converge_loop
@@ -132,19 +134,20 @@ flowchart LR
 | 2 | `converge-fail-fast` | section | when: state:plan-strategy-converge |  |  | `autonomous/steps/converge-fail-fast.md` |
 | 3 | `converge-banner` | section | when: state:plan-strategy-converge |  |  | `autonomous/steps/converge-banner.md` |
 | 4 | `discover_phases` | step |  |  |  |  |
-| 5 | `execute_phase` | step |  |  | `execute:post`, `verify:post`, `ship:pre`, `verify:pre` | `autonomous/steps/spec-phase.md`, `autonomous/templates/minimal-context.md`, `autonomous/steps/converge-dispatch-bg.md`, `autonomous/steps/converge-dispatch-inline.md`, `autonomous/steps/converge-loop.md`, `autonomous/steps/blocking-gates.md`, `transition.md`, `autonomous/steps/human-needed.md`, `autonomous/steps/gaps-found.md` |
-| 6 | `spec-phase` | section |  |  |  | `autonomous/steps/spec-phase.md` |
-| 7 | `converge-dispatch-bg` | section | when: state:plan-strategy-converge |  |  | `autonomous/steps/converge-dispatch-bg.md` |
-| 8 | `converge-dispatch-inline` | section | when: state:plan-strategy-converge |  |  | `autonomous/steps/converge-dispatch-inline.md` |
-| 9 | `converge-loop` | section | when: state:plan-strategy-converge |  |  | `autonomous/steps/converge-loop.md` |
-| 10 | `blocking-gates` | section |  |  | `ship:pre`, `verify:pre` | `autonomous/steps/blocking-gates.md` |
-| 11 | `human-needed` | section |  |  |  | `autonomous/steps/human-needed.md` |
-| 12 | `gaps-found` | section |  |  |  | `autonomous/steps/gaps-found.md` |
-| 13 | `smart_discuss` | step |  |  |  |  |
-| 14 | `iterate` | step |  |  |  | `autonomous/steps/phase-budget.md` |
-| 15 | `phase-budget` | section |  |  |  | `autonomous/steps/phase-budget.md` |
-| 16 | `lifecycle` | step |  |  |  |  |
-| 17 | `handle_blocker` | step |  |  |  |  |
+| 5 | `execute_phase` | step |  |  | `execute:post`, `verify:post`, `ship:pre`, `verify:pre` | `autonomous/steps/phase-bookends.md`, `autonomous/steps/spec-phase.md`, `autonomous/templates/minimal-context.md`, `autonomous/steps/converge-dispatch-bg.md`, `autonomous/steps/converge-dispatch-inline.md`, `autonomous/steps/converge-loop.md`, `autonomous/steps/blocking-gates.md`, `transition.md`, `autonomous/steps/human-needed.md`, `autonomous/steps/gaps-found.md` |
+| 6 | `phase-bookends` | section |  |  |  | `autonomous/steps/phase-bookends.md` |
+| 7 | `spec-phase` | section |  |  |  | `autonomous/steps/spec-phase.md` |
+| 8 | `converge-dispatch-bg` | section | when: state:plan-strategy-converge |  |  | `autonomous/steps/converge-dispatch-bg.md` |
+| 9 | `converge-dispatch-inline` | section | when: state:plan-strategy-converge |  |  | `autonomous/steps/converge-dispatch-inline.md` |
+| 10 | `converge-loop` | section | when: state:plan-strategy-converge |  |  | `autonomous/steps/converge-loop.md` |
+| 11 | `blocking-gates` | section |  |  | `ship:pre`, `verify:pre` | `autonomous/steps/blocking-gates.md` |
+| 12 | `human-needed` | section |  |  |  | `autonomous/steps/human-needed.md` |
+| 13 | `gaps-found` | section |  |  |  | `autonomous/steps/gaps-found.md` |
+| 14 | `smart_discuss` | step |  |  |  |  |
+| 15 | `iterate` | step |  |  |  | `autonomous/steps/phase-bookends.md`, `autonomous/steps/phase-budget.md` |
+| 16 | `phase-budget` | section |  |  |  | `autonomous/steps/phase-budget.md` |
+| 17 | `lifecycle` | step |  |  |  |  |
+| 18 | `handle_blocker` | step |  |  |  |  |
 
 ## Дефекты
 

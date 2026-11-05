@@ -244,6 +244,10 @@ Extract `phase_name`, `goal`, `success_criteria` from each. Store for use in exe
 
 Hold auto mode (nested calls carry `--in-autonomous`): `gsd_run query auto-chain set --owner autonomous`
 
+<!-- gsd:section id="phase-bookends" when="always" -->
+If `section_manifest` is `null` or `"phase-bookends"` is in its `included` list: read and execute `gsd-core/workflows/autonomous/steps/phase-bookends.md` (start). Otherwise skip — do not read the file.
+<!-- /gsd:section -->
+
 For the current phase, display the progress banner:
 
 ```
@@ -526,6 +530,8 @@ Read and execute: `$HOME/.claude/gsd-core/references/autonomous-smart-discuss.md
 <step name="iterate">
 
 ## 4. Iterate
+
+First, the end-of-phase owner-debt line: the `Start and end` part of `gsd-core/workflows/autonomous/steps/phase-bookends.md` (skip when that file was skipped at the start).
 
 **If `ONLY_PHASE` is set:** Do not iterate. Proceed directly to lifecycle step (which exits cleanly per single-phase mode).
 

@@ -262,33 +262,66 @@ gsd-tools verify tool-preflight .planning/phases/03-ui/03-02-PLAN.md   # status:
 ## Config advisor
 
 ```bash
-gsd-tools config-advise          # human-readable
-gsd-tools config-advise --json   # {recommendations, rules, count, summary}
+gsd-tools config-advise                  # human-readable
+gsd-tools config-advise --json           # {recommendations, rules, count, summary}
+gsd-tools config-advise --apply --json   # switch the applicable knobs on: {applied, newly_declined, line, commit}
+gsd-tools config-advise --decline <rule> # never apply or recommend <rule>
 ```
 
 `config-advise` reads the active milestone's `.planning/` artifacts and recommends knobs that
-already exist but are off, each with a one-line reason and the exact command. It writes nothing,
-and a knob that is already on is never recommended — judged by each rule's main key
+already exist but are off, each with a one-line reason and the exact command. A knob that is
+already on is never recommended — judged by each rule's main key
 (`workflow.plan_chunked`, `workflow.code_review_point`, `workflow.verify_gates`), so a companion key
 you switched off on purpose (`planning.chunked_parallel: false`, `workflow.verify_gates_record: false`)
 is left alone rather than recommended forever. `/gsd-progress` prints its summary line under
 "Config Advice" (from `init progress`'s `config_advice`), and `/gsd-health` reports it as info
-`I011`.
+`I011`; `init execute-phase` and `init plan-phase` carry the same field.
 
-| Signal | Fires at | Recommends |
+**It applies the advice itself.** `/gsd-plan-phase`, `/gsd-execute-phase` and every phase of
+`/gsd-autonomous` run `config-advise --apply` at their start (`gsd-core/references/config-advise-apply.md`).
+For each fired rule whose knob it can flip (`plan_chunked`, `code_review_point`, `verify_gates`,
+`live_dom_uat`, `spec_phase`) it writes the settings to `config.json`, prints one line
+("Config advisor: enabled X because Y; roll back with `gsd-tools config-set X false`") and commits
+the change on its own (`chore(config): advisor enabled ...`), so a single revert undoes it. It never
+asks. `verify_work` (a command to run) and `agent_tools` (needs a reinstall) stay advice.
+
+**An owner's refusal is remembered.** The advisor records what it enabled in `advisor.applied`. A
+rule that is in that list and whose knob is off again was switched off by someone else: it goes into
+`advisor.declined`, is never applied again, and drops out of the advice shown in progress and health.
+`config-advise --decline <rule>` (or `config-set advisor.declined '["plan_chunked"]'`) refuses a rule
+before it was ever applied. `config.json` is the only place this memory lives.
+
+| Signal | Fires at | Applies / recommends |
 |--------|----------|------------|
 | Plans in one phase, on disk or declared in ROADMAP.md (`**Plans:** N plans`) for a phase not checked done that has a phase directory or sits under the milestone STATE.md names | 6 or more | `workflow.plan_chunked` + `planning.chunked_parallel` |
-| Critical + warning findings in one phase-end `*-REVIEW.md` (`status: skipped` ignored) | 5 or more | `workflow.code_review_point: execute:wave:post` |
-| Phases waiting on human verification (VERIFICATION `human_needed`, or an open UAT) | 2 or more | run `/gsd-verify-work <oldest>`, then `/gsd-audit-uat` |
-| VERIFICATION reports citing hand-run checks (`npm test`, `tsc`, `cargo clippy`, …) while `workflow.verify_gates` is empty | 2 or more | `workflow.verify_gates` with the cited commands, + `workflow.verify_gates_record` |
-| A plan still to run declares a tool its executor does not grant ([tool preflight](#tool-preflight)) | 1 | `agent_tools.<agent>` + reinstall |
+| Critical + warning findings in one phase-end `*-REVIEW.md` (`status: skipped` ignored), or a phase with plan summaries and no REVIEW.md at all | 5 or more findings; 8 or more summaries | `workflow.code_review_point: execute:wave:post` (adds a review per wave; the phase-end review and its fix chain stay on) |
+| Phases waiting on human verification (VERIFICATION `human_needed`, or an open UAT) | 2 or more | run `/gsd-verify-work <oldest>`, then `/gsd-audit-uat` (advice only) |
+| VERIFICATION reports citing hand-run checks (`npm test`, `tsc`, `cargo clippy`, ...) while `workflow.verify_gates` is empty | 2 or more | `workflow.verify_gates` with the cited commands, + `workflow.verify_gates_record` |
+| A plan still to run declares a tool its executor does not grant ([tool preflight](#tool-preflight)) | 1 | `agent_tools.<agent>` + reinstall (advice only) |
+| An active phase has a `*-UI-SPEC.md` and a `package.json` (root, or one level under `apps/`/`packages/`) depends on a DOM framework | both | `workflow.live_dom_uat` — never for a project without a DOM |
+| Active phases whose VERIFICATION is `gaps_found` and that have no `*-SPEC.md` | 2 or more | `workflow.spec_phase` |
 
-The thresholds come from the October 2026 usage review of three projects: planner runs on phases
+The thresholds come from the October and November 2026 usage reviews: planner runs on phases
 of 6–13 plans took a median 42 minutes and up to 517, and 20–25-plan phases compacted the planner;
 a phase-end review asking for five fixes sends the fixer across several plans' files that a
-per-wave review would have seen one wave at a time; one phase awaiting human verification is the
-normal state after execution, a second means the debt outlived the next phase; and the same
-checks re-run by hand in two reports are what `verify_gates` records once.
+per-wave review would have seen one wave at a time, and a 38-plan phase that never reached a review
+file had no such signal at all; one phase awaiting human verification is the normal state after
+execution, a second means the debt outlived the next phase; the same checks re-run by hand in two
+reports are what `verify_gates` records once; one `gaps_found` phase is a normal outcome, a second
+without a SPEC.md means acceptance was settled in prose.
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `advisor.applied` | string[] | `[]` | Rule ids the config advisor switched on. Written by `config-advise --apply`; what makes an owner's later switch-off recognisable. |
+| `advisor.declined` | string[] | `[]` | Rule ids the advisor must never apply or recommend: switched off by the owner after an apply, or refused with `config-advise --decline`. |
+
+**Owner debt line.** `audit-uat`'s `summary.owner_debt` (`items`, `minutes`, `by_class`, `automatable`,
+`line`) counts what waits on the owner in the current milestone: open UAT rows and VERIFICATION
+`human_verification:` entries, minus the ones whose `class:` is `automatable` (those are the phase's
+own gaps), minus deferred rows and minus a `human_needed` report whose phase has a `complete` UAT
+session. An entry's `class:` is `automatable`, `device` (5 min) or `owner-decision` (2 min); no class
+counts as the owner's, 3 min. `/gsd-autonomous` prints `line` once at the start and once at the end of
+every phase and never stops for it — the list gates the close of the milestone, not the next phase.
 
 ## Core Settings
 

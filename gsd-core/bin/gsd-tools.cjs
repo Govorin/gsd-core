@@ -44,7 +44,7 @@
  *                                      or unrecognized table instead of the old
  *                                      awk NF-2 silent-skip guess.
  *   config-ensure-section              Initialize .planning/config.json
- *   config-advise [--json]             Recommend existing knobs from .planning/ signals
+ *   config-advise [--json|--apply]     Recommend (or --apply) existing knobs from .planning/ signals
  *   history-digest                     Aggregate all SUMMARY.md data
  *   summary-extract <path> [--fields]  Extract structured data from SUMMARY.md
  *   state-snapshot                     Structured parse of STATE.md
@@ -907,8 +907,9 @@ function dispatchOverlayCapabilityCommand({ command, args, cwd, raw, error, load
     config.cmdConfigPath(cwd, raw, workstreamContext);
   }
 
-  // S7: `config-advise [--json]` — recommends existing knobs from .planning/ signals
-  // (src/config-advise.cts). Reads only. A leaf beside config-get/config-set (ADR-2346).
+  // S7/S14: `config-advise [--json | --apply | --decline <rule>]` — recommends existing knobs from
+  // .planning/ signals (src/config-advise.cts); `--apply` switches them on, `--decline` records a
+  // refusal. A leaf beside config-get/config-set (ADR-2346).
   function routeConfigAdvise({ args, cwd, raw }) {
     require('./lib/config-advise.cjs').cmdConfigAdvise(cwd, args.slice(1), raw);
   }

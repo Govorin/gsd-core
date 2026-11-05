@@ -800,10 +800,10 @@ export const NON_FAMILY_COMMAND_ALIASES: NonFamilyCommandAlias[] = [
     "mutation": true
   },
   {
-    // S7: read-only advisor over .planning/ signals (src/config-advise.cts).
+    // S7/S14: advisor over .planning/ signals (src/config-advise.cts); `--apply` writes config.json.
     "canonical": "config-advise",
     "aliases": [],
-    "mutation": false
+    "mutation": true
   },
   {
     "canonical": "config-ensure-section",

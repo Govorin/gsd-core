@@ -1,0 +1,254 @@
+'use strict';
+
+/**
+ * `gsd-tools config-advise --apply` (S14 / D6 of the November 2026 usage review): the advisor
+ * switches the recommended knobs on at a phase start instead of leaving a line nobody read, in
+ * a commit of its own, and remembers an owner who switched one off.
+ *
+ * Also the new signals behind it: a phase deep in plans with no REVIEW.md (the one asgard's 38-plan
+ * phase never produced), a live-DOM project, and a spec-less run of `gaps_found` phases. Every
+ * threshold is tested at N-1 (silent), N (fires) and N+1 (fires).
+ */
+
+const { test, describe, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const { cleanup, createTempGitProject, createTempProject, runGsdTools } = require('./helpers.cjs');
+const { runGit } = require('./helpers/process-seam.cjs');
+const { writeFiles } = require('./helpers/mn-gate-fixture.cjs');
+const advise = require('../gsd-core/bin/lib/config-advise.cjs');
+
+const T = advise.ADVISE_THRESHOLDS;
+
+const summary = (n) => `---\nphase: 01\nplan: ${n}\n---\n\n# Summary ${n}\n`;
+const plan = (n) => `---\nphase: 01\nplan: ${n}\nwave: 1\nfiles_modified: [src/a.ts]\n---\n<tasks>\n<task type="auto"><name>t</name><action>x</action></task>\n</tasks>\n`;
+
+function phase(dir, name, files) {
+  writeFiles(path.join(dir, '.planning', 'phases', name), files);
+}
+
+function summaries(n) {
+  const files = {};
+  for (let i = 1; i <= n; i++) files[`01-${String(i).padStart(2, '0')}-SUMMARY.md`] = summary(i);
+  return files;
+}
+
+function plans(n) {
+  const files = {};
+  for (let i = 1; i <= n; i++) files[`01-${String(i).padStart(2, '0')}-PLAN.md`] = plan(i);
+  return files;
+}
+
+const readConfig = (dir) => JSON.parse(fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8'));
+const ruleOf = (advice, rule) => advice.rules.find((r) => r.rule === rule);
+const recOf = (advice, rule) => advice.recommendations.find((r) => r.rule === rule);
+
+describe('config-advise signals added for the autonomous advisor', () => {
+  let dir;
+  beforeEach(() => { dir = createTempProject('gsd-advise-apply-'); });
+  afterEach(() => cleanup(dir));
+
+  describe('code_review_point: plan summaries and no REVIEW.md', () => {
+    test(`N-1 = ${T.UNREVIEWED_SUMMARIES - 1} summaries: silent`, () => {
+      phase(dir, '01-big', summaries(T.UNREVIEWED_SUMMARIES - 1));
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'code_review_point').fired, false);
+    });
+
+    test(`N = ${T.UNREVIEWED_SUMMARIES} summaries: recommends the per-wave review`, () => {
+      phase(dir, '01-big', summaries(T.UNREVIEWED_SUMMARIES));
+      const a = advise.adviseConfig(dir);
+      assert.equal(ruleOf(a, 'code_review_point').fired, true);
+      assert.deepEqual(recOf(a, 'code_review_point').settings, { 'workflow.code_review_point': 'execute:wave:post' });
+      assert.match(recOf(a, 'code_review_point').reason, /01-big has 8 plan summaries and no REVIEW\.md/);
+    });
+
+    test(`N+1 = ${T.UNREVIEWED_SUMMARIES + 1} summaries: fires`, () => {
+      phase(dir, '01-big', summaries(T.UNREVIEWED_SUMMARIES + 1));
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'code_review_point').fired, true);
+    });
+
+    test('a phase that already has a REVIEW.md is not an unreviewed phase', () => {
+      phase(dir, '01-big', { ...summaries(T.UNREVIEWED_SUMMARIES), '01-REVIEW.md': '---\nphase: 01\nfindings:\n  critical: 0\n  warning: 0\n  info: 0\n  total: 0\nstatus: clean\n---\n' });
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'code_review_point').fired, false);
+    });
+  });
+
+  describe('live_dom_uat', () => {
+    const uiSpec = { '01-UI-SPEC.md': '# UI contract\n' };
+    const pkg = (deps) => JSON.stringify({ name: 'app', dependencies: deps });
+
+    test('a UI-SPEC.md and a DOM framework in package.json: recommends it', () => {
+      phase(dir, '01-ui', uiSpec);
+      fs.writeFileSync(path.join(dir, 'package.json'), pkg({ react: '19.0.0' }));
+      const rec = recOf(advise.adviseConfig(dir), 'live_dom_uat');
+      assert.deepEqual(rec.settings, { 'workflow.live_dom_uat': true });
+      assert.match(rec.reason, /package\.json depends on react/);
+    });
+
+    test('a DOM framework one level under apps/ counts', () => {
+      phase(dir, '01-ui', uiSpec);
+      fs.mkdirSync(path.join(dir, 'apps', 'web'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'apps', 'web', 'package.json'), pkg({ vue: '3.5.0' }));
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'live_dom_uat').fired, true);
+    });
+
+    test('a UI-SPEC.md alone (no DOM: a native or egui UI) stays silent', () => {
+      phase(dir, '01-ui', uiSpec);
+      fs.writeFileSync(path.join(dir, 'Cargo.toml'), '[package]\nname = "app"\n');
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'live_dom_uat').fired, false);
+    });
+
+    test('a DOM framework with no UI-SPEC.md stays silent', () => {
+      phase(dir, '01-api', plans(1));
+      fs.writeFileSync(path.join(dir, 'package.json'), pkg({ react: '19.0.0' }));
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'live_dom_uat').fired, false);
+    });
+
+    test('a server-only package.json (no DOM framework) stays silent', () => {
+      phase(dir, '01-ui', uiSpec);
+      fs.writeFileSync(path.join(dir, 'package.json'), pkg({ elysia: '1.4.0', zod: '4.0.0' }));
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'live_dom_uat').fired, false);
+    });
+  });
+
+  describe('spec_phase: gaps_found phases with no SPEC.md', () => {
+    const gaps = { '01-VERIFICATION.md': '---\nphase: 01\nstatus: gaps_found\n---\n\n# V\n' };
+    const lay = (n, extra = {}) => {
+      for (let i = 1; i <= n; i++) phase(dir, `0${i}-p${i}`, { [`0${i}-VERIFICATION.md`]: gaps['01-VERIFICATION.md'], ...extra });
+    };
+
+    test(`N-1 = ${T.GAPS_FOUND_PHASES - 1} phase: silent`, () => {
+      lay(T.GAPS_FOUND_PHASES - 1);
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'spec_phase').fired, false);
+    });
+
+    test(`N = ${T.GAPS_FOUND_PHASES} phases: recommends spec_phase`, () => {
+      lay(T.GAPS_FOUND_PHASES);
+      assert.deepEqual(recOf(advise.adviseConfig(dir), 'spec_phase').settings, { 'workflow.spec_phase': true });
+    });
+
+    test(`N+1 = ${T.GAPS_FOUND_PHASES + 1} phases: fires`, () => {
+      lay(T.GAPS_FOUND_PHASES + 1);
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'spec_phase').fired, true);
+    });
+
+    test('phases that already have a SPEC.md do not count', () => {
+      lay(T.GAPS_FOUND_PHASES, { '00-SPEC.md': '# spec\n' });
+      assert.equal(ruleOf(advise.adviseConfig(dir), 'spec_phase').fired, false);
+    });
+  });
+});
+
+describe('config-advise --apply', () => {
+  let dir;
+  beforeEach(() => {
+    dir = createTempGitProject('gsd-advise-apply-');
+    phase(dir, '01-big', plans(T.PLANS_PER_PHASE));
+  });
+  afterEach(() => cleanup(dir));
+
+  const apply = (extra = []) => {
+    const r = runGsdTools(['config-advise', '--apply', '--json', ...extra], dir);
+    assert.equal(r.success, true, r.error);
+    return JSON.parse(r.output);
+  };
+
+  test('switches the fired knob on, says so in one line with the way back, and names its own commit', () => {
+    const result = apply();
+    assert.deepEqual(result.applied.map((a) => a.rule), ['plan_chunked']);
+    assert.equal(readConfig(dir).workflow.plan_chunked, true);
+    assert.equal(readConfig(dir).planning.chunked_parallel, true);
+    assert.deepEqual(readConfig(dir).advisor.applied, ['plan_chunked']);
+    assert.equal(result.line.includes('\n'), false, 'one line');
+    assert.match(result.line, /enabled workflow\.plan_chunked \+ planning\.chunked_parallel because phase 01-big has 6 plans/);
+    assert.match(result.line, /roll back with `gsd-tools config-set workflow\.plan_chunked false`/);
+    assert.deepEqual(result.commit, { message: 'chore(config): advisor enabled workflow.plan_chunked, planning.chunked_parallel', files: ['.planning/config.json'] });
+  });
+
+  test('the commit it names holds config.json and nothing else', () => {
+    // Everything committed first: the advisor's commit must be the only thing the next commit holds.
+    assert.equal(runGit(['add', '-A'], { cwd: dir }).exitCode, 0);
+    assert.equal(runGit(['commit', '-m', 'seed', '--no-verify'], { cwd: dir }).exitCode, 0);
+    const result = apply();
+    const committed = runGsdTools(['commit', result.commit.message, '--files', ...result.commit.files], dir);
+    assert.equal(committed.success, true, committed.error);
+    const files = runGit(['show', '--name-only', '--format=%s', 'HEAD'], { cwd: dir });
+    assert.deepEqual(files.stdout.trim().split('\n'), ['chore(config): advisor enabled workflow.plan_chunked, planning.chunked_parallel', '', '.planning/config.json']);
+  });
+
+  test('a second run changes nothing: an enabled knob is not applied twice', () => {
+    apply();
+    const before = fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8');
+    const second = apply();
+    assert.deepEqual(second, { applied: [], newly_declined: [], line: null, commit: null });
+    assert.equal(fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8'), before);
+  });
+
+  test('a project below every threshold gets no change and no commit', () => {
+    cleanup(dir);
+    dir = createTempGitProject('gsd-advise-apply-');
+    phase(dir, '01-small', plans(T.PLANS_PER_PHASE - 1));
+    const cfg = path.join(dir, '.planning', 'config.json');
+    const before = fs.existsSync(cfg) ? fs.readFileSync(cfg, 'utf8') : null;
+    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null });
+    assert.equal(fs.existsSync(cfg) ? fs.readFileSync(cfg, 'utf8') : null, before);
+  });
+
+  test('an owner who switches an applied knob off is remembered and never overridden', () => {
+    apply();
+    assert.equal(runGsdTools(['config-set', 'workflow.plan_chunked', 'false'], dir).success, true);
+    const second = apply();
+    assert.deepEqual(second.applied, []);
+    assert.deepEqual(second.newly_declined, ['plan_chunked']);
+    assert.match(second.commit.message, /advisor remembers plan_chunked switched off/);
+    assert.equal(readConfig(dir).workflow.plan_chunked, false, 'the owner\'s choice stands');
+    assert.deepEqual(readConfig(dir).advisor.declined, ['plan_chunked']);
+    // And stays declined on every later run, with no further write.
+    const before = fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8');
+    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null });
+    assert.equal(fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8'), before);
+  });
+
+  test('a declined rule leaves the advice itself, so progress and health stop nagging', () => {
+    apply();
+    runGsdTools(['config-set', 'workflow.plan_chunked', 'false'], dir);
+    apply();
+    const advice = advise.adviseConfig(dir);
+    assert.equal(recOf(advice, 'plan_chunked'), undefined);
+    assert.equal(ruleOf(advice, 'plan_chunked').declined, true);
+  });
+
+  test('--decline refuses a rule before the advisor ever applies it', () => {
+    const declined = runGsdTools(['config-advise', '--decline', 'plan_chunked'], dir);
+    assert.equal(declined.success, true, declined.error);
+    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null });
+    assert.notEqual(readConfig(dir).workflow?.plan_chunked, true);
+  });
+
+  test('--decline rejects a rule that does not exist', () => {
+    const r = runGsdTools(['config-advise', '--decline', 'not_a_rule'], dir);
+    assert.equal(r.success, false);
+  });
+
+  test('rules that are commands, not knobs (verify_work, agent_tools) are never applied', () => {
+    cleanup(dir);
+    dir = createTempGitProject('gsd-advise-apply-');
+    for (const n of ['01-a', '02-b']) {
+      phase(dir, n, { [`${n.slice(0, 2)}-VERIFICATION.md`]: `---\nphase: ${n.slice(0, 2)}\nstatus: human_needed\n---\n\n# V\n` });
+    }
+    assert.equal(advise.adviseConfig(dir).recommendations.some((r) => r.rule === 'verify_work'), true);
+    assert.deepEqual(apply().applied, []);
+  });
+
+  test('the progress payload and the execute-phase and plan-phase inits carry the advice', () => {
+    const progress = runGsdTools(['init', 'progress'], dir);
+    assert.equal(JSON.parse(progress.output).config_advice.count, 1);
+    for (const verb of ['execute-phase', 'plan-phase']) {
+      const r = runGsdTools(['init', verb, '1'], dir);
+      assert.equal(r.success, true, `${verb}: ${r.error}`);
+      assert.equal(JSON.parse(r.output).config_advice.count, 1, `${verb} carries config_advice`);
+    }
+  });
+});
