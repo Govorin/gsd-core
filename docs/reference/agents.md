@@ -265,6 +265,7 @@ GSD uses a multi-agent architecture where thin orchestrators (workflow files) sp
 | 10 | CLAUDE.md compliance |
 | 11 | Research resolution |
 | 12 | Pattern compliance |
+| 13 | Source grounding — runs the ADR-22 pass over the symbols and paths a plan cites (`plan_review.source_grounding`); the grep rung proves a name, not a signature |
 
 Three further dimensions carry no number: **Verify Command Format Sanity**,
 **Verify Command Path Resolvability**, and **Numeric/Factual Claim Authority**.

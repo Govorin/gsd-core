@@ -7,7 +7,8 @@
  *  1. Pure unit tests for `classifyDriftSeverity` (every ADR-22 table cell).
  *  2. Pure unit tests for `getEffectiveAuthority` (auto-upgrade + pass-through).
  *  3. e2e CLI tests via `gsd-tools drift-guard severity/authority`.
- *  4. Structural test that plan-review-convergence.md invokes `gsd_run drift-guard`.
+ *  4. Structural test that the shared pass (plan-source-grounding.md) invokes `gsd_run drift-guard`
+ *     and that plan-review-convergence.md and gsd-plan-checker both point at it.
  */
 
 'use strict';
@@ -288,16 +289,32 @@ describe('gsd-tools drift-guard — CLI e2e', () => {
 
 // ── 5. Structural test: plan-review-convergence.md invokes gsd_run drift-guard
 
-describe('plan-review-convergence.md uses gsd_run drift-guard seam', () => {
+// The pass is defined once, in gsd-core/references/plan-source-grounding.md; the cross-AI loop
+// (plan-review-convergence.md) and gsd-plan-checker Dimension 13 both follow it. The drift-guard
+// invocations therefore live in the reference, and each consumer must point at it.
+describe('plan-source-grounding.md uses gsd_run drift-guard seam', () => {
   const WORKFLOW_PATH = path.join(
+    __dirname, '..', 'gsd-core', 'references', 'plan-source-grounding.md',
+  );
+  const CONVERGENCE_PATH = path.join(
     __dirname, '..', 'gsd-core', 'workflows', 'plan-review-convergence.md',
   );
+  const CHECKER_PATH = path.join(__dirname, '..', 'agents', 'gsd-plan-checker.md');
+
+  test('both consumers follow the one reference', () => {
+    for (const consumer of [CONVERGENCE_PATH, CHECKER_PATH]) {
+      assert.ok(
+        fs.readFileSync(consumer, 'utf-8').includes('references/plan-source-grounding.md'),
+        `${path.basename(consumer)} must point at references/plan-source-grounding.md`,
+      );
+    }
+  });
 
   test('workflow contains gsd_run drift-guard authority call', () => {
     const content = fs.readFileSync(WORKFLOW_PATH, 'utf-8');
     assert.ok(
       content.includes('gsd_run drift-guard authority'),
-      'plan-review-convergence.md must contain: gsd_run drift-guard authority',
+      'plan-source-grounding.md must contain: gsd_run drift-guard authority',
     );
   });
 
@@ -306,7 +323,7 @@ describe('plan-review-convergence.md uses gsd_run drift-guard seam', () => {
     assert.match(
       content,
       /gsd_run drift-guard authority --raw/,
-      'plan-review-convergence.md authority capture must use --raw; without it the value is JSON-quoted ("intel") and --authority rejects it as unknown',
+      'plan-source-grounding.md authority capture must use --raw; without it the value is JSON-quoted ("intel") and --authority rejects it as unknown',
     );
   });
 
@@ -314,7 +331,7 @@ describe('plan-review-convergence.md uses gsd_run drift-guard seam', () => {
     const content = fs.readFileSync(WORKFLOW_PATH, 'utf-8');
     assert.ok(
       content.includes('gsd_run drift-guard severity'),
-      'plan-review-convergence.md must contain: gsd_run drift-guard severity',
+      'plan-source-grounding.md must contain: gsd_run drift-guard severity',
     );
   });
 
@@ -323,7 +340,7 @@ describe('plan-review-convergence.md uses gsd_run drift-guard seam', () => {
     assert.match(
       content,
       /gsd_run drift-guard severity[^\n]*--authority/,
-      'plan-review-convergence.md severity invocation must pass --authority so the resolved authority is forwarded to classifyDriftSeverity',
+      'plan-source-grounding.md severity invocation must pass --authority so the resolved authority is forwarded to classifyDriftSeverity',
     );
   });
 });

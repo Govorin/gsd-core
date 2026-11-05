@@ -1237,7 +1237,21 @@ describe('plan-review-convergence local model config schema registration (#2306-
 // ─── Workflow: source-grounding pass (#22) ───────────────────────────────────
 
 describe('plan-review-convergence workflow: source-grounding reviewer pass (#22)', () => {
-  const workflow = fs.readFileSync(WORKFLOW_PATH, 'utf8');
+  // The pass is defined once in gsd-core/references/plan-source-grounding.md (shared with gsd-plan-checker
+  // Dimension 13); the workflow keeps the heading, the gate key and a pointer. The prose assertions below
+  // therefore read the reference, and the first test pins the pointer.
+  const REFERENCE_PATH = path.join(__dirname, '..', 'gsd-core', 'references', 'plan-source-grounding.md');
+  const convergence = fs.readFileSync(WORKFLOW_PATH, 'utf8');
+  const workflow = fs.readFileSync(REFERENCE_PATH, 'utf8');
+
+  test('workflow keeps the source-grounding heading and follows the shared reference', () => {
+    assert.ok(convergence.includes('### Source-grounding pass'), 'workflow must keep its Source-grounding pass heading');
+    assert.ok(convergence.includes('plan_review.source_grounding'), 'workflow must name the config key gating the pass');
+    assert.ok(
+      convergence.includes('@~/.claude/gsd-core/references/plan-source-grounding.md'),
+      'workflow must follow @~/.claude/gsd-core/references/plan-source-grounding.md instead of redefining the pass'
+    );
+  });
 
   test('workflow documents plan_review.source_grounding config key (default on)', () => {
     assert.ok(
@@ -1251,12 +1265,12 @@ describe('plan-review-convergence workflow: source-grounding reviewer pass (#22)
     // comments, or success-criteria prose outside this section cannot produce a
     // false green.  The section runs from the '### Source-grounding pass' heading
     // to the 'After agent returns' paragraph that immediately follows it.
-    const SECTION_ANCHOR = '### Source-grounding pass';
-    const SECTION_END    = 'After agent returns';
+    const SECTION_ANCHOR = '## The pass';
+    const SECTION_END    = '## What the grep rung can and cannot close';
     const anchorIdx = workflow.indexOf(SECTION_ANCHOR);
     assert.ok(
       anchorIdx !== -1,
-      `workflow must contain a '${SECTION_ANCHOR}' heading as the canonical location for verdict definitions (#22)`
+      `the reference must contain a '${SECTION_ANCHOR}' heading as the canonical location for verdict definitions (#22)`
     );
     const endIdx = workflow.indexOf(SECTION_END, anchorIdx);
     assert.ok(
@@ -2032,7 +2046,12 @@ describe('plan-review-convergence: cross-artifact fact-drift pass (#1956)', () =
       const start = offsetOf(WORKFLOW, GROUNDING_HEADING);
       const end = offsetOf(WORKFLOW, DRIFT_HEADING);
       assert.ok(start >= 0 && end > start, 'source-grounding pass must still precede the fact-drift pass');
-      const groundingSpan = WORKFLOW.slice(start, end);
+      // The pass body lives in the shared reference (plan-source-grounding.md); the workflow span holds only
+      // the pointer, so the hardBlock gating is asserted on the reference the span points to.
+      assert.match(WORKFLOW.slice(start, end), /references\/plan-source-grounding\.md/);
+      const groundingSpan = fs.readFileSync(
+        path.join(__dirname, '..', 'gsd-core', 'references', 'plan-source-grounding.md'), 'utf8',
+      );
       assert.match(
         groundingSpan,
         /hardBlock: true/,

@@ -323,19 +323,9 @@ issue:
 1. Count tasks per plan
 2. Estimate files modified per plan
 3. Check against thresholds
-4. **Smart-zone estimate check (#2631, ADR-2629).** For each plan carrying an `estimate` block, run the
-   `estimate-check --calibrated` verb against its `estimate.tokens` (the `--calibrated` flag is required —
-   the plan's figure already has the factor applied, and omitting it would square the correction) (invoked in Step 1 below, after the launcher
-   preamble). The verb reads `workflow.smart_zone_tokens` and applies the project's calibration. Report
-   one line per plan: plan id, estimated tokens, the budget, and — when `over_budget` is true — the
-   returned `recommendation`, which names how many slices the phase should become.
+4. **Smart-zone estimate check (#2631, ADR-2629).** For each plan with an `estimate` block, run `estimate-check --calibrated` on its `estimate.tokens` (invoked in Step 1; `--calibrated` is required — the plan's figure already has the factor applied, and omitting it would square the correction). The verb reads `workflow.smart_zone_tokens` and applies the project's calibration. Report one line per plan: plan id, estimated tokens, the budget and, when `over_budget` is true, the returned `recommendation` (how many slices to make).
 
-   **Over budget is a WARNING, never a blocker** (ADR-2629 Decision 5). Recommend re-slicing into a tracer
-   plus expansion slices; never fail the check on it. Report `estimate.confidence` alongside: `low` means
-   fewer than 3 completed phases carry actuals, so the figure is not yet calibrated for this project — say
-   so rather than presenting it as precise, and weigh the task/file thresholds above more heavily.
-
-   A plan with no `estimate` block is not a defect; the field is optional and additive.
+   **Over budget is a WARNING, never a blocker** (ADR-2629 Decision 5): recommend re-slicing into a tracer plus expansion slices. Report `estimate.confidence`: `low` means fewer than 3 completed phases carry actuals, so say the figure is not yet calibrated and weigh the task/file thresholds above more heavily. A plan with no `estimate` block is not a defect.
 
 **Thresholds:**
 | Metric | Target | Warning | Blocker |
@@ -447,10 +437,7 @@ issue:
 3. Compare: does the task deliver what D-XX actually says, or a reduced version?
 4. If reduced: BLOCKER — the planner must either deliver fully or propose phase split
 
-**Red flags (from real incident):**
-- CONTEXT.md D-26: "Config exibe referências de custo calculados em impulsos a partir da tabela de preços"
-- Plan says: "D-26 cost references (v1 — static labels). NOT wired to billingPrecosOriginaisModel — dynamic pricing display is a future enhancement"
-- This is a BLOCKER: the planner invented "v1/v2" versioning that doesn't exist in the user's decision
+**Red flag:** the planner invents "v1/v2" versioning the user's decision never had (see the example).
 
 **Severity:** ALWAYS BLOCKER. Scope reduction is never a warning — it means the user's decision will not be delivered.
 
@@ -468,12 +455,7 @@ issue:
   fix_hint: "Either implement D-26 fully (fetch from billingPrecosOriginaisModel) or return PHASE SPLIT RECOMMENDED"
 ```
 
-**Fix path:** When scope reduction is detected, the checker returns ISSUES FOUND with recommendation:
-```
-Plans reduce {N} user decisions. Options:
-1. Revise plans to deliver decisions fully (may increase plan count)
-2. Split phase: [suggested grouping of D-XX into sub-phases]
-```
+**Fix path:** return ISSUES FOUND offering: (1) revise plans to deliver the decisions fully, or (2) split the phase, grouping the D-XX into sub-phases.
 
 ## Dimension 7c: Architectural Tier Compliance
 
@@ -555,10 +537,7 @@ failure. Consume the `{FAILING_DIRECTIONS}` probe, never re-derive it:
 
 **Red flags:**
 - Plan uses a library/pattern CLAUDE.md explicitly forbids
-- Plan skips a required step (e.g., CLAUDE.md says "always run X before Y" but plan omits X)
-- Plan introduces code style that contradicts CLAUDE.md conventions
-- Plan creates files in locations that violate CLAUDE.md's architectural constraints
-- Plan ignores security requirements documented in CLAUDE.md
+- Plan skips a required step (e.g., CLAUDE.md says "always run X before Y" but plan omits X), or breaks its style, placement or security rules
 
 **Skip condition:** If no `./CLAUDE.md` exists in the working directory, output: "Dimension 10: SKIPPED (no CLAUDE.md found)" and move on.
 
@@ -660,6 +639,14 @@ issue:
   file: "01-02-PLAN.md"
   fix_hint: "Import AppError; delete the local declaration"
 ```
+
+## Dimension 13: Source Grounding (ADR-22)
+
+**Question:** Does every existing symbol and path the plan relies on resolve in the current tree?
+
+**Skip if:** `gsd_run query config-get plan_review.source_grounding --raw` is `false`.
+
+**Process:** Run @~/.claude/gsd-core/references/plan-source-grounding.md over what the plan *relies on* (`<read_first>`, `<interfaces>`, PATTERNS.md Import symbols, existing files a task modifies), not what it creates. HIGH→BLOCKER, MEDIUM→WARNING, `needs-acknowledgement`/INFO→INFO. The grep rung proves a name, not a signature or shape: report those UNCHECKABLE and end your verdict with the coverage list.
 
 ## Dimension: Verify Command Format Sanity (#1478, #1479)
 
@@ -1014,7 +1001,7 @@ Plans verified. Run `/gsd:execute-phase {phase}` to proceed.
 
 <anti_patterns>
 
-**DO NOT** check code existence — that's gsd-verifier's job. You verify plans, not codebase.
+**DO NOT** check that code the plan *creates* exists — that's gsd-verifier's job. Symbols and paths it *cites* are Dimension 13's.
 
 **DO NOT** run the application. Static plan analysis only.
 
@@ -1052,6 +1039,7 @@ Plan verification complete when:
 - [ ] Architectural tier compliance checked (tasks match responsibility map tiers)
 - [ ] Cross-plan data contracts checked (no conflicting transforms on shared data)
 - [ ] CLAUDE.md compliance checked (plans respect project conventions)
+- [ ] Source grounding checked (cited symbols resolve; UNCHECKABLE listed)
 - [ ] Structured issues returned (if any found), each carrying a binding `required_property` +
       evidence + severity, with `fix_hint` rendered as a non-binding example
 - [ ] Result returned to orchestrator
