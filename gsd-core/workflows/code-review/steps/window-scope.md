@@ -159,20 +159,10 @@ if [ "$FIX_ALL" = "true" ]; then FIX_ARGS="${FIX_ARGS} --all"; fi
 Workflow(workflow="gsd-core/workflows/code-review-fix.md", args="${FIX_ARGS}")
 ```
 
-**7. Broken windows.** Surviving Critical/Warning findings that no fix pass fixed are recorded in `.planning/WINDOWS.md` as `deviation` entries, once (each carries the finding's fingerprint); entries of this review that the fix pass did fix are closed. Best-effort, like the executor's ledger population — never blocks.
+**7. Broken windows.** Every finding of this review that no fix pass fixed is recorded in `.planning/WINDOWS.md` once, by its fingerprint — Critical and Warning as `open` (`deviation`), **Info as `deferred`** (`polish`, with the reason `not selected by fix scope (info)`; it never blocks ship) — so no finding leaves the review without a status. Entries of this review that the fix pass did fix are closed. Best-effort, like the executor's ledger population — never blocks.
 
 ```bash
-gsd_run review window-deferred ${GSD_WS:+--ws=${GSD_WS##* }} --dir "$WINDOW_DIR" --raw | while IFS=$'\t' read -r W_ACTION W_A W_B W_C W_D; do
-  case "$W_ACTION" in
-    append)
-      W_ARGS=(--kind deviation --phase "$W_A" --description "$W_D")
-      if [ "$W_B" != "-" ]; then W_ARGS+=(--file "$W_B"); fi
-      if [ "$W_C" != "-" ]; then W_ARGS+=(--line "$W_C"); fi
-      gsd_run windows append ${GSD_WS:+--ws=${GSD_WS##* }} "${W_ARGS[@]}" >/dev/null || true ;;
-    fixed)
-      gsd_run windows fixed ${GSD_WS:+--ws=${GSD_WS##* }} "$W_A" >/dev/null || true ;;
-  esac
-done
+gsd_run review window-settle ${GSD_WS:+--ws=${GSD_WS##* }} --dir "$WINDOW_DIR" >/dev/null || true
 ```
 
 **8. Present and exit.** Print the window (`W_SINCE..W_UNTIL`, `W_TIP`, file count), the lenses, `COMPOSE_JSON`'s `counts` (critical, warning, info, refuted, unverified) and `missingReports`, and `Full report: ${REVIEW_PATH}`. Next steps: `/gsd:code-review --since ${W_BASE} --until ${W_TIP} --fix` fixes these findings today without reviewing again; `/gsd:code-review --since last` reviews what lands next (schedule it with `/loop 7d /gsd:code-review --since last`). Exit the workflow — the phase-review steps below do not apply.

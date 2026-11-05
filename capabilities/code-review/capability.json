@@ -109,6 +109,16 @@
       "consumes": [],
       "when": "workflow.code_review",
       "onError": "skip"
+    },
+    {
+      "point": "milestone:pre",
+      "ref": {
+        "command": "review settle-windows"
+      },
+      "produces": [],
+      "consumes": [],
+      "when": "workflow.code_review",
+      "onError": "skip"
     }
   ],
   "contributions": [],

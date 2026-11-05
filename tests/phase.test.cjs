@@ -18576,3 +18576,105 @@ describe('phase insert placement (#5599)', () => {
     );
   });
 });
+
+// S10 (CR-4): the phase close gives every review finding a status; autonomous never waits for one.
+function reviewSettlePhaseFixture(project, { reviewFindings = null, fix = null, verification = 'passed' } = {}) {
+  const planning = path.join(project, '.planning');
+  const dir = path.join(planning, 'phases', '01-foundation');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(path.join(planning, 'phases', '02-api'), { recursive: true });
+  fs.writeFileSync(path.join(planning, 'ROADMAP.md'), [
+    '# Roadmap', '', '- [ ] Phase 1: Foundation', '- [ ] Phase 2: API', '',
+    '### Phase 1: Foundation', '**Goal:** Setup', '**Plans:** 1 plans', '',
+    '### Phase 2: API', '**Goal:** Build API', '',
+    '## Progress', '', '| Phase | Plans Complete | Status | Completed |', '|-------|----------------|--------|-----------|',
+    '| 01. Foundation | 0/1 | Not started | - |', '| 02. API | 0/1 | Not started | - |', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(planning, 'STATE.md'), [
+    '# State', '', '**Current Phase:** 01', '**Current Phase Name:** Foundation', '**Status:** In progress',
+    '**Current Plan:** 01-01', '**Last Activity:** 2025-01-01', '**Last Activity Description:** Working on phase 1', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(dir, '01-01-PLAN.md'), '# Plan\n');
+  fs.writeFileSync(path.join(dir, '01-01-SUMMARY.md'), '# Summary\n');
+  fs.writeFileSync(path.join(dir, '01-VERIFICATION.md'), `---\nstatus: ${verification}\n---\n\n# Verification\n`);
+  if (reviewFindings !== null) {
+    fs.writeFileSync(path.join(dir, '01-REVIEW.md'), ['---', 'status: issues_found', '---', '', '# Review', '', ...reviewFindings].join('\n'));
+  }
+  if (fix !== null) fs.writeFileSync(path.join(dir, '01-REVIEW-FIX.md'), fix);
+  return dir;
+}
+
+const reviewSettleFinding = (id, title, line) => `### ${id}: ${title}\n\n**File:** \`src/a.js:${line}\`\n`;
+
+describe('phase complete gives every review finding a status (S10)', () => {
+  test('Info the fixer never takes is recorded deferred; the close completes and reports the numbers', (t) => {
+    const project = createTempProject('pc-settle-');
+    t.after(() => cleanup(project));
+    reviewSettlePhaseFixture(project, {
+      reviewFindings: [reviewSettleFinding('CR-01', 'Null deref', 5), reviewSettleFinding('WR-01', 'Off by one', 8), reviewSettleFinding('IN-01', 'Naming', 1), reviewSettleFinding('IN-02', 'Fourth copy', 2)],
+      fix: '---\nstatus: all_fixed\n---\n\n## Fixed Issues\n\n### CR-01: Null deref\n\n### WR-01: Off by one\n',
+    });
+    const res = runGsdTools(['phase', 'complete', '1'], project);
+    assert.equal(res.success, true, res.error);
+    const out = JSON.parse(res.output);
+    assert.deepEqual(
+      [out.review_findings.findings, out.review_findings.patched, out.review_findings.deferred, out.review_findings.backlog],
+      [4, 2, 2, 0],
+    );
+    const entries = JSON.parse(runGsdTools(['windows', 'list'], project).output).entries;
+    assert.deepEqual(entries.map((e) => [e.severity, e.outcome, e.reason]), [
+      ['info', 'deferred', 'not selected by fix scope (info)'], ['info', 'deferred', 'not selected by fix scope (info)'],
+    ]);
+  });
+
+  test('0 / 1 / N findings: a clean or unreviewed phase records nothing and reports no review_findings', (t) => {
+    for (const findings of [null, []]) {
+      const project = createTempProject('pc-clean-');
+      t.after(() => cleanup(project));
+      reviewSettlePhaseFixture(project, { reviewFindings: findings });
+      const res = runGsdTools(['phase', 'complete', '1'], project);
+      assert.equal(res.success, true, res.error);
+      const out = JSON.parse(res.output);
+      assert.equal(findings === null ? 'review_findings' in out : out.review_findings.findings, findings === null ? false : 0);
+      assert.equal(fs.existsSync(path.join(project, '.planning', 'WINDOWS.md')), false);
+    }
+    const project = createTempProject('pc-one-');
+    t.after(() => cleanup(project));
+    reviewSettlePhaseFixture(project, { reviewFindings: [reviewSettleFinding('IN-01', 'Naming', 1)] });
+    assert.equal(runGsdTools(['phase', 'complete', '1'], project).success, true);
+    assert.equal(JSON.parse(runGsdTools(['windows', 'list'], project).output).count, 1);
+  });
+
+  test('closing twice records once', (t) => {
+    const project = createTempProject('pc-twice-');
+    t.after(() => cleanup(project));
+    reviewSettlePhaseFixture(project, { reviewFindings: [reviewSettleFinding('WR-01', 'Off by one', 8)] });
+    assert.equal(runGsdTools(['phase', 'complete', '1'], project).success, true);
+    const again = runGsdTools(['phase', 'complete', '1'], project);
+    assert.equal(again.success, true, again.error);
+    assert.equal(JSON.parse(again.output).review_findings.already_recorded, 1);
+    assert.equal(JSON.parse(runGsdTools(['windows', 'list'], project).output).count, 1);
+  });
+
+  test('a phase whose verification has not passed settles nothing: the close is refused first', (t) => {
+    const project = createTempProject('pc-blocked-');
+    t.after(() => cleanup(project));
+    reviewSettlePhaseFixture(project, { reviewFindings: [reviewSettleFinding('WR-01', 'Off by one', 8)], verification: 'gaps_found' });
+    assert.equal(runGsdTools(['phase', 'complete', '1'], project).success, false);
+    assert.equal(fs.existsSync(path.join(project, '.planning', 'WINDOWS.md')), false);
+  });
+
+  test('a registry that cannot be read refuses the close and leaves ROADMAP and STATE untouched', (t) => {
+    const project = createTempProject('pc-refuse-');
+    t.after(() => cleanup(project));
+    reviewSettlePhaseFixture(project, { reviewFindings: [reviewSettleFinding('WR-01', 'Off by one', 8)] });
+    fs.writeFileSync(path.join(project, '.planning', 'WINDOWS.md'), 'not a ledger\n');
+    const roadmap = fs.readFileSync(path.join(project, '.planning', 'ROADMAP.md'), 'utf8');
+    const state = fs.readFileSync(path.join(project, '.planning', 'STATE.md'), 'utf8');
+    const res = runGsdTools(['--json-errors', 'phase', 'complete', '1'], project);
+    assert.equal(res.success, false);
+    assert.match(JSON.parse(res.error).message, /could not be given a status \(windows_ledger_malformed\)/);
+    assert.equal(fs.readFileSync(path.join(project, '.planning', 'ROADMAP.md'), 'utf8'), roadmap);
+    assert.equal(fs.readFileSync(path.join(project, '.planning', 'STATE.md'), 'utf8'), state);
+  });
+});

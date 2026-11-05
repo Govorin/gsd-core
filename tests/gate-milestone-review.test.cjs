@@ -262,13 +262,48 @@ describe('milestone-review verdicts', () => {
     assert.equal(evaluate(dir).payload.status, 'pass');
   });
 
-  test('warnings never block; they are counted', () => {
+  test('warnings that have a status never block; they are counted', () => {
     const tip = codeCommit(dir);
     windowReview(dir, '2026-10-20', { base: null, tip, findings: [{ id: 'WR-01', title: 'a', fp: fingerprint(1) }, { id: 'WR-02', title: 'b', fp: fingerprint(2) }] });
+    for (const n of [1, 2]) {
+      const r = tools(dir, ['windows', 'append', '--kind', 'deviation', '--phase', '2026-10-20-window', '--description', `window review correctness WR-0${n}: t [${fingerprint(n)}]`]);
+      assert.equal(r.success, true, r.error);
+    }
     const v = evaluate(dir);
     assert.equal(v.block, false);
     assert.equal(v.payload.status, 'pass');
     assert.equal(v.payload.openWarnings, 2);
+    assert.equal(v.payload.unsettled, 0);
+  });
+
+  // S10: a finding with no status cannot close a milestone; the pipeline's own step gives each one.
+  test('a Warning and an Info with no status block as unsettled, and review settle-windows lets the close through', () => {
+    const tip = codeCommit(dir);
+    windowReview(dir, '2026-10-20', { base: null, tip, findings: [{ id: 'WR-01', title: 'a', fp: fingerprint(1) }, { id: 'IN-01', title: 'b', fp: fingerprint(2) }] });
+    const blocked = evaluate(dir);
+    assert.equal(blocked.block, true);
+    assert.deepEqual(blocked.payload.reasons, ['unsettled']);
+    assert.deepEqual(blocked.payload.unsettledFindings.map((f) => [f.id, f.severity]), [['WR-01', 'warning'], ['IN-01', 'info']]);
+    assert.match(blocked.payload.message, /review settle-windows/);
+    assert.doesNotMatch(blocked.payload.message, /milestone-accept/, 'the owner cannot accept a finding that has no status; the pipeline records one');
+    const settled = tools(dir, ['review', 'settle-windows', '--milestone', MILESTONE]);
+    assert.equal(settled.success, true, settled.error);
+    assert.equal(settled.json.recorded.length, 2);
+    const after = evaluate(dir);
+    assert.equal(after.block, false);
+    assert.equal(after.payload.unsettled, 0);
+    const entries = tools(dir, ['windows', 'list']).json.entries;
+    assert.deepEqual(entries.map((e) => [e.severity, e.outcome]), [['warning', 'backlog'], ['info', 'deferred']]);
+  });
+
+  test('an owner acceptance does not cover an unsettled finding', () => {
+    const tip = codeCommit(dir);
+    windowReview(dir, '2026-10-20', { base: null, tip, findings: [{ id: 'CR-01', title: 'a', fp: fingerprint(1) }, { id: 'IN-01', title: 'b', fp: fingerprint(2) }] });
+    assert.equal(tools(dir, ['review', 'milestone-accept', '--milestone', MILESTONE, '--reason', 'tracked next milestone']).success, true);
+    // The Critical is accepted; the Info has no status, so the acceptance does not hold and the close waits for the pipeline's step.
+    assert.deepEqual(evaluate(dir).payload.reasons, ['open-critical', 'unsettled']);
+    assert.equal(tools(dir, ['review', 'settle-windows']).success, true);
+    assert.equal(evaluate(dir).payload.status, 'accepted');
   });
 
   test('an incomplete review covers nothing and is listed as ignored', () => {

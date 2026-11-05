@@ -17,6 +17,27 @@
  *       WINDOWS.md does not hold yet (`windows append` arguments), and the open entries of this
  *       review the fix pass did fix (`windows fixed` ids). `--raw`: one tab-separated line each,
  *       `append\tphase\tfile\tline\tdescription` (`-` for no file or line) or `fixed\t<id>`.
+ *   review window-settle --dir <window dir>
+ *       Settle the window's findings in WINDOWS.md (src/review-settle.cts): every finding no fix
+ *       pass fixed is recorded once by fingerprint — Info as `deferred` (`polish`, never blocks),
+ *       Critical/Warning `open` — and the entries its fix pass fixed are closed. Replaces the
+ *       workflow's loop over `window-deferred`.
+ *   review settle-windows [--milestone vX.Y]
+ *       The same for every window review on disk — the code-review `milestone:pre` step, before the
+ *       `milestone-review` gate, so no window finding of the milestone is without a status.
+ *   review settle --phase-dir <phase dir> [--phase <N>]
+ *       The same for a phase review (`<NN>-REVIEW.md`, its REVIEW-FIX.md and REVIEW-DISPOSITION.md):
+ *       each unfixed finding is recorded in WINDOWS.md and its ledger row set `deferred` with the
+ *       registry id. Run by code-review-fix `record_disposition` and by `phase.complete`.
+ *   review critical-left --review <REVIEW.md of a phase or a window> [--raw]
+ *       The Critical findings (CR-/BL-) of the review that its sibling REVIEW-FIX.md does not list
+ *       under `## Fixed Issues`: `{critical, findings[]}`; `--raw` prints the count. What a
+ *       `--fix --auto` run that reached its iteration cap leaves behind is a blocker, not a note
+ *       (S12): code-review-fix prints it, autonomous stops on it (`handle_blocker`).
+ *   review fix-classes --review <REVIEW.md of a phase or a window>
+ *       The same-class sweeps the fixer reported (`parseFixClasses`): per fixed finding the search
+ *       it ran and N found / M fixed / K deferred, and `missing` — fixed findings with no
+ *       `**Class:**` line. `review settle` records the deferred sites in WINDOWS.md.
  *   review window-mark --dir <window dir>
  *       Record the window's tip for `--since last` — refused until REVIEW.md exists.
  *   review window-paths --review <path to a window REVIEW.md>
@@ -100,7 +121,7 @@ import { CODE_REVIEW_LENSES, resolveCodeReviewInvocation } from './code-review-f
 import type { CodeReviewLens } from './code-review-flags.cjs';
 import {
   computeWindowPrepass, composeWindowReview, deferredWindowEntries, fixedWindowEntryIds, milestoneReviewAnswer,
-  openWindowFindings, recordFixedFinding, reviewMatchesWindow, windowMarkerFor, writeTextAtomic,
+  openWindowFindings, parseFixClasses, parseReviewFindings, fixedFindingIds, recordFixedFinding, reviewMatchesWindow, windowMarkerFor, writeTextAtomic,
   REVIEWS_DIR, WINDOW_FILES,
 } from './window-review.cjs';
 import type { GitRunner, WindowPrepass } from './window-review.cjs';
@@ -109,6 +130,7 @@ import { resolveCodeReviewDepth } from './code-review-depth.cjs';
 import type { ResolveCodeReviewDepthInput } from './code-review-depth.cjs';
 import { normalizeFallowReportFile, resolveFallowBinary } from './fallow-runner.cjs';
 import { escapeRegex } from './pattern.cjs';
+import { settlePhaseReviews, settleWindowReview, settleWindowReviews } from './review-settle.cjs';
 import {
   acceptReasonProblem, assessMilestoneReview, formatAcceptRecord, milestoneAcceptPath, milestoneWindowStart, MILESTONE_VERSION_RE,
 } from './milestone-review.cjs';
@@ -120,14 +142,19 @@ const { loadConfig } = configLoaderMod;
 const { planningDir } = planningWorkspaceMod;
 
 export const REVIEW_SUBCOMMANDS: readonly string[] = Object.freeze([
-  'depth', 'fallow-binary', 'fallow-normalize', 'findings', 'invocation', 'milestone-accept', 'plan-coverage', 'record-fixed', 'stage',
-  'window-compose', 'window-deferred', 'window-mark', 'window-paths', 'window-prepass',
+  'critical-left', 'depth', 'fix-classes', 'fallow-binary', 'fallow-normalize', 'findings', 'invocation', 'milestone-accept', 'plan-coverage', 'record-fixed', 'settle',
+  'settle-windows', 'stage', 'window-compose', 'window-deferred', 'window-mark', 'window-paths', 'window-prepass', 'window-settle',
 ]);
 
 const USAGE = Object.freeze({
   'window-prepass': 'Usage: gsd-tools review window-prepass --since <7d|YYYY-MM-DD|ref|last> [--until <ref>] [--lens a,b] [--date YYYY-MM-DD] [--max-files N] [--batch-size N]',
   'window-compose': 'Usage: gsd-tools review window-compose --dir <window dir>',
   'window-deferred': 'Usage: gsd-tools review window-deferred --dir <window dir> [--raw]',
+  'critical-left': 'Usage: gsd-tools review critical-left --review <REVIEW.md of a phase or a window> [--raw]',
+  'fix-classes': 'Usage: gsd-tools review fix-classes --review <REVIEW.md of a phase or a window>',
+  'window-settle': 'Usage: gsd-tools review window-settle --dir <window dir>',
+  'settle-windows': 'Usage: gsd-tools review settle-windows [--milestone vX.Y]',
+  settle: 'Usage: gsd-tools review settle --phase-dir <phase dir> [--phase <N>]',
   'window-mark': 'Usage: gsd-tools review window-mark --dir <window dir>',
   'window-paths': 'Usage: gsd-tools review window-paths --review <window REVIEW.md>',
   stage: 'Usage: gsd-tools review stage [--milestone vX.Y] [--date YYYY-MM-DD]',
@@ -404,6 +431,68 @@ function handleDeferred(args: string[], cwd: string, raw: boolean): void {
   output({ entries, fixed, alreadyRecorded: known.size }, raw, lines.length === 0 ? '' : `${lines.join('\n')}\n`);
 }
 
+function handleWindowSettle(args: string[], cwd: string, raw: boolean): void {
+  const dir = windowDirArg(args, cwd, USAGE['window-settle']);
+  if (!fs.existsSync(path.join(dir, WINDOW_FILES.review))) throw new Unresolvable(`no ${WINDOW_FILES.review} in ${dir} — run review window-compose first`);
+  const settled = settleWindowReview(cwd, dir);
+  output(settled, raw, `${settled.recorded.length} recorded, ${settled.fixed.length} closed, ${settled.alreadyRecorded} already recorded\n`);
+}
+
+/**
+ * A REVIEW.md of a phase (`<planning>/phases/<dir>/<NN>-REVIEW.md`) or of a window, existing,
+ * absolute, with the REVIEW-FIX.md beside it (`<NN>-REVIEW-FIX.md` / `REVIEW-FIX.md`).
+ */
+function reviewPairArg(args: readonly string[], cwd: string, usage: string): { review: string; fix: string } {
+  const reviewArg = flagValue(args, 'review');
+  if (reviewArg === null) throw new UsageError(usage);
+  const planning = path.resolve(planningDir(cwd));
+  const abs = tryWithinRoot(path.resolve(cwd, reviewArg), planning, PathAcceptance.AbsoluteInsideRoot);
+  if (abs === null || !/^(?:.+-)?REVIEW\.md$/.test(path.basename(abs))) {
+    throw new UsageError(`--review ${JSON.stringify(reviewArg)} is not a REVIEW.md under ${rel(cwd, planning)}/`);
+  }
+  if (!fs.existsSync(abs)) throw new Unresolvable(`${rel(cwd, abs)} does not exist`);
+  return { review: abs, fix: abs.replace(/REVIEW\.md$/, 'REVIEW-FIX.md') };
+}
+
+function handleCriticalLeft(args: string[], cwd: string, raw: boolean): void {
+  const { review, fix } = reviewPairArg(args, cwd, USAGE['critical-left']);
+  const text = readOrNull(review);
+  if (text === null) throw new Unresolvable(`${rel(cwd, review)} cannot be read`);
+  const fixReport = readOrNull(fix);
+  const fixed = fixReport === null ? new Set<string>() : fixedFindingIds(fixReport);
+  const findings = parseReviewFindings(text)
+    .filter((f) => f.severity === 'critical' && !fixed.has(f.id))
+    .map((f) => ({ id: f.id, title: f.title.replace(/\s+/g, ' ').trim(), file: f.file, line: f.line }));
+  output({ review: rel(cwd, review), critical: findings.length, findings }, raw, `${findings.length}\n`);
+}
+
+function handleFixClasses(args: string[], cwd: string, raw: boolean): void {
+  const { review, fix } = reviewPairArg(args, cwd, USAGE['fix-classes']);
+  const fixReport = readOrNull(fix);
+  if (fixReport === null) throw new Unresolvable(`${rel(cwd, fix)} does not exist — no fix pass has run`);
+  const report = parseFixClasses(fixReport);
+  output({ review: rel(cwd, review), fixReport: rel(cwd, fix), ...report }, raw, `${report.missing.length}\n`);
+}
+
+function handleSettleWindows(args: string[], cwd: string, raw: boolean): void {
+  const milestone = flagValue(args, 'milestone');
+  if (milestone !== null && !isSafeRefArgument(milestone)) throw new UsageError(`--milestone must be a version like v1.2, got ${milestone}`);
+  const settled = settleWindowReviews(cwd);
+  output(settled, raw, `${settled.windows} window review(s): ${settled.recorded.length} recorded, ${settled.fixed.length} closed, ${settled.alreadyRecorded} already recorded\n`);
+}
+
+function handleSettle(args: string[], cwd: string, raw: boolean): void {
+  const dirArg = flagValue(args, 'phase-dir');
+  if (dirArg === null) throw new UsageError(USAGE.settle);
+  const phase = flagValue(args, 'phase');
+  if (phase !== null && !/^[0-9]+[A-Z]?(\.[0-9]+)*$/.test(phase)) throw new UsageError(`--phase must be a phase number, got ${phase}`);
+  const planning = planningDir(cwd);
+  const abs = tryWithinRoot(path.resolve(cwd, dirArg), planning, PathAcceptance.AbsoluteInsideRoot);
+  if (abs === null || abs === path.resolve(planning)) throw new UsageError(`--phase-dir ${JSON.stringify(dirArg)} is not a phase directory under ${rel(cwd, planning)}/`);
+  const settled = settlePhaseReviews(cwd, abs, phase ?? path.basename(abs).replace(/-.*$/, ''));
+  output({ reviews: settled }, raw, `${settled.reduce((n, r) => n + r.recorded.length, 0)} recorded, ${settled.reduce((n, r) => n + r.fixed.length, 0)} closed\n`);
+}
+
 function handleMark(args: string[], cwd: string, raw: boolean, clock: { now(): number } | undefined): void {
   const dir = windowDirArg(args, cwd, USAGE['window-mark']);
   const prepass = readPrepass(dir);
@@ -588,6 +677,8 @@ function routeReviewCommand({ args, cwd, raw, error, _clock, _execGit, _readStdi
     } catch (e) {
       if (e instanceof UsageError) error(`review: ${e.message}`, ERROR_REASON.USAGE);
       else if (e instanceof Unresolvable) error(`review: ${e.message}`, ERROR_REASON.WINDOW_REVIEW_UNRESOLVABLE);
+      // The registry (WINDOWS.md) refused: a typed reason, not a stack.
+      else if (e instanceof brokenWindowsMod.WindowsError) error(`review: ${e.message}`, e.reason);
       else throw e;
     }
   };
@@ -596,6 +687,8 @@ function routeReviewCommand({ args, cwd, raw, error, _clock, _execGit, _readStdi
     args,
     subcommands: [...REVIEW_SUBCOMMANDS],
     handlers: {
+      'critical-left': guarded(() => handleCriticalLeft(args, cwd, raw)),
+      'fix-classes': guarded(() => handleFixClasses(args, cwd, raw)),
       depth: guarded(() => handleDepth(_readStdin ?? (() => fs.readFileSync(0, 'utf-8')), raw)),
       'fallow-binary': guarded(() => handleFallowBinary(cwd, raw)),
       'fallow-normalize': guarded(() => handleFallowNormalize(args, cwd, raw)),
@@ -608,6 +701,9 @@ function routeReviewCommand({ args, cwd, raw, error, _clock, _execGit, _readStdi
       'window-prepass': guarded(() => handlePrepass(args, cwd, raw, _clock)),
       'window-compose': guarded(() => handleCompose(args, cwd, raw, _clock)),
       'window-deferred': guarded(() => handleDeferred(args, cwd, raw)),
+      settle: guarded(() => handleSettle(args, cwd, raw)),
+      'settle-windows': guarded(() => handleSettleWindows(args, cwd, raw)),
+      'window-settle': guarded(() => handleWindowSettle(args, cwd, raw)),
       'window-mark': guarded(() => handleMark(args, cwd, raw, _clock)),
       'window-paths': guarded(() => handlePaths(args, cwd, raw)),
     },

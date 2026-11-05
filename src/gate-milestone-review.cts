@@ -22,8 +22,10 @@
  *             covered and no Critical is open (`pass`, warnings counted, never blocking); or what is
  *             open is exactly what the owner accepted (`accepted`, the record's reason in the message)
  *   block     `block: true`, `status: 'finding'` — `reasons` names `uncovered` (code commits no
- *             window review covers; `no-review` when there is no covering review at all) and/or
- *             `open-critical`; the message carries the three ways out (review, fix, accept)
+ *             window review covers; `no-review` when there is no covering review at all),
+ *             `open-critical` and/or `unsettled` (a Warning/Info finding with no status: not fixed
+ *             and in no WINDOWS.md entry — `review settle-windows` records every one, and the
+ *             capability's step of that name runs before this gate); the message carries the ways out
  *   unreadable  git or a review file could not be read, or the body crashed — exit 69, routed by the
  *             gate's `onError` (`halt`): "could not check" never reads as "reviewed"
  *
@@ -107,6 +109,8 @@ function details(state: MilestoneReviewState): Record<string, unknown> {
     openCritical: state.openCritical.length,
     openCriticalFindings: state.openCritical.slice(0, MILESTONE_REVIEW_NAMED_MAX),
     openWarnings: state.openWarnings,
+    unsettled: state.unsettled.length,
+    unsettledFindings: state.unsettled.slice(0, MILESTONE_REVIEW_NAMED_MAX),
     accept: state.accept === null ? null : {
       path: state.accept.path,
       problem: state.accept.problem,
@@ -137,6 +141,9 @@ function blockMessage(projectDir: string, state: MilestoneReviewState): string {
   if (state.openCritical.length > 0) {
     parts.push(`${state.openCritical.length} Critical finding(s) open: ${named(state.openCritical, (f) => `${f.review} ${f.id}: ${f.title}`)}`);
   }
+  if (state.unsettled.length > 0) {
+    parts.push(`${state.unsettled.length} finding(s) have no status (not fixed, in no WINDOWS.md entry): ${named(state.unsettled, (f) => `${f.review} ${f.id}: ${f.title}`)}`);
+  }
   if (state.ignored.length > 0) parts.push(`ignored: ${state.ignored.map((r) => `${r.review} (${r.reason})`).join('; ')}`);
   if (state.accept !== null) {
     parts.push(state.accept.problem !== null
@@ -153,7 +160,12 @@ function blockMessage(projectDir: string, state: MilestoneReviewState): string {
   if (state.openCritical.length > 0) {
     ways.push(`fix it: ${runtimeCommand(projectDir, 'code-review --since <window base> --until <window tip> --fix')} or ${runtimeCommand(projectDir, 'audit-fix --source window-review')}; a finding fixed by hand: gsd_run review record-fixed --review <REVIEW.md> --finding <ID>; a deliberate deferral: gsd_run windows waive <id> "<reason>"`);
   }
-  ways.push(`or accept it as the owner, with a reason recorded for the milestone: gsd_run review milestone-accept --milestone ${state.milestone} --reason "<why>"`);
+  if (state.unsettled.length > 0) {
+    ways.push('give every finding its status: gsd_run review settle-windows (Info becomes deferred, the rest open — nothing waits on a person)');
+  }
+  if (state.uncovered.length > 0 || state.openCritical.length > 0) {
+    ways.push(`or accept it as the owner, with a reason recorded for the milestone: gsd_run review milestone-accept --milestone ${state.milestone} --reason "<why>"`);
+  }
   return `milestone-review: ${parts.join('. ')}. Then re-run the close — ${ways.join('; ')}.`;
 }
 
@@ -162,12 +174,14 @@ function judge(projectDir: string, state: MilestoneReviewState): GateVerdict {
   if (state.codeCommits.length === 0) {
     return passed(MILESTONE_REVIEW_STATUS.NO_CHANGE, `milestone-review: milestone ${state.milestone} changed no code — nothing to review`, d);
   }
-  if (state.uncovered.length === 0 && state.openCritical.length === 0) {
+  if (state.uncovered.length === 0 && state.openCritical.length === 0 && state.unsettled.length === 0) {
     const warn = state.openWarnings > 0 ? `; ${state.openWarnings} warning(s) open (they do not block)` : '';
     return passed(MILESTONE_REVIEW_STATUS.PASS, `milestone-review: all ${state.codeCommits.length} code commit(s) of milestone ${state.milestone} are window-reviewed and no Critical finding is open${warn}`, d);
   }
   const record = state.accept?.record ?? null;
-  if (record !== null && acceptCovers(record, state)) {
+  // An acceptance names commits and Critical findings; a finding without a status is not the owner's to
+  // accept — `review settle-windows` gives it one.
+  if (record !== null && state.unsettled.length === 0 && acceptCovers(record, state)) {
     return passed(
       MILESTONE_REVIEW_STATUS.ACCEPTED,
       `milestone-review: accepted by the owner (${state.accept?.path}, ${record.acceptedAt}): ${record.reason} — ${state.uncovered.length} unreviewed commit(s), ${state.openCritical.length} open Critical finding(s). Record this override in the milestone's MILESTONES.md entry.`,
@@ -177,6 +191,7 @@ function judge(projectDir: string, state: MilestoneReviewState): GateVerdict {
   const reasons: string[] = [];
   if (state.uncovered.length > 0) reasons.push(state.reviews.length === 0 ? 'no-review' : 'uncovered');
   if (state.openCritical.length > 0) reasons.push('open-critical');
+  if (state.unsettled.length > 0) reasons.push('unsettled');
   return blocked(blockMessage(projectDir, state), { reasons, ...d });
 }
 

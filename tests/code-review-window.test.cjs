@@ -178,28 +178,19 @@ describe('window-scope.md — the shipped step', () => {
     assert.ok(fence.includes('if [ "$W_STATUS" != "incomplete" ]; then'));
   });
 
-  test('[happy] the broken-windows loop appends with optional file and line and closes fixed entries', { skip: !HAS_BASH }, (t) => {
-    const loop = bashFences(WINDOW_STEP).find((f) => f.includes('review window-deferred'));
-    const dir = createTempDir('gsd-window-loop-');
+  test('[happy] step 7 settles through one command, best-effort, with the workstream when there is one', { skip: !HAS_BASH }, (t) => {
+    const fence = bashFences(WINDOW_STEP).find((f) => f.includes('review window-settle'));
+    assert.ok(fence, 'the window step settles with review window-settle');
+    const dir = createTempDir('gsd-window-settle-');
     t.after(() => cleanup(dir));
     const log = path.join(dir, 'calls.log').replace(/\\/g, '/');
-    const stub = [
-      'gsd_run() {',
-      '  case "$1 $2" in',
-      `    "review window-deferred") printf 'append\\tw-1\\t-\\t-\\tdesc one\\nappend\\tw-1\\tsrc/a b.js\\t9\\tdesc two\\nfixed\\t7\\n' ;;`,
-      `    *) printf '%s\\n' "$*" >> "${log}" ;;`,
-      '  esac',
-      '}',
-      'WINDOW_DIR=x',
-    ].join('\n');
-    const r = bash(`${stub}\n${loop}`);
-    const calls = splitLines(fs.readFileSync(log, 'utf-8').trim());
-    assert.equal(r.exitCode, 0, r.stderr);
-    assert.deepEqual(calls, [
-      'windows append --kind deviation --phase w-1 --description desc one',
-      'windows append --kind deviation --phase w-1 --description desc two --file src/a b.js --line 9',
-      'windows fixed 7',
-    ]);
+    for (const [ws, expected] of [['', 'review window-settle --dir x'], ['--ws demo', 'review window-settle --ws=demo --dir x']]) {
+      fs.writeFileSync(path.join(dir, 'calls.log'), '');
+      const stub = [`gsd_run() { printf '%s\\n' "$*" >> "${log}"; return 1; }`, 'WINDOW_DIR=x', `GSD_WS="${ws}"`].join('\n');
+      const r = bash(`${stub}\n${fence}`);
+      assert.equal(r.exitCode, 0, 'a failing settle never fails the review (best-effort)');
+      assert.deepEqual(splitLines(fs.readFileSync(log, 'utf-8').trim()), [expected]);
+    }
   });
 
   test('[happy] lens prompts forbid recursion and commits', () => {

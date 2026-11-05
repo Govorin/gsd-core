@@ -668,6 +668,7 @@
       "review-lane-invocation.cjs",
       "review-lane-runner.cjs",
       "review-reviewer-selection.cjs",
+      "review-settle.cjs",
       "reviewer-step-dispatch.cjs",
       "roadmap-command-router.cjs",
       "roadmap-graph.cjs",

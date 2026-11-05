@@ -452,7 +452,7 @@ describe('AUDIT-FIX: --source window-review reads, records and reconciles throug
   const composed = composeWindowReview({
     window,
     files: ['src/b.js'],
-    reports: [{ label: 'correctness', lens: 'correctness', path: 'p', text: '### CR-01: Null deref\n\n**File:** `src/b.js:5`\n\n### WR-01: Off by one\n\n**File:** `src/b.js:8`\n' }],
+    reports: [{ label: 'correctness', lens: 'correctness', path: 'p', text: '### CR-01: Null deref\n\n**File:** `src/b.js:5`\n\n### WR-01: Off by one\n\n**File:** `src/b.js:8`\n\n### IN-01: Naming\n\n**File:** `src/b.js:1`\n' }],
     refutation: null,
     reviewedAt: 't',
   }).text;
@@ -467,13 +467,13 @@ describe('AUDIT-FIX: --source window-review reads, records and reconciles throug
   }
   const bash = (dir, script) => runHook('-c', [`gsd_run() { node ${JSON.stringify(TOOLS_PATH)} "$@"; }\nREVIEW_ARG=""\n${script}`, 'bash'], { interpreter: 'bash', timeoutMs: PROBE_TIMEOUT_MS, cwd: dir });
 
-  test('[happy] the newest window is read; a fixed finding is recorded, the rest is deferred to WINDOWS.md once', (t) => {
+  test('[happy] the newest window is read; a fixed finding is recorded, the rest is settled in WINDOWS.md once — Info as deferred', (t) => {
     const dir = project(t);
     const script = [
       fence('gsd_run review findings'),
       'printf "%s|%s\\n" "$WINDOW_REVIEW" "$WINDOW_DIR"',
       fence('review record-fixed').replace(/\{ID\}/g, 'CR-01'),
-      fence('review window-deferred'),
+      fence('review window-settle'),
     ].join('\n');
     const r = bash(dir, script);
     assert.equal(r.exitCode, 0, r.stderr);
@@ -482,9 +482,10 @@ describe('AUDIT-FIX: --source window-review reads, records and reconciles throug
     const { fixedFindingIds } = require('../gsd-core/bin/lib/window-review.cjs');
     assert.deepEqual([...fixedFindingIds(fixReport)], ['CR-01']);
     const ledger = fs.readFileSync(path.join(dir, '.planning', 'WINDOWS.md'), 'utf-8');
-    assert.ok(/window review correctness WR-01: Off by one \[wr:[0-9a-f]{10}\]/.test(ledger), 'the unfixed Warning is deferred');
-    assert.ok(!/CR-01: Null deref/.test(ledger), 'the fixed Critical is not deferred');
-    const again = bash(dir, fence('review window-deferred'));
+    assert.ok(/window review correctness WR-01: Off by one \[wr:[0-9a-f]{10}\]/.test(ledger), 'the unfixed Warning is recorded');
+    assert.ok(/window review correctness IN-01: Naming \[wr:[0-9a-f]{10}\]/.test(ledger), 'the Info is recorded too, not dropped');
+    assert.ok(!/CR-01: Null deref/.test(ledger), 'the fixed Critical is not recorded');
+    const again = bash(dir, fence('review window-settle'));
     assert.equal(again.exitCode, 0, again.stderr);
     assert.equal(fs.readFileSync(path.join(dir, '.planning', 'WINDOWS.md'), 'utf-8'), ledger, 'a second pass records nothing twice');
   });
