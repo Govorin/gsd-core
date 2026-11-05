@@ -3510,6 +3510,16 @@ const capabilities = {
         "type": "boolean",
         "default": true,
         "description": "Instruct the planner to restate the phase goal in its own words before decomposing, as three lines at the end of every <objective>: Restated (the goal, not copied, and this plan's part), Not doing (what the phase leaves out, with sources) and Sources (ROADMAP goal, success criteria, CONTEXT D-NN, SPEC AC-n). A wrong reading of the goal is cheapest to catch before code exists; the plan-checker compares the lines with the goal (Dimension 1b) and treats a contradiction, or an exclusion a requirement needs, as a blocker. Extends the existing <objective> rather than adding a field. On by default (absent = enabled): an instruction, no gate."
+      },
+      "workflow.undeclared_exports": {
+        "type": "boolean",
+        "default": true,
+        "description": "After each wave (execute:wave:post), list the exports the phase's plans added that their own \"Artifacts this phase produces\" section (ADR-22) never declared: the signature of an invented type, a second copy of a shape the project already has. Level needs-acknowledgement, never blocks; plans without the section are skipped, and a phase where none has it prints nothing. The count is metrics.undeclared_exports of `gsd_run check mn-undeclared-exports <phase>` (target 0-2 per phase), readable on any phase after the fact. TS/JS through the import graph's export parser, Rust (pub struct/enum/trait/union/type, top-level pub fn) through its own; other languages are named under skippedFiles, not counted clean. On by default (absent = enabled): visibility only."
+      },
+      "workflow.undeclared_exports_block": {
+        "type": "boolean",
+        "default": false,
+        "description": "Halt the wave when the undeclared-exports check finds an export no plan declared. Default false: the finding is a report first, because a section written by hand misses names and the owner should see the noise rate before it can stop a wave. When on, the wave prints the finding once as an advisory and once as the halt (one verb, two dispatch entries)."
       }
     },
     "steps": [
@@ -3865,6 +3875,24 @@ const capabilities = {
         "when": "workflow.failure_paths_enforce",
         "blocking": true,
         "onError": "halt"
+      },
+      {
+        "point": "execute:wave:post",
+        "check": {
+          "query": "mn-undeclared-exports"
+        },
+        "when": "workflow.undeclared_exports",
+        "blocking": false,
+        "onError": "skip"
+      },
+      {
+        "point": "execute:wave:post",
+        "check": {
+          "query": "mn-undeclared-exports"
+        },
+        "when": "workflow.undeclared_exports_block",
+        "blocking": true,
+        "onError": "skip"
       }
     ]
   },
@@ -6287,6 +6315,26 @@ const byLoopPoint = {
         "onError": "halt"
       },
       {
+        "capId": "mn-verify-gate",
+        "point": "execute:wave:post",
+        "check": {
+          "query": "mn-undeclared-exports"
+        },
+        "when": "workflow.undeclared_exports",
+        "blocking": false,
+        "onError": "skip"
+      },
+      {
+        "capId": "mn-verify-gate",
+        "point": "execute:wave:post",
+        "check": {
+          "query": "mn-undeclared-exports"
+        },
+        "when": "workflow.undeclared_exports_block",
+        "blocking": true,
+        "onError": "skip"
+      },
+      {
         "capId": "ui",
         "point": "execute:wave:post",
         "check": {
@@ -6864,6 +6912,8 @@ const configKeys = {
   "workflow.failure_paths": "mn-verify-gate",
   "workflow.failure_paths_enforce": "mn-verify-gate",
   "workflow.restate_goal": "mn-verify-gate",
+  "workflow.undeclared_exports": "mn-verify-gate",
+  "workflow.undeclared_exports_block": "mn-verify-gate",
   "workflow.nyquist_validation": "nyquist",
   "review.models.ollama": "ollama",
   "review.ollama_host": "ollama",
@@ -7732,6 +7782,18 @@ const configSchema = {
     "type": "boolean",
     "default": true,
     "description": "Instruct the planner to restate the phase goal in its own words before decomposing, as three lines at the end of every <objective>: Restated (the goal, not copied, and this plan's part), Not doing (what the phase leaves out, with sources) and Sources (ROADMAP goal, success criteria, CONTEXT D-NN, SPEC AC-n). A wrong reading of the goal is cheapest to catch before code exists; the plan-checker compares the lines with the goal (Dimension 1b) and treats a contradiction, or an exclusion a requirement needs, as a blocker. Extends the existing <objective> rather than adding a field. On by default (absent = enabled): an instruction, no gate."
+  },
+  "workflow.undeclared_exports": {
+    "owner": "mn-verify-gate",
+    "type": "boolean",
+    "default": true,
+    "description": "After each wave (execute:wave:post), list the exports the phase's plans added that their own \"Artifacts this phase produces\" section (ADR-22) never declared: the signature of an invented type, a second copy of a shape the project already has. Level needs-acknowledgement, never blocks; plans without the section are skipped, and a phase where none has it prints nothing. The count is metrics.undeclared_exports of `gsd_run check mn-undeclared-exports <phase>` (target 0-2 per phase), readable on any phase after the fact. TS/JS through the import graph's export parser, Rust (pub struct/enum/trait/union/type, top-level pub fn) through its own; other languages are named under skippedFiles, not counted clean. On by default (absent = enabled): visibility only."
+  },
+  "workflow.undeclared_exports_block": {
+    "owner": "mn-verify-gate",
+    "type": "boolean",
+    "default": false,
+    "description": "Halt the wave when the undeclared-exports check finds an export no plan declared. Default false: the finding is a report first, because a section written by hand misses names and the owner should see the noise rate before it can stop a wave. When on, the wave prints the finding once as an advisory and once as the halt (one verb, two dispatch entries)."
   },
   "workflow.nyquist_validation": {
     "owner": "nyquist",
