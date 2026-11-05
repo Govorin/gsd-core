@@ -467,6 +467,8 @@ Read ROADMAP.md `**Requirements:**` line for this phase. Strip brackets if prese
 - For each `[ASSUMED]`/`[SUS]` package, insert `<task type="checkpoint:human-verify" gate="blocking-human">` before install and verify via `npmjs.com/package`, `pypi.org/project`, or `crates.io/crates`.
 - `[SLOP]` packages are forbidden; legitimacy checkpoints are never auto-approvable (`workflow.auto_advance` ignored). Keep `T-{phase}-SC` in `<threat_model>`.
 
+**Assumptions Log gate:** Read RESEARCH.md `## Assumptions Log`. For each row with Risk if Wrong above low, put a probe task (spike or `checkpoint:human-verify`) before the first task that stands on the claim, or record the owner's acceptance in the plan. Never plan on a risky `[ASSUMED]` claim silently — the plan-checker blocks it (Dimension 11).
+
 **Step 1: State the Goal**
 Take phase goal from ROADMAP.md. Must be outcome-shaped, not task-shaped.
 - Good: "Working chat interface" (outcome)

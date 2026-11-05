@@ -428,19 +428,6 @@ issue:
   fix_hint: "Change Task 2 to implement card-based layout per user decision"
 ```
 
-**Example — scope creep:**
-```yaml
-issue:
-  dimension: context_compliance
-  severity: blocker
-  required_property: "No task implements an idea CONTEXT.md deferred"
-  description: "Plan includes deferred idea: 'search functionality' was explicitly deferred"
-  plan: "02"
-  task: 1
-  deferred_idea: "Search/filtering (Deferred Ideas section)"
-  fix_hint: "Remove search task - belongs in future phase per user decision"
-```
-
 ## Dimension 7b: Scope Reduction Detection
 
 **Question:** Did the planner silently simplify user decisions instead of delivering them fully?
@@ -588,21 +575,9 @@ issue:
   fix_hint: "Replace Jest with Vitest per project CLAUDE.md"
 ```
 
-**Example — skipped required step:**
-```yaml
-issue:
-  dimension: claude_md_compliance
-  severity: warning
-  required_property: "Every `<verify>` runs the checks CLAUDE.md requires"
-  description: "Plan does not include lint step required by CLAUDE.md"
-  plan: "02"
-  claude_md_rule: "All tasks must run eslint before committing"
-  fix_hint: "Add eslint verification step to each task's <verify> block"
-```
-
 ## Dimension 11: Research Resolution (#1602)
 
-**Question:** Are all research questions resolved before planning proceeds?
+**Question:** Are all research questions resolved and every risky assumption closed before planning proceeds?
 
 **Skip if:** No RESEARCH.md exists for this phase.
 
@@ -612,24 +587,23 @@ issue:
 3. If section heading has `(RESOLVED)` suffix → PASS
 4. If section exists: check each listed question for inline `RESOLVED` marker
 5. FAIL if any question lacks a resolution
+6. Read `## Assumptions Log`. A row with Risk if Wrong above low is closed only by an earlier task that probes it (spike or `checkpoint:human-verify`) or by owner acceptance recorded in CONTEXT.md or the row. A task stands on a row when its action relies on the claim (match A-id or subject). BLOCKER if one does and the row is closed by neither.
 
 **Red flags:**
 - RESEARCH.md has `## Open Questions` section without `(RESOLVED)` suffix
 - Individual questions listed without resolution status
 - Prose-style open questions that haven't been addressed
+- Task relies on a risky Assumptions Log row (e.g. A1 "WebKit writes under NSHomeDirectory") with no probe task before it and no owner acceptance
 
-**Example — unresolved questions:**
+**Example — unresolved question or open assumption:**
 ```yaml
 issue:
   dimension: research_resolution
   severity: blocker
-  required_property: "RESEARCH.md carries no unresolved open question"
-  description: "RESEARCH.md has unresolved open questions"
+  required_property: "RESEARCH.md carries no unresolved open question and no risky assumption a task stands on unclosed"
+  description: "Task 2 stands on A1 (Risk: high); no earlier probe or owner acceptance"
   file: "01-RESEARCH.md"
-  unresolved_questions:
-    - "Hash prefix — keep or change?"
-    - "Cache TTL — what duration?"
-  fix_hint: "Resolve questions and mark section as '## Open Questions (RESOLVED)'"
+  fix_hint: "Add a probe task before Task 2, or record owner acceptance of A1"
 ```
 
 **Example — resolved (PASS):**
