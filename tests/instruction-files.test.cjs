@@ -1,4 +1,3 @@
-// allow-test-rule: source-text-is-the-product
 // The executor and reviewer agent prompts, and the workflow prompts that hand them the instruction
 // list, are shipped markdown: their text is what the model loads. The CLI side (the list itself,
 // skills inheritance) is asserted on typed surfaces — module exports and CLI JSON.
@@ -98,8 +97,8 @@ describe('collectInstructionFiles', () => {
   });
 
   test('claude_md_path outside the default names is appended once, relative paths resolved from the root', () => {
-    const custom = put(root, 'docs/rules/PROJECT.md');
-    assert.deepEqual(collectInstructionFiles(root, './docs/rules/PROJECT.md'), [custom]);
+    const custom = put(root, 'rules/PROJECT.md');
+    assert.deepEqual(collectInstructionFiles(root, './rules/PROJECT.md'), [custom]);
     const std = put(root, '.claude/CLAUDE.md');
     assert.deepEqual(collectInstructionFiles(root, './.claude/CLAUDE.md'), [std]);
   });

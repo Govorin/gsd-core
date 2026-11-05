@@ -999,12 +999,25 @@ function resolveLintCommand(cwd: string): LintCommandResolution {
 
 /**
  * `gsd_run verify lint-command [--raw]` — read-only. JSON `{configured, command, reason, message}`;
- * with `--raw` the command line alone (empty when there is none). Exit 0 either way: "no lint
- * configured" is an answer the workflow turns into a visible warning, not a failure.
+ * with `--raw` the command line alone (empty when there is none).
+ *
+ * Exit status follows the verdict through the one exit seam (`declareGateExit`, status mode):
+ *   0  a lint command is configured
+ *  66  no lint check is configured (NO_INPUT: ran, nothing in scope) — the workflow turns the empty
+ *      answer into a visible skip, never into a pass
+ *  69  workflow.verify_gates is set but cannot be read (UNAVAILABLE)
  */
 function cmdVerifyLintCommand(cwd: string, raw: boolean): void {
   const result = resolveLintCommand(cwd);
-  output(result, raw, result.command ?? '');
+  const payload = { ...result };
+  const verdict =
+    result.reason === LINT_COMMAND_REASON.CONFIGURED
+      ? gateVerdict('pass', false, payload)
+      : result.reason === LINT_COMMAND_REASON.NO_LINT_CHECK
+        ? gateVerdict('empty', false, payload)
+        : gateUnreadable(false, payload);
+  output(verdict.payload, raw, result.command ?? '');
+  declareGateExit(verdict, 'status');
 }
 
 export = {

@@ -1,4 +1,3 @@
-// allow-test-rule: source-text-is-the-product
 // The post-merge gate is a shipped workflow step: its text IS what the orchestrator runs. The
 // resolver behind it (`verify lint-command`) is asserted on its typed JSON/raw output; only the
 // last describe reads the step's text, to pin that it calls that resolver and guesses no command.
@@ -20,6 +19,7 @@ const { createTempDir, cleanup } = require('./helpers.cjs');
 const REPO_ROOT = path.join(__dirname, '..');
 const TOOLS = path.join(REPO_ROOT, 'gsd-core', 'bin', 'gsd-tools.cjs');
 const { resolveLintCommand, LINT_COMMAND_REASON } = require('../gsd-core/bin/lib/verify-gates.cjs');
+const { exitCodeFor } = require('../gsd-core/bin/lib/exit-code-registry.cjs');
 
 function project(dir, workflow) {
   fs.mkdirSync(path.join(dir, '.planning'), { recursive: true });
@@ -31,8 +31,7 @@ function project(dir, workflow) {
 function cli(dir, ...args) {
   const r = runNode([TOOLS, 'verify', 'lint-command', ...args, '--cwd', dir], { cwd: dir });
   assert.equal(r.outcome, OUTCOME.EXITED, `lint-command did not exit cleanly: ${r.outcome}`);
-  assert.equal(r.exitCode, 0, 'no lint configured is an answer, not a failure');
-  return r.stdout;
+  return r;
 }
 
 describe('resolveLintCommand', () => {
@@ -108,17 +107,28 @@ describe('gsd_run verify lint-command', () => {
 
   test('--raw prints the command alone', () => {
     project(dir, { verify_gates: { lint: 'cargo clippy -- -D warnings' } });
-    assert.equal(cli(dir, '--raw').trim(), 'cargo clippy -- -D warnings');
+    const r = cli(dir, '--raw');
+    assert.equal(r.stdout.trim(), 'cargo clippy -- -D warnings');
+    assert.equal(r.exitCode, 0);
   });
 
   test('--raw prints nothing when there is no lint check — the empty answer the gate turns into a skip', () => {
     project(dir, { verify_gates: { tests: 'npm test' } });
-    assert.equal(cli(dir, '--raw').trim(), '');
+    const r = cli(dir, '--raw');
+    assert.equal(r.stdout.trim(), '');
+    assert.equal(r.exitCode, exitCodeFor('NO_INPUT'), 'ran, nothing in scope — never a pass');
+  });
+
+  test('a malformed roster exits UNAVAILABLE with an empty raw answer', () => {
+    project(dir, { verify_gates: ['lint'] });
+    const r = cli(dir, '--raw');
+    assert.equal(r.stdout.trim(), '');
+    assert.equal(r.exitCode, exitCodeFor('UNAVAILABLE'));
   });
 
   test('without --raw the answer is typed JSON', () => {
     project(dir, { verify_gates: { tests: 'npm test' } });
-    const json = JSON.parse(cli(dir));
+    const json = JSON.parse(cli(dir).stdout);
     assert.equal(json.configured, false);
     assert.equal(json.reason, LINT_COMMAND_REASON.NO_LINT_CHECK);
     assert.ok(json.message);
