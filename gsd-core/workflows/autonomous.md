@@ -265,15 +265,17 @@ GSD_WS=$(echo " $GSD_ARGS" | sed -nE 's/.* --ws +([A-Za-z0-9][A-Za-z0-9._-]*).*/
 PHASE_STATE=$(gsd_run query init.phase-op ${GSD_WS:+--ws=${GSD_WS##* }} ${PHASE_NUM})
 ```
 
-Parse `has_context` from JSON.
+Parse `has_context` and `discuss_bypass` from JSON.
 
-**If has_context is true:** Skip discuss — context already gathered. Display:
+**If has_context is true and `discuss_bypass` is null:** Skip discuss — context already gathered. Display:
 
 ```
 Phase ${PHASE_NUM}: Context exists — skipping discuss.
 ```
 
 Proceed to 3b.
+
+**If has_context is true and `discuss_bypass` is not null:** the CONTEXT.md was never discussed (no DISCUSSION-LOG.md, no generating stamp — hand-written). Do not skip: display `Phase ${PHASE_NUM}: CONTEXT.md was never discussed (${discuss_bypass.reason}) — running discuss.` and continue below as if `has_context` were false, with the existing CONTEXT.md's decisions as the recommended answers the owner accepts or overrides, then rewrite it (smart discuss stamps its `**Source:**`).
 
 **If has_context is false:** lock the requirements first (spec runs before discuss, never instead of it):
 
@@ -320,7 +322,7 @@ The discuss step in `--auto` mode MUST NOT loop. If CONTEXT.md already exists af
 Skill(skill="gsd-discuss-phase", args="${PHASE_NUM} --in-autonomous")
 ```
 
-**If `INTERACTIVE` is NOT set:** Execute the smart_discuss step for this phase (batch table proposals, auto-optimized).
+**If `INTERACTIVE` is NOT set:** Execute the smart_discuss step for this phase (batch table proposals, auto-optimized). Run it in this context, never as a subagent: a subagent cannot ask (#1009), so every question would fall to a default.
 
 After discuss completes (either mode), verify context was written:
 
