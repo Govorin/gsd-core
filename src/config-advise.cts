@@ -332,7 +332,7 @@ function ruleCodeReviewPoint(config: Record<string, unknown>, phases: PhaseDir[]
   for (const p of phases) {
     const names = listFiles(p.fullPath);
     const reviews = names.filter((name) => name.endsWith('-REVIEW.md'));
-    const summaries = names.filter((name) => name.endsWith('-SUMMARY.md')).length;
+    const summaries = scanPhasePlans(p.fullPath).summaryFiles.length;
     if (reviews.length === 0 && summaries >= ADVISE_THRESHOLDS.UNREVIEWED_SUMMARIES && (unreviewed === null || summaries > unreviewed.summaries)) {
       unreviewed = { phase: p.dir, summaries };
     }
