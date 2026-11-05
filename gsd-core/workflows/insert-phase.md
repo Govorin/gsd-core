@@ -79,7 +79,7 @@ blocks direct STATE.md writes):
    `{decimal_phase}`:
 
    ```bash
-   gsd_run query state.patch '{"Current Phase":"{decimal_phase}","Next recommended run":"/gsd:plan-phase {decimal_phase}"}'
+   gsd_run query state.patch '{"Current Phase":"{decimal_phase}","Next recommended run":"/gsd:discuss-phase {decimal_phase}"}'
    ```
 
    (Adjust field names to whatever pointers STATE.md exposes — the handler
@@ -123,12 +123,12 @@ Project state updated: .planning/STATE.md
 
 `/clear` then:
 
-`/gsd:plan-phase {decimal_phase}`
+`/gsd:discuss-phase {decimal_phase}` — an inserted phase has no CONTEXT.md yet; plan-phase routes back here if it is skipped
 
 ---
 
 **Also available:**
-- Review insertion impact: Check if Phase {next_integer} dependencies still make sense
+- Review insertion impact: Check if Phase {next_integer} dependencies still make sense, and whether {decimal_phase} needs anything scheduled after it
 - Review roadmap
 
 ---

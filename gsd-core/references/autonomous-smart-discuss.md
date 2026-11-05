@@ -197,13 +197,14 @@ After all areas are resolved (or infrastructure skip), write the CONTEXT.md file
 
 **File path:** `${phase_dir}/${padded_phase}-CONTEXT.md`
 
-Use **exactly** this structure (identical to discuss-phase output):
+Use **exactly** this structure (discuss-phase output plus the `**Source:**` stamp, which tells the discuss-bypass check this file was generated, not hand-written):
 
 ```markdown
 # Phase {PHASE_NUM}: {Phase Name} - Context
 
 **Gathered:** {date}
 **Status:** Ready for planning
+**Source:** Smart discuss (autonomous)
 
 <domain>
 ## Phase Boundary

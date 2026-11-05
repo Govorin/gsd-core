@@ -14,6 +14,7 @@ import { realClock } from './clock.cjs';
 import { resolveGsdToolsInvocation } from './gsd-tools-invocation.cjs';
 import { configAdviceField } from './config-advise.cjs';
 import { escapeRegex } from './pattern.cjs';
+import { discussBypassFacts } from './discuss-bypass.cjs';
 import { isBoxCharChecked, isPhaseEntryChecked, phaseEntryRegExp } from './phase-entry-grammar.cjs';
 import { collectSection } from './markdown-sectionizer.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- io.cjs is an export= CommonJS module
@@ -1422,6 +1423,12 @@ function cmdInitPlanPhase(
     // #5629: the phase SPEC (plan-phase lifts its Edge Coverage from it; no workflow globs for it).
     ...phaseSpecFacts(phaseInfo?.['directory'] ? path.join(cwd, phaseInfo['directory'] as string) : null),
 
+    // I1+I2: a phase planned without a discussion, read from the files (null = nothing to report).
+    discuss_bypass: discussBypassFacts(
+      phaseInfo?.['directory'] ? path.join(cwd, phaseInfo['directory'] as string) : null,
+      (roadmapPhase?.['phase_name'] as string | undefined) ?? null,
+    ),
+
     patterns_path: null,
   };
 
@@ -2517,6 +2524,13 @@ function cmdInitPhaseOp(cwd: string, phase: string, raw: boolean): void {
 
     // #5629: the phase SPEC (discuss-phase reads it from here; no workflow globs for it).
     ...phaseSpecFacts(phaseDir ? path.join(cwd, phaseDir) : null),
+
+    // I1+I2: see cmdInitPlanPhase — autonomous reads this to decide whether a present CONTEXT.md
+    // means "discussed".
+    discuss_bypass: discussBypassFacts(
+      phaseDir ? path.join(cwd, phaseDir) : null,
+      (roadmapPhase?.['phase_name'] as string | undefined) ?? null,
+    ),
   };
 
   if (phaseInfo?.['directory']) {
