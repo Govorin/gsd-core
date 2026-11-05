@@ -4610,7 +4610,7 @@ describe('fingerprint input set is closed and idempotent (#5095, ADR-5057 Phase 
 const { createTempProject } = require('./helpers.cjs');
 
 const WRITER_5118 = ['passed', 'gaps_found', 'human_needed'];
-const MEMBERS_5118 = ['passed', 'gaps_found', 'human_needed', 'stale', 'missing', 'unparseable', 'phase_dir_not_found'];
+const MEMBERS_5118 = ['passed', 'gaps_found', 'human_needed', 'stale', 'missing', 'unparseable', 'phase_dir_not_found', 'passed_unattested'];
 
 /** Late-bound read of the owner module so a not-yet-exported name reads as undefined, not a load-time crash. */
 function owner5118() {
@@ -4651,7 +4651,7 @@ function expectOutOfSet5118(fn, { raw, file } = {}) {
 }
 
 describe('#5118 A: the closed VerificationStatus enum and its one routing table', () => {
-  test('V1: VERIFICATION_STATUS is frozen and holds exactly the seven members — no `unknown`', () => {
+  test('V1: VERIFICATION_STATUS is frozen and holds exactly the eight members — no `unknown`', () => {
     const { VERIFICATION_STATUS } = owner5118();
     assert.ok(VERIFICATION_STATUS && typeof VERIFICATION_STATUS === 'object', 'VERIFICATION_STATUS must be exported');
     assert.ok(Object.isFrozen(VERIFICATION_STATUS));
@@ -4670,7 +4670,7 @@ describe('#5118 A: the closed VerificationStatus enum and its one routing table'
     }
   });
 
-  test('V3: VERIFICATION_ROUTES is keyed by exactly the enum (7 keys, no 8th), carries no per-entry status, and names one stale route', () => {
+  test('V3: VERIFICATION_ROUTES is keyed by exactly the enum (8 keys, no 9th), carries no per-entry status, and names one stale route', () => {
     const { VERIFICATION_ROUTES: routes } = owner5118();
     assert.ok(routes && typeof routes === 'object', 'VERIFICATION_ROUTES must be exported');
     assert.ok(Object.isFrozen(routes));
@@ -4687,6 +4687,7 @@ describe('#5118 A: the closed VerificationStatus enum and its one routing table'
     assert.equal(routes.gaps_found.tail, ' --gaps', 'the gaps tail is table data, not a hard-coded return');
     assert.equal(routes.human_needed.command, 'verify-work');
     assert.equal(routes.passed.command, '');
+    assert.equal(routes.passed_unattested.command, 'verify-work', 'open manual items are attested through the UAT');
     assert.equal(routes.unparseable.command, '');
     assert.equal(routes.phase_dir_not_found.command, '', 'a missing phase dir is a usage error, never execute-phase');
   });

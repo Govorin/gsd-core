@@ -60,8 +60,10 @@ stateDiagram-v2
     state "missing" as missing
     state "unparseable" as unparseable
     state "phase_dir_not_found" as phase_dir_not_found
+    state "passed_unattested" as passed_unattested
     note right of stale : route#58; execute-phase
     note right of missing : route#58; execute-phase
+    note right of passed_unattested : route#58; verify-work
   }
 ```
 
@@ -74,6 +76,7 @@ stateDiagram-v2
 | `missing` | reader-only | `execute-phase` |
 | `unparseable` | reader-only | — |
 | `phase_dir_not_found` | reader-only | — |
+| `passed_unattested` | reader-only | `verify-work` |
 
 ## PhaseStatus
 

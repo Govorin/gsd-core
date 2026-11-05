@@ -46,7 +46,7 @@ import { parseNamedArgsOrExit } from './command-arg-projection.cjs';
 // #5118: the verification-status owner's report reader and closed enum.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import verificationMod = require('./verification.cjs');
-const { readReportStatus, listVerificationReports, VERIFICATION_STATUS, VerificationStatusError } = verificationMod;
+const { readReportStatus, auditReportStatus, listVerificationReports, VERIFICATION_STATUS, VerificationStatusError } = verificationMod;
 import { realClock } from './clock.cjs';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -1048,9 +1048,11 @@ function scanVerificationGaps(planDir: string, cwd: string): ScanOutcome<Verific
     // case folding; an out-of-set value throws VerificationStatusError, and a
     // frontmatter block that does not parse throws its subclass
     // VerificationReportUnparseableError (never read as "no status").
-    const { fm, status } = readReportStatus(content, safeFilePath);
+    const { fm, status: reportStatus } = readReportStatus(content, safeFilePath);
+    const status = auditReportStatus(path.dirname(safeFilePath), content, reportStatus);
 
-    if (status !== VERIFICATION_STATUS.GAPS_FOUND && status !== VERIFICATION_STATUS.HUMAN_NEEDED) continue;
+    if (status !== VERIFICATION_STATUS.GAPS_FOUND && status !== VERIFICATION_STATUS.HUMAN_NEEDED
+      && status !== VERIFICATION_STATUS.PASSED_UNATTESTED) continue;
 
     if (isAuditItemAcknowledged(fm, { snapshotKey: 'status', currentValue: status })) {
       acknowledged++;
@@ -1677,7 +1679,12 @@ function cmdAuditAcknowledge(cwd: string, args: string[], raw: boolean): void {
       currentValue = deriveUatGapSnapshotValue(((fm.status as string) || 'unknown').toLowerCase(), normalizedContent);
     } else if (category === 'verification_gaps') {
       snapshotKey = 'status';
-      currentValue = ((fm.status as string) || 'unknown').toLowerCase();
+      // The scanner's own derivation (a `passed` with open manual items reads
+      // `passed_unattested`): a snapshot of the bare word would never match it.
+      const reported = ((fm.status as string) || 'unknown').toLowerCase();
+      currentValue = reported === VERIFICATION_STATUS.PASSED
+        ? auditReportStatus(path.dirname(safeFilePath), normalizedContent, VERIFICATION_STATUS.PASSED) ?? reported
+        : reported;
     } else {
       // context_questions — WARNING 2: snapshot a content digest of the
       // question set, not just its count (see `deriveOpenQuestionsDigest`'s
