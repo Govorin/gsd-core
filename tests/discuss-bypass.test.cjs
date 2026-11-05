@@ -83,6 +83,28 @@ describe('detectDiscussBypass (pure)', () => {
   });
 });
 
+describe('detectDiscussBypass is silent where skipping is not a bypass (CR-01, WR-01)', () => {
+  test('workflow.skip_discuss is the owner choosing to skip: no signal for either kind', () => {
+    assert.equal(detectDiscussBypass({ phaseHeading: 'Hotfix', files: ['02-CONTEXT.md'], contextText: HAND_WRITTEN, skipDiscuss: true }), null);
+    assert.equal(detectDiscussBypass({ phaseHeading: 'Hotfix (INSERTED)', files: [], contextText: null, skipDiscuss: true }), null);
+  });
+
+  test('a phase that already has plans is being re-planned: no signal for either kind', () => {
+    assert.equal(detectDiscussBypass({ phaseHeading: 'Hotfix', files: ['02-CONTEXT.md', '02-01-PLAN.md'], contextText: HAND_WRITTEN, hasPlans: true }), null);
+    assert.equal(detectDiscussBypass({ phaseHeading: 'Hotfix (INSERTED)', files: ['02.1-01-PLAN.md'], contextText: null, hasPlans: true }), null);
+  });
+
+  test('the explicit false values leave the signal on', () => {
+    const signal = detectDiscussBypass({ phaseHeading: 'Hotfix', files: ['02-CONTEXT.md'], contextText: HAND_WRITTEN, skipDiscuss: false, hasPlans: false });
+    assert.equal(signal?.kind, DISCUSS_BYPASS_KIND.CONTEXT_WITHOUT_LOG);
+  });
+
+  test('the stamp plan-phase writes when the owner plans an inserted phase without discussion clears it', () => {
+    const text = '# Phase 2.1 - Context\n\n**Gathered:** d\n**Status:** Ready\n**Mode:** Owner chose to plan without discussion (2026-11-06)\n';
+    assert.equal(detectDiscussBypass({ phaseHeading: 'Hotfix (INSERTED)', files: ['02.1-CONTEXT.md'], contextText: text }), null);
+  });
+});
+
 describe('init plan-phase / init phase-op report discuss_bypass', () => {
   let tmpDir;
 
@@ -131,6 +153,19 @@ describe('init plan-phase / init phase-op report discuss_bypass', () => {
 
     test(`init ${verb}: an ordinary discussed phase reports no signal`, () => {
       seedPhase(tmpDir, '02-core', { '02-CONTEXT.md': HAND_WRITTEN, '02-DISCUSSION-LOG.md': '# Log\n' });
+      assert.equal(payload(verb, '2').discuss_bypass, null);
+    });
+  }
+
+  for (const verb of ['plan-phase', 'phase-op']) {
+    test(`init ${verb}: workflow.skip_discuss=true silences a hand-written CONTEXT.md (CR-01 repro)`, () => {
+      seedPhase(tmpDir, '02-core', { '02-CONTEXT.md': HAND_WRITTEN });
+      fs.writeFileSync(path.join(tmpDir, '.planning', 'config.json'), JSON.stringify({ workflow: { skip_discuss: true } }));
+      assert.equal(payload(verb, '2').discuss_bypass, null);
+    });
+
+    test(`init ${verb}: a phase that already has a PLAN is not routed back to discuss (CR-01)`, () => {
+      seedPhase(tmpDir, '02-core', { '02-CONTEXT.md': HAND_WRITTEN, '02-01-PLAN.md': '---\nphase: 02\n---\n' });
       assert.equal(payload(verb, '2').discuss_bypass, null);
     });
   }

@@ -15,6 +15,7 @@ import { resolveGsdToolsInvocation } from './gsd-tools-invocation.cjs';
 import { configAdviceField } from './config-advise.cjs';
 import { escapeRegex } from './pattern.cjs';
 import { discussBypassFacts } from './discuss-bypass.cjs';
+import { readWorkflowConfigValue } from './gate-config.cjs';
 import { isBoxCharChecked, isPhaseEntryChecked, phaseEntryRegExp } from './phase-entry-grammar.cjs';
 import { collectSection } from './markdown-sectionizer.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- io.cjs is an export= CommonJS module
@@ -1277,6 +1278,12 @@ function cmdInitExecutePhase(
   output(withProjectRoot(cwd, result), raw);
 }
 
+/** `workflow.skip_discuss` (absent = false): the owner's standing choice to skip discuss. */
+function skipDiscussConfigured(cwd: string): boolean {
+  const r = readWorkflowConfigValue(cwd, 'workflow.skip_discuss');
+  return r.found && (r.value === true || (typeof r.value === 'string' && r.value.toLowerCase() === 'true'));
+}
+
 function cmdInitPlanPhase(
   cwd: string,
   phase: string,
@@ -1427,6 +1434,10 @@ function cmdInitPlanPhase(
     discuss_bypass: discussBypassFacts(
       phaseInfo?.['directory'] ? path.join(cwd, phaseInfo['directory'] as string) : null,
       (roadmapPhase?.['phase_name'] as string | undefined) ?? null,
+      {
+        skipDiscuss: skipDiscussConfigured(cwd),
+        hasPlans: ((phaseInfo?.['plans'] as unknown[] | undefined)?.length || 0) > 0,
+      },
     ),
 
     patterns_path: null,
@@ -2530,6 +2541,10 @@ function cmdInitPhaseOp(cwd: string, phase: string, raw: boolean): void {
     discuss_bypass: discussBypassFacts(
       phaseDir ? path.join(cwd, phaseDir) : null,
       (roadmapPhase?.['phase_name'] as string | undefined) ?? null,
+      {
+        skipDiscuss: skipDiscussConfigured(cwd),
+        hasPlans: ((phaseInfo?.['plans'] as unknown[] | undefined)?.length || 0) > 0,
+      },
     ),
   };
 

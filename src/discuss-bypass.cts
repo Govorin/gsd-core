@@ -16,7 +16,9 @@
  *     writes the log. A CONTEXT.md with neither was written by hand.
  *
  * The signal is advice with a route (`discuss-phase`), never a block: fix-up phases legitimately
- * plan without a discussion.
+ * plan without a discussion. It is silent where skipping is not a bypass: `workflow.skip_discuss` is the
+ * owner's standing choice to skip, and a phase that already has PLAN files is being re-planned (gap
+ * closure, reviews, revision) — discussing it now would overwrite decisions its plans already carry.
  */
 
 import fs from 'node:fs';
@@ -50,6 +52,10 @@ export interface DiscussBypassInput {
   files: readonly string[];
   /** CONTEXT.md text, or null when there is no CONTEXT.md. */
   contextText: string | null;
+  /** `workflow.skip_discuss` — the owner chose to skip discuss; not a bypass. */
+  skipDiscuss?: boolean;
+  /** The phase already has PLAN files: it is being re-planned, not entering planning. */
+  hasPlans?: boolean;
 }
 
 const INSERTED_RE = /\(INSERTED\)/i;
@@ -59,6 +65,7 @@ const PROVENANCE_RE = /^\*\*(?:Source|Mode):\*\*/m;
 
 /** Pure: decide the signal from the facts. */
 export function detectDiscussBypass(input: DiscussBypassInput): DiscussBypass | null {
+  if (input.skipDiscuss === true || input.hasPlans === true) return null;
   const hasLog = input.files.some((f) => DISCUSSION_LOG_RE.test(f));
   const hasContext = input.contextText !== null;
 
@@ -80,7 +87,11 @@ export function detectDiscussBypass(input: DiscussBypassInput): DiscussBypass | 
 }
 
 /** Read the phase directory and decide. A phase with no directory has no files: only the inserted rule can fire. */
-export function discussBypassFacts(phaseDirAbs: string | null, phaseHeading: string | null): DiscussBypass | null {
+export function discussBypassFacts(
+  phaseDirAbs: string | null,
+  phaseHeading: string | null,
+  opts: { skipDiscuss?: boolean; hasPlans?: boolean } = {},
+): DiscussBypass | null {
   let files: string[] = [];
   let contextText: string | null = null;
   if (phaseDirAbs) {
@@ -94,5 +105,5 @@ export function discussBypassFacts(phaseDirAbs: string | null, phaseHeading: str
       return null;
     }
   }
-  return detectDiscussBypass({ phaseHeading, files, contextText });
+  return detectDiscussBypass({ phaseHeading, files, contextText, ...opts });
 }
