@@ -538,7 +538,7 @@ function evaluateDispatch(data, { clock = Date } = {}) {
 
   // TC-2: one gsd-executor executes one plan. Independent of isolation mode and checked before the
   // isolation verdict, so a batched dispatch is refused even where isolation would allow it.
-  const namedPlans = countDispatchPlans(toolInput.prompt, toolInput.description);
+  const namedPlans = countDispatchPlans(toolInput.prompt); // prompt only: a description is free text that may quote plans
   if (namedPlans >= 2) {
     return {
       action: 'block',

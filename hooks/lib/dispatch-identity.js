@@ -187,10 +187,13 @@ function parseDispatchIdentity(...texts) {
 // A plan is named two ways, counted separately because they live in different namespaces (the
 // marker's plan_id is slugged `03-02-hardening`, a file is `03-02-PLAN.md`):
 //   - `[gsd:dispatch … plan="<id>"]` markers (every marker in the text, not just the first);
-//   - plan FILES: `<something>-PLAN.md` whose name carries a digit. A bare `PLAN.md`, the glob
-//     `*-PLAN.md` and a placeholder such as `{plan_file}` name no plan and are not counted.
-// The dispatch names as many plans as the larger of the two counts.
-const PLAN_FILE_RE = /(?<![A-Za-z0-9._-])[A-Za-z0-9][A-Za-z0-9._-]*-PLAN\.md(?![A-Za-z0-9])/g;
+//   - plan FILES: a path under `.planning/` ending `<something>-PLAN.md` whose name carries a digit.
+//     Prose that merely cites a plan file ("port the fixes from 03-01-PLAN.md") is not a path under
+//     `.planning/` and is not counted; nor are a bare `PLAN.md`, the glob `*-PLAN.md`, or a
+//     placeholder such as `{plan_file}`.
+// The dispatch names as many plans as the larger of the two counts. Callers pass the PROMPT only: a
+// `description` is free text (quick's "Execute: ${DESCRIPTION}", audit-fix quoting findings).
+const PLAN_FILE_RE = /[^\s"'`()<>[\]]*\.planning\/[^\s"'`()<>[\]]*?([A-Za-z0-9][A-Za-z0-9._-]*-PLAN\.md)(?![A-Za-z0-9])/g;
 
 function collectDispatchPlans(...texts) {
   const markerPlans = new Set();
@@ -209,7 +212,8 @@ function collectDispatchPlans(...texts) {
     PLAN_FILE_RE.lastIndex = 0;
     let file;
     while ((file = PLAN_FILE_RE.exec(text)) !== null) {
-      if (/\d/.test(file[0])) planFiles.add(file[0]);
+      const name = file[1];
+      if (/\d/.test(name)) planFiles.add(name);
     }
   }
   return { markerPlans: [...markerPlans], planFiles: [...planFiles] };

@@ -5,6 +5,10 @@
  * shared inputs (PATTERNS, conventions) for every plan after the first. Nothing at the tool level
  * caught it, because the orchestrator bypassed execute-phase and its `[gsd:dispatch]` marker.
  *
+ * What counts as a plan: a `[gsd:dispatch … plan=…]` marker, or a path under `.planning/` ending in
+ * `<n>-PLAN.md`, in the PROMPT. A `description` is free text (quick's "Execute: ${DESCRIPTION}",
+ * audit-fix quoting findings) and is never read — quoting plans there is not dispatching them.
+ *
  * Assertions are on typed surfaces only: the hook's decision object (`action`, `reasonCode`) and the
  * `countDispatchPlans` / `collectDispatchPlans` return values — never on the reason prose.
  *
@@ -29,37 +33,39 @@ const { countDispatchPlans, collectDispatchPlans } = require('../hooks/lib/dispa
 const HOOK_PATH = path.join(__dirname, '..', 'hooks', 'gsd-agent-isolation-guard.js');
 
 const marker = (plan, phase = '03') => `[gsd:dispatch phase="${phase}" plan="${plan}"]`;
+const P = '.planning/phases/03-api';
 
 describe('countDispatchPlans', () => {
   test('boundary: no plan, one plan, two plans, three plans', () => {
     assert.equal(countDispatchPlans('Fix the bug in src/a.ts'), 0);
-    assert.equal(countDispatchPlans('Read .planning/phases/03-api/03-01-PLAN.md'), 1);
-    assert.equal(countDispatchPlans('03-01-PLAN.md and 03-02-PLAN.md'), 2);
-    assert.equal(countDispatchPlans('03-01-PLAN.md, 03-02-PLAN.md, 03-03-PLAN.md'), 3);
+    assert.equal(countDispatchPlans(`Read ${P}/03-01-PLAN.md`), 1);
+    assert.equal(countDispatchPlans(`${P}/03-01-PLAN.md and ${P}/03-02-PLAN.md`), 2);
+    assert.equal(countDispatchPlans(`${P}/03-01-PLAN.md, ${P}/03-02-PLAN.md, ${P}/03-03-PLAN.md`), 3);
   });
 
-  test('the same plan named by absolute path, relative path and bare name is one plan', () => {
-    const text = [
-      '- /repo/.planning/phases/03-api/03-01-PLAN.md (Plan)',
-      'then ./.planning/phases/03-api/03-01-PLAN.md and 03-01-PLAN.md again.',
-    ].join('\n');
+  test('plan files cited as prose, without a .planning path, are not plans', () => {
+    assert.equal(countDispatchPlans('port the fixes from 03-01-PLAN.md and 03-02-PLAN.md'), 0);
+  });
+
+  test('the same plan named by absolute path, relative path and ./ path is one plan', () => {
+    const text = [`- /repo/${P}/03-01-PLAN.md (Plan)`, `then ./${P}/03-01-PLAN.md and ${P}/03-01-PLAN.md again.`].join('\n');
     assert.equal(countDispatchPlans(text), 1);
   });
 
+  test('a workstream-scoped .planning path counts', () => {
+    assert.equal(
+      countDispatchPlans('.planning/workstreams/w1/phases/03-api/03-01-PLAN.md .planning/workstreams/w1/phases/03-api/03-02-PLAN.md'),
+      2,
+    );
+  });
+
   test('a marker and its plan file are one plan, not two namespaces added together', () => {
-    assert.equal(countDispatchPlans(`${marker('03-01-auth')}\n- phases/03-api/03-01-PLAN.md`), 1);
+    assert.equal(countDispatchPlans(`${marker('03-01-auth')}\n- ${P}/03-01-PLAN.md`), 1);
   });
 
-  test('two different markers are two plans', () => {
+  test('two different markers are two plans; a repeated identical marker is one', () => {
     assert.equal(countDispatchPlans(`${marker('03-01-auth')} ${marker('03-02-hardening')}`), 2);
-  });
-
-  test('a repeated identical marker is still one plan', () => {
     assert.equal(countDispatchPlans(`${marker('03-01-auth')} ... ${marker('03-01-auth')}`), 1);
-  });
-
-  test('the prompt and the description are both read', () => {
-    assert.equal(countDispatchPlans('Execute 03-01-PLAN.md', 'also 03-02-PLAN.md'), 2);
   });
 
   test('names that are not a plan are not counted: bare PLAN.md, the glob, a placeholder, SUMMARY/CONTEXT files', () => {
@@ -67,13 +73,13 @@ describe('countDispatchPlans', () => {
       'Do NOT commit docs artifacts (SUMMARY.md, STATE.md, PLAN.md).',
       'Plans match `*-PLAN.md`.',
       '- ${PROJECT_ROOT}/{phase_dir}/{plan_file} (Plan)',
-      '- phases/03-api/03-01-SUMMARY.md and 03-CONTEXT.md and 03-RESEARCH.md',
+      `- ${P}/03-01-SUMMARY.md and ${P}/03-CONTEXT.md and ${P}/03-RESEARCH.md`,
     ].join('\n');
     assert.equal(countDispatchPlans(text), 0);
   });
 
   test('a plan file name with a project-code prefix and phase letter is read whole', () => {
-    const { planFiles } = collectDispatchPlans('ASG-03A-01-PLAN.md');
+    const { planFiles } = collectDispatchPlans(`.planning/phases/03A-x/ASG-03A-01-PLAN.md`);
     assert.deepEqual(planFiles, ['ASG-03A-01-PLAN.md']);
   });
 
@@ -114,25 +120,21 @@ describe('gsd-agent-isolation-guard: one executor, one plan (TC-2)', () => {
     });
 
     test('asgard shape: plans 31, 33, 35 on one executor', () => {
-      const d = dispatch('Execute 31-01-PLAN.md, 33-01-PLAN.md and 35-01-PLAN.md.');
+      const d = dispatch(
+        'Execute .planning/phases/02-x/31-01-PLAN.md, .planning/phases/02-x/33-01-PLAN.md and .planning/phases/02-x/35-01-PLAN.md.',
+      );
       assert.equal(d.action, 'block');
       assert.equal(d.reasonCode, REASON_CODE.MULTIPLE_PLANS);
     });
 
     test('boundary: exactly two plans is refused', () => {
-      const d = dispatch('Execute 03-01-PLAN.md then 03-02-PLAN.md.');
+      const d = dispatch(`Execute ${P}/03-01-PLAN.md then ${P}/03-02-PLAN.md.`);
       assert.equal(d.action, 'block');
       assert.equal(d.reasonCode, REASON_CODE.MULTIPLE_PLANS);
     });
 
-    test('two dispatch markers with different plans', () => {
+    test('a prompt with two dispatch markers for different plans', () => {
       const d = dispatch(`${marker('03-01-auth')}\n${marker('03-02-hardening')}`);
-      assert.equal(d.action, 'block');
-      assert.equal(d.reasonCode, REASON_CODE.MULTIPLE_PLANS);
-    });
-
-    test('a second plan named only in the description', () => {
-      const d = dispatch('Execute 03-01-PLAN.md', { description: 'Execute 03-01 and 03-02-PLAN.md' });
       assert.equal(d.action, 'block');
       assert.equal(d.reasonCode, REASON_CODE.MULTIPLE_PLANS);
     });
@@ -144,7 +146,11 @@ describe('gsd-agent-isolation-guard: one executor, one plan (TC-2)', () => {
             hook_event_name: 'PreToolUse',
             tool_name: 'Agent',
             cwd: project,
-            tool_input: { subagent_type: 'gsd-executor', isolation: 'worktree', prompt: '03-01-PLAN.md 03-02-PLAN.md' },
+            tool_input: {
+              subagent_type: 'gsd-executor',
+              isolation: 'worktree',
+              prompt: `${P}/03-01-PLAN.md ${P}/03-02-PLAN.md`,
+            },
           }),
           cwd: project,
           env: { ...process.env, GSD_RUNTIME: '' },
@@ -157,19 +163,33 @@ describe('gsd-agent-isolation-guard: one executor, one plan (TC-2)', () => {
   });
 
   describe('allowed (no false positives)', () => {
+    test('review repro: a description quoting two plans is free text, not a dispatch of them', () => {
+      const d = dispatch(`Execute quick task.\n- ${P}/03-01-PLAN.md`, {
+        description: 'Execute: port the fixes from 03-01-PLAN.md and 03-02-PLAN.md',
+      });
+      assert.equal(d.action, 'allow');
+    });
+
+    test('a description with two .planning plan paths is still not read', () => {
+      const d = dispatch(`Fix finding AUD-01.`, {
+        description: `${P}/03-01-PLAN.md ${P}/03-02-PLAN.md`,
+      });
+      assert.equal(d.action, 'allow');
+    });
+
     test('boundary: exactly one plan', () => {
-      assert.equal(dispatch('Execute 03-01-PLAN.md').action, 'allow');
+      assert.equal(dispatch(`Execute ${P}/03-01-PLAN.md`).action, 'allow');
     });
 
     test('execute-phase shape: marker, one plan file, context, research and earlier-wave summaries', () => {
       const prompt = [
         marker('03-02-hardening'),
         '<required_reading>',
-        '- /repo/.planning/phases/03-api/03-02-PLAN.md (Plan)',
+        `- /repo/${P}/03-02-PLAN.md (Plan)`,
         '- /repo/.planning/PROJECT.md',
-        '- /repo/.planning/phases/03-api/03-CONTEXT.md',
-        '- /repo/.planning/phases/03-api/03-RESEARCH.md',
-        '- /repo/.planning/phases/03-api/03-01-SUMMARY.md',
+        `- /repo/${P}/03-CONTEXT.md`,
+        `- /repo/${P}/03-RESEARCH.md`,
+        `- /repo/${P}/03-01-SUMMARY.md`,
         '</required_reading>',
       ].join('\n');
       assert.equal(dispatch(prompt).action, 'allow');
@@ -177,18 +197,18 @@ describe('gsd-agent-isolation-guard: one executor, one plan (TC-2)', () => {
 
     test('execute-plan shape: "Execute plan at [path]"', () => {
       assert.equal(
-        dispatch('Execute plan at .planning/phases/03-api/03-02-PLAN.md, autonomous: all tasks + SUMMARY + commit.').action,
+        dispatch(`Execute plan at ${P}/03-02-PLAN.md, autonomous: all tasks + SUMMARY + commit.`).action,
         'allow',
       );
     });
 
-    test('quick shape: no marker, one plan file, bare PLAN.md in the constraints', () => {
+    test('quick shape: no marker, one plan file, a free-text description, bare PLAN.md in the constraints', () => {
       const prompt = [
         'Execute quick task 260611-abc.',
         '- .planning/quick/260611-abc-fix/260611-abc-PLAN.md',
         'Do NOT commit docs artifacts (SUMMARY.md, STATE.md, PLAN.md) — the orchestrator commits them.',
       ].join('\n');
-      assert.equal(dispatch(prompt, { description: 'Execute 260611-abc: fix' }).action, 'allow');
+      assert.equal(dispatch(prompt, { description: 'Execute: fix what 03-01-PLAN.md and 03-02-PLAN.md started' }).action, 'allow');
     });
 
     test('quick-batch shape: one item per executor', () => {
@@ -196,24 +216,24 @@ describe('gsd-agent-isolation-guard: one executor, one plan (TC-2)', () => {
       assert.equal(dispatch(prompt).action, 'allow');
     });
 
-    test('audit-fix shape: a finding, no plan at all', () => {
+    test('audit-fix shape: a finding that cites plans in prose', () => {
       assert.equal(
-        dispatch('Fix finding AUD-01: missing null check. Files: src/a.ts. Make the minimal change.').action,
+        dispatch('Fix finding AUD-01: drifted from 03-01-PLAN.md and 03-02-PLAN.md. Files: src/a.ts. Make the minimal change.').action,
         'allow',
       );
     });
 
     test('segment execution (Pattern B): one plan, a task range', () => {
-      assert.equal(dispatch('Tasks 1-3 of 03-02-PLAN.md only. NO SUMMARY/commit.').action, 'allow');
+      assert.equal(dispatch(`Tasks 1-3 of ${P}/03-02-PLAN.md only. NO SUMMARY/commit.`).action, 'allow');
     });
 
     test('other subagent types may name several plans', () => {
-      const d = dispatch('Check 03-01-PLAN.md and 03-02-PLAN.md', { subagent_type: 'gsd-plan-checker' });
+      const d = dispatch(`Check ${P}/03-01-PLAN.md and ${P}/03-02-PLAN.md`, { subagent_type: 'gsd-plan-checker' });
       assert.equal(d.action, 'allow');
     });
 
     test('a project that is not a GSD project is untouched', () => {
-      assert.equal(dispatch('03-01-PLAN.md 03-02-PLAN.md', { cwd: noGsd }).action, 'allow');
+      assert.equal(dispatch(`${P}/03-01-PLAN.md ${P}/03-02-PLAN.md`, { cwd: noGsd }).action, 'allow');
     });
   });
 });
