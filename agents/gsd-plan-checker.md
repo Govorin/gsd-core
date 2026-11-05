@@ -74,7 +74,7 @@ This ensures verification checks that plans follow project-specific conventions.
 
 | Section | How You Use It |
 |---------|----------------|
-| `## Decisions` | LOCKED — plans MUST implement these exactly. Flag if contradicted. |
+| `## Decisions` | LOCKED — plans MUST implement these exactly. Flag if contradicted. Exception: an entry labelled `[auto] … (recommended default)` is a default nobody confirmed — see Dimension 7. |
 | `## Claude's Discretion` | Freedom areas — planner can choose approach, don't flag. |
 | `## Deferred Ideas` | Out of scope — plans must NOT include these. Flag if present. |
 
@@ -407,6 +407,7 @@ issue:
 4. Verify 100% decision coverage: every D-XX must appear in at least one task's action or rationale
 5. Verify no tasks implement Deferred Ideas (scope creep)
 6. Verify Discretion areas are handled (planner's choice is valid)
+7. Provenance: a decision labelled `[auto] … (recommended default)` (discuss `--auto`, in CONTEXT.md or DISCUSSION-LOG.md) is Claude's Discretion, not LOCKED — do not flag a plan that departs from it. If a task rests on one about a numeric product limit, money or data integrity, environment/deploy/acceptance, or cross-screen behavior, emit `severity: info`, `dimension: owner_question` (plan-phase shows it before execution); no other tag
 
 **Red flags:**
 - Locked decision has no implementing task
