@@ -180,8 +180,51 @@ function parseDispatchIdentity(...texts) {
   return emptyResult();
 }
 
+// TC-2: one gsd-executor executes ONE plan. A dispatch that names two or more plans is a batch the
+// orchestrator invented outside execute-phase (asgard: plans 23-29 on one executor, 31/33/35 on
+// another — the executor skimmed the shared inputs for every plan after the first).
+//
+// A plan is named two ways, counted separately because they live in different namespaces (the
+// marker's plan_id is slugged `03-02-hardening`, a file is `03-02-PLAN.md`):
+//   - `[gsd:dispatch … plan="<id>"]` markers (every marker in the text, not just the first);
+//   - plan FILES: `<something>-PLAN.md` whose name carries a digit. A bare `PLAN.md`, the glob
+//     `*-PLAN.md` and a placeholder such as `{plan_file}` name no plan and are not counted.
+// The dispatch names as many plans as the larger of the two counts.
+const PLAN_FILE_RE = /(?<![A-Za-z0-9._-])[A-Za-z0-9][A-Za-z0-9._-]*-PLAN\.md(?![A-Za-z0-9])/g;
+
+function collectDispatchPlans(...texts) {
+  const markerPlans = new Set();
+  const planFiles = new Set();
+  for (const text of texts) {
+    if (typeof text !== 'string' || text.length === 0) continue;
+    MARKER_RE.lastIndex = 0;
+    let marker;
+    while ((marker = MARKER_RE.exec(text)) !== null) {
+      MARKER_KV_RE.lastIndex = 0;
+      let kv;
+      while ((kv = MARKER_KV_RE.exec(marker[1] || '')) !== null) {
+        if (kv[1] === 'plan' && kv[2].length > 0) markerPlans.add(kv[2]);
+      }
+    }
+    PLAN_FILE_RE.lastIndex = 0;
+    let file;
+    while ((file = PLAN_FILE_RE.exec(text)) !== null) {
+      if (/\d/.test(file[0])) planFiles.add(file[0]);
+    }
+  }
+  return { markerPlans: [...markerPlans], planFiles: [...planFiles] };
+}
+
+/** How many distinct plans this dispatch's text names (see `collectDispatchPlans`). */
+function countDispatchPlans(...texts) {
+  const { markerPlans, planFiles } = collectDispatchPlans(...texts);
+  return Math.max(markerPlans.length, planFiles.length);
+}
+
 module.exports = {
   DISPATCH_PHASE_TOKEN_SOURCE,
   renderDispatchIdentityMarker,
   parseDispatchIdentity,
+  collectDispatchPlans,
+  countDispatchPlans,
 };

@@ -34,6 +34,8 @@ const REASON_CODE = Object.freeze({
   // Isolation resolves to "harness-worktree" and the workspace root is
   // confirmed NOT an isolated worktree.
   NOT_ISOLATED_WORKTREE: 'not_isolated_worktree',
+  // The gsd-executor dispatch names two or more plans (TC-2: one executor, one plan).
+  MULTIPLE_PLANS: 'multiple_plans',
 });
 
 // #4594 row 15 / F2: values interpolated into a deny reason (sentinel/dispatch
