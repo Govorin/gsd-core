@@ -275,7 +275,7 @@ Phase ${PHASE_NUM}: Context exists — skipping discuss.
 
 Proceed to 3b.
 
-**If has_context is true and `discuss_bypass` is not null:** the CONTEXT.md was never discussed (no DISCUSSION-LOG.md, no generating stamp — hand-written). Do not skip: display `Phase ${PHASE_NUM}: CONTEXT.md was never discussed (${discuss_bypass.reason}) — running discuss.` and continue below as if `has_context` were false, with the existing CONTEXT.md's decisions as the recommended answers the owner accepts or overrides, then rewrite it (smart discuss stamps its `**Source:**`).
+**If has_context is true and `discuss_bypass` is not null:** the CONTEXT.md is hand-written and never discussed (`${discuss_bypass.reason}`): do not skip; run discuss as if `has_context` were false, proposing the file's decisions as answers to accept or override.
 
 **If has_context is false:** lock the requirements first (spec runs before discuss, never instead of it):
 
@@ -289,19 +289,13 @@ Then check if discuss is disabled via settings:
 SKIP_DISCUSS=$(gsd_run query config-get workflow.skip_discuss --raw 2>/dev/null || echo "false")
 ```
 
-**If SKIP_DISCUSS is `true`:** Skip discuss entirely — the ROADMAP phase description is the spec. Display:
+**If SKIP_DISCUSS is `true`:** Skip discuss — the ROADMAP phase description is the spec. Display:
 
 ```
 Phase ${PHASE_NUM}: Discuss skipped (workflow.skip_discuss=true) — using ROADMAP phase goal as spec.
 ```
 
-Write a minimal CONTEXT.md so downstream plan-phase has valid input. Get phase details:
-
-```bash
-DETAIL=$(gsd_run query roadmap.get-phase ${PHASE_NUM})
-```
-
-Extract `goal` and `requirements` from JSON. Read `gsd-core/workflows/autonomous/templates/minimal-context.md` and write it to `${phase_dir}/${padded_phase}-CONTEXT.md`, filling its placeholders (`{PHASE_NUM}`, `{Phase Name}`, `{date}`, the goal) from the roadmap phase.
+Write a minimal CONTEXT.md so plan-phase has valid input. Take `goal` and `requirements` from `gsd_run query roadmap.get-phase ${PHASE_NUM}`, fill `gsd-core/workflows/autonomous/templates/minimal-context.md`'s placeholders from them, and write it to `${phase_dir}/${padded_phase}-CONTEXT.md`.
 
 Commit the minimal context:
 
@@ -313,16 +307,15 @@ Proceed to 3b.
 
 **If SKIP_DISCUSS is `false` (or unset):**
 
-**IMPORTANT — Discuss must be single-pass in autonomous mode.**
-The discuss step in `--auto` mode MUST NOT loop. If CONTEXT.md already exists after discuss completes, do NOT re-invoke discuss for the same phase. The `has_context` check below is authoritative — once true, discuss is done for this phase regardless of perceived "gaps" in the context file.
+**IMPORTANT — Discuss must be single-pass in autonomous mode.** It MUST NOT loop: once CONTEXT.md exists after discuss, do NOT re-invoke discuss for the phase. The `has_context` check below is authoritative, whatever "gaps" the file seems to have.
 
-**If `INTERACTIVE` is set:** Run the standard discuss-phase skill inline (asks interactive questions, waits for user answers). This preserves user input on all design decisions while keeping plan+execute out of the main context:
+**If `INTERACTIVE` is set:** Run the standard discuss-phase skill inline (it asks the owner and waits; plan+execute stay out of the main context):
 
 ```
 Skill(skill="gsd-discuss-phase", args="${PHASE_NUM} --in-autonomous")
 ```
 
-**If `INTERACTIVE` is NOT set:** Execute the smart_discuss step for this phase (batch table proposals, auto-optimized). Run it in this context, never as a subagent: a subagent cannot ask (#1009), so every question would fall to a default.
+**If `INTERACTIVE` is NOT set:** Execute the smart_discuss step for this phase. Run it here, never as a subagent (it cannot ask, #1009).
 
 After discuss completes (either mode), verify context was written:
 

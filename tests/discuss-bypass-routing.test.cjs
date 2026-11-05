@@ -86,11 +86,11 @@ describe('autonomous §3a acts on discuss_bypass (unattended path)', () => {
   test('a present CONTEXT.md only skips discuss when no bypass signal is set', () => {
     assert.match(s3a, /Parse `has_context` and `discuss_bypass` from JSON/);
     assert.match(s3a, /\*\*If has_context is true and `discuss_bypass` is null:\*\* Skip discuss/);
-    assert.match(s3a, /\*\*If has_context is true and `discuss_bypass` is not null:\*\*[^\n]*Do not skip/);
+    assert.match(s3a, /\*\*If has_context is true and `discuss_bypass` is not null:\*\*[^\n]*do not skip/);
   });
 
   test('discuss runs in the main context, never as a subagent', () => {
-    assert.match(s3a, /never as a subagent: a subagent cannot ask \(#1009\)/);
+    assert.match(s3a, /Run it here, never as a subagent \(it cannot ask, #1009\)/);
   });
 });
 
