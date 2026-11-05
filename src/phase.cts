@@ -6471,6 +6471,10 @@ function formatRequirementsLineWarning(
  * Missing file, an unresolved `status: draft`, or (SECURITY.md) `threats_open`
  * above zero. Any other `status` spelling counts as closed — the audit skills
  * do not pin one value, so this does not invent a vocabulary.
+ *
+ * F10 (November 2026 review): `onError: "skip"` steps (ui-review) are named too, for
+ * the missing file only and only when the phase holds what the step consumes —
+ * an optional step that never ran is visible, never a block.
  */
 function auditArtifactWarnings(cwd: string, phaseFullDir: string): string[] {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: loop-resolver pulls in the capability registry
@@ -6478,20 +6482,30 @@ function auditArtifactWarnings(cwd: string, phaseFullDir: string): string[] {
     resolveActiveHooksForPoint: (
       cwd: string,
       point: string,
-    ) => { activeHooks: Array<{ capId: string; kind: string; onError?: string; produces?: string[]; ref?: { skill?: string } }> };
+    ) => { activeHooks: Array<{ capId: string; kind: string; onError?: string; produces?: string[]; consumes?: string[]; ref?: { skill?: string } }> };
   };
   const out: string[] = [];
   const files = fs.readdirSync(phaseFullDir);
+  const phaseHas = (artifact: string): boolean => files.some((f) => f === artifact || f.endsWith(`-${artifact}`));
   for (const hook of loopResolver.resolveActiveHooksForPoint(cwd, 'verify:post').activeHooks) {
-    if (hook.kind !== 'step' || hook.onError !== 'halt') continue;
+    if (hook.kind !== 'step' || (hook.onError !== 'halt' && hook.onError !== 'skip')) continue;
+    // An `onError: skip` step (ui-review on verify:post) is optional by design, so its silence is a
+    // fact worth one line, not a finding: it is named only when the phase holds every artifact the
+    // step consumes (a backend phase with no UI-SPEC.md is not a skipped UI review), and only for
+    // the missing file — draft / open-threat checks belong to the `halt` audits (LG-L21/L22/L30).
+    const skipOnly = hook.onError === 'skip';
+    if (skipOnly && !(hook.consumes ?? []).every(phaseHas)) continue;
     for (const artifact of hook.produces ?? []) {
       if (!/^[A-Z][A-Z0-9-]*\.md$/.test(artifact)) continue;
       const skill = hook.ref?.skill ?? hook.capId;
       const found = files.filter((f) => f === artifact || f.endsWith(`-${artifact}`)).sort()[0];
       if (!found) {
-        out.push(`${artifact}: missing — the ${hook.capId} audit (/gsd:${skill}) never ran for this phase, and a verify:post step cannot block the close (#4972)`);
+        out.push(skipOnly
+          ? `${artifact}: missing — the ${hook.capId} step (/gsd:${skill}) is optional (onError: skip) and did not run for this phase; the close is not blocked (#4972)`
+          : `${artifact}: missing — the ${hook.capId} audit (/gsd:${skill}) never ran for this phase, and a verify:post step cannot block the close (#4972)`);
         continue;
       }
+      if (skipOnly) continue;
       const fm = frontmatterMod.extractFrontmatter(fs.readFileSync(path.join(phaseFullDir, found), 'utf-8')) as Record<string, unknown>;
       if (typeof fm['status'] === 'string' && fm['status'].trim().toLowerCase() === 'draft') {
         out.push(`${found}: status is still draft — the ${hook.capId} audit (/gsd:${skill}) was not completed (#4972)`);
