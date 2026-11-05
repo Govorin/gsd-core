@@ -428,7 +428,7 @@ Skill(skill="gsd-execute-phase", args="${PHASE_NUM} --no-transition --in-autonom
 
 **3c.5. Code Review and Fix**
 
-Auto-invoke code review and fix chain. Autonomous mode chains both review and fix (unlike execute-phase/quick which only suggest fix).
+Autonomous chains review and fix (execute-phase and quick only suggest fix).
 
 **Capability dispatch:**
 ```bash
@@ -437,7 +437,7 @@ EXECUTE_POST_HOOKS_JSON=$(gsd_run loop render-hooks execute:post --raw)
 
 Resolve active step hooks from `EXECUTE_POST_HOOKS_JSON` where `kind == "step"` and `ref.skill == "code-review"`.
 
-If no active code-review step hook exists: display "Code review skipped (code-review capability inactive)" and proceed to 3d. This covers `workflow.code_review=false` through the Capability Registry; do not query the code-review toggle directly here.
+If no active code-review step hook exists: display "Code review skipped (code-review capability inactive)" and proceed to 3d (covers `workflow.code_review=false`; do not query that toggle here).
 
 For each active code-review step hook, dispatch the skill using the registry-provided stem:
 
@@ -445,12 +445,12 @@ For each active code-review step hook, dispatch the skill using the registry-pro
 Skill(skill="gsd-${ref.skill}", args="${PHASE_NUM} --whole-phase")
 ```
 
-Parse status from REVIEW.md frontmatter. If "clean" or "skipped": proceed to 3d. If findings found after the capability-dispatched review, auto-invoke the consolidated fix entry point:
+Parse status from REVIEW.md frontmatter. If "clean" or "skipped": proceed to 3d. If findings remain, auto-invoke the consolidated fix entry point:
 ```
 Skill(skill="gsd-code-review", args="${PHASE_NUM} --fix --auto")
 ```
 
-**Error handling:** If either Skill fails, catch the error, display as non-blocking, and proceed to 3d.
+**Error handling:** A failed Skill is non-blocking: proceed to 3d. A Critical the fix left is a blocker: if `gsd_run review critical-left --review "$(ls "${PHASE_DIR}"/*-REVIEW.md | head -1)" --raw` is above 0 (the `--auto` cap reached), handle_blocker with that count.
 
 **3d. Post-Execution Routing**
 
