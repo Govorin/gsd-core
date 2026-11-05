@@ -469,6 +469,8 @@ Read ROADMAP.md `**Requirements:**` line for this phase. Strip brackets if prese
 
 **Assumptions Log gate:** Read RESEARCH.md `## Assumptions Log`. For each row with Risk if Wrong above low, put a probe task (spike or `checkpoint:human-verify`) before the first task that stands on the claim, or record the owner's acceptance in the plan. Never plan on a risky `[ASSUMED]` claim silently — the plan-checker blocks it (Dimension 11).
 
+**Carried findings:** read the open `WINDOWS.md` entries and this phase's deferred review findings per @~/.claude/gsd-core/references/carried-findings.md; every one gets a row in the plan's `## Carried Findings` table (a fixing task, or a deferral with its reason) — one nobody names is lost.
+
 **Step 1: State the Goal**
 Take phase goal from ROADMAP.md. Must be outcome-shaped, not task-shaped.
 - Good: "Working chat interface" (outcome)

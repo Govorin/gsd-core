@@ -1,0 +1,106 @@
+// allow-test-rule: source-text-is-the-product — the carried-findings reference, planner and plan-checker are prompts; their .md text IS what the runtime loads
+
+/**
+ * The planner and plan-checker read deferred findings (CR-6 / S11).
+ *
+ * Window reviews record their surviving findings in `.planning/WINDOWS.md` and the phase review writes
+ * `<NN>-REVIEW-DISPOSITION.md`, but the planner, the checker and plan-phase never read either (0/0/0), so
+ * what an earlier review promised into the next batch was lost (asgard F-01, F-02).
+ *
+ * This suite pins (a) the typed surface the reference reads today — `windows status` — so the reference
+ * cannot drift from the CLI it instructs, and (b) the wiring: reference, planner, checker agree on the
+ * `## Carried Findings` table and on severity. The line-C read command replaces step 1 of the reference
+ * only; the wiring tests below are written against the table, not against the command.
+ * It cannot prove a model acts on the text.
+ */
+
+const { describe, test, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { runGsdTools, cleanup } = require('./helpers.cjs');
+const { createFixture } = require('./fixtures/index.cjs');
+
+const ROOT = path.join(__dirname, '..');
+const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8').replace(/\r\n/g, '\n');
+
+const REFERENCE = read('gsd-core', 'references', 'carried-findings.md');
+const PLANNER = read('agents', 'gsd-planner.md');
+const CHECKER = read('agents', 'gsd-plan-checker.md');
+const REF_PATH = '@~/.claude/gsd-core/references/carried-findings.md';
+
+describe('the register read the reference instructs is the real CLI surface', () => {
+  let tmpDir;
+  beforeEach(() => {
+    tmpDir = fs.realpathSync(createFixture());
+  });
+  afterEach(() => cleanup(tmpDir));
+
+  test('`windows status --raw` returns ledger.entries with status and kind, and open entries filter out fixed ones', () => {
+    for (const desc of ['stub in scene.rs', 'skipped test in node.rs']) {
+      const added = runGsdTools(['windows', 'append', '--kind', 'deviation', '--phase', '03', '--description', desc, '--raw'], tmpDir);
+      assert.ok(added.success, `windows append failed: ${added.error}`);
+    }
+    const fixed = runGsdTools(['windows', 'fixed', '1', '--raw'], tmpDir);
+    assert.ok(fixed.success, `windows fixed failed: ${fixed.error}`);
+
+    const status = runGsdTools(['windows', 'status', '--raw'], tmpDir);
+    assert.ok(status.success, `windows status failed: ${status.error}`);
+    const body = JSON.parse(status.output);
+    assert.equal(body.ok, true);
+    assert.ok(Array.isArray(body.ledger.entries), 'ledger.entries is the array the reference filters');
+    const open = body.ledger.entries.filter((e) => e.status === 'open');
+    assert.deepEqual(open.map((e) => e.description), ['skipped test in node.rs']);
+    assert.equal(open[0].kind, 'deviation');
+  });
+
+  test('an absent ledger reads as no entries, which the reference treats as the normal case', () => {
+    const status = runGsdTools(['windows', 'status', '--raw'], tmpDir);
+    assert.ok(status.success, `windows status failed: ${status.error}`);
+    assert.deepEqual(JSON.parse(status.output).ledger.entries, []);
+  });
+});
+
+describe('the reference names both sources and the answer shape', () => {
+  test('reads the register through `windows status` and keeps only open entries', () => {
+    assert.match(REFERENCE, /gsd_run windows status --raw/);
+    assert.match(REFERENCE, /Keep entries with `status: "open"`/);
+  });
+
+  test('reads this phase\'s review disposition rows that are open or deferred', () => {
+    assert.match(REFERENCE, /\*-REVIEW-DISPOSITION\.md/);
+    assert.match(REFERENCE, /disposition is `open` or `deferred`/);
+  });
+
+  test('a plan answers with a `## Carried Findings` table: a fixing task or a reasoned deferral', () => {
+    assert.match(REFERENCE, /\| Finding \| Source \| How handled \|/);
+    assert.match(REFERENCE, /Every row ends in a task that fixes it, or a deferral with a reason/);
+  });
+
+  test('the line-C read command is described as replacing step 1 only', () => {
+    assert.match(REFERENCE, /Expected extension \(line C\)/);
+    assert.match(REFERENCE, /replace the\s+(?:>\s*)?`windows status` filter in step 1 with that command; the rest of this file does not change/);
+  });
+
+  test('the table is the shape the Review Dispositions Ledger already uses, not a new format', () => {
+    assert.match(REFERENCE, /gsd-core\/references\/planner-reviews\.md/);
+  });
+});
+
+describe('planner and plan-checker both point at the reference and agree on severity', () => {
+  test('the planner reads it and accounts for every finding', () => {
+    assert.ok(PLANNER.includes(REF_PATH), 'planner must point at the carried-findings reference');
+    assert.match(PLANNER, /every one gets a row in the plan's `## Carried Findings` table/);
+  });
+
+  test('the checker reads it, in its Review Incorporation material, and grades absence', () => {
+    assert.ok(CHECKER.includes(REF_PATH), 'checker must point at the carried-findings reference');
+    assert.match(CHECKER, /each needs a row in a plan's `## Carried Findings` table/);
+    assert.match(CHECKER, /WARNING if absent, BLOCKER for a Critical/);
+  });
+
+  test('the reference grades the same way the checker does', () => {
+    assert.match(REFERENCE, /a finding with no row is a WARNING/);
+    assert.match(REFERENCE, /a \*\*Critical\*\* finding with no row is a BLOCKER/);
+  });
+});
