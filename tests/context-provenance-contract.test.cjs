@@ -80,7 +80,7 @@ describe('an owner_question advisory is recorded, not left to scroll past (WR-07
 
   test('plan-phase 13b hands owner_question advisories to the step', () => {
     const s13b = section(planPhase, '## 13b. Record Planning Completion in STATE.md', '## 13c.');
-    assert.match(s13b, /If the checker returned `owner_question` advisories, read and execute `gsd-core\/workflows\/plan-phase\/steps\/owner-questions\.md`/);
+    assert.match(s13b, /If any checker return had `owner_question` advisories, read and execute `gsd-core\/workflows\/plan-phase\/steps\/owner-questions\.md`/);
   });
 
   test('the step writes each question to CONTEXT.md ## Owner Questions, once per decision, in manual and autonomous alike', () => {
@@ -93,6 +93,18 @@ describe('an owner_question advisory is recorded, not left to scroll past (WR-07
   test('the step reports the count in the final status and never blocks or answers', () => {
     assert.match(step, /Owner questions: \{N\}/);
     assert.match(step, /never answered here and never block/);
+  });
+
+  test('questions are gathered from every iteration, deduplicated by id, not only the last return (IN-N2)', () => {
+    assert.match(step, /\*\*any\*\* checker return of this run — iteration 1, 2 or 3, not only the last/);
+    assert.match(step, /Gather them from \*\*every\*\* checker return of this run that is still in your context, deduplicated by decision\s+id/);
+    assert.match(step, /a question raised in iteration 1 that the final return no longer repeats/);
+  });
+
+  test('discuss-phase keeps the Owner Questions section when it updates CONTEXT.md (IN-N2)', () => {
+    const discuss = read('gsd-core', 'workflows', 'discuss-phase.md');
+    assert.match(discuss, /\*\*Updating keeps what the file already holds:\*\* a `## Owner Questions` section \(written by plan-phase, not by discuss\)/);
+    assert.match(step, /discuss-phase keeps this section when it updates CONTEXT\.md/);
   });
 
   test('the checker emits the same dimension the step reads', () => {
