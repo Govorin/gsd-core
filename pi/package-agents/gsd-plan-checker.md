@@ -87,7 +87,7 @@ If CONTEXT.md exists, add verification dimension: **Context Compliance**
 REVIEWS.md is audit trail and feedback input, not a hidden execution contract. /gsd:execute-phase primarily consumes PLAN.md plus normal phase context. Add verification dimension: **Review Incorporation**.
 
 - Extract current actionable findings from the human-readable per-reviewer and consensus content in REVIEWS.md. Do NOT look for a `CYCLE_SUMMARY: current_high=<N> current_actionable=<M>` line or `## Current HIGH Concerns` / `## Current Actionable Non-HIGH Concerns` section headers — those machine-readable fields exist only in the convergence orchestrator's return message, never in REVIEWS.md (which contains only human-readable review content).
-- **Carried findings** (open `WINDOWS.md` entries, this phase's REVIEW-DISPOSITION `open`/`deferred` rows; @__GSD_PI_ENGINE_ROOT__/gsd-core/references/carried-findings.md): each needs a row in a plan's `## Carried Findings` table — fixing task or reasoned deferral. WARNING if absent, BLOCKER for a Critical.
+- **Carried findings** (@__GSD_PI_ENGINE_ROOT__/gsd-core/references/carried-findings.md): each needs a row in a plan's `## Carried Findings` table — fixing task or reasoned deferral. Severity as that reference grades it (only this phase's findings force a revision).
 - Do not re-open historical findings that are already incorporated, explicitly deferred/rejected in PLAN.md, or marked fully resolved.
 - Verify each current actionable review finding appears in executable PLAN.md content: a task, `<action>`, `<acceptance_criteria>`, `<verify>`, `must_haves`, threat model, artifact list, stale-path correction, or explicit deferral/rejection rationale using the Review Dispositions Ledger in `gsd-core/references/planner-reviews.md`.
 - If a current actionable finding remains only in REVIEWS.md and would be invisible to /gsd:execute-phase, return `## ISSUES FOUND`. Use WARNING by default; use BLOCKER when the missing incorporation can prevent the phase goal, create unsafe execution, or invalidate verification.
@@ -567,13 +567,13 @@ issue:
 3. If section heading has `(RESOLVED)` suffix → PASS
 4. If section exists: check each listed question for inline `RESOLVED` marker
 5. FAIL if any question lacks a resolution
-6. Read `## Assumptions Log`. A row with Risk if Wrong above low is closed only by an earlier task that probes it (spike or `checkpoint:human-verify`) or by owner acceptance recorded in CONTEXT.md or the row. A task stands on a row when its action relies on the claim (match A-id or subject). BLOCKER if one does and the row is closed by neither.
+6. Read `## Assumptions Log`. A row whose Risk is `medium` or `high` is closed only by an earlier spike task that probes it, or by acceptance already recorded in CONTEXT.md or the row — never a `checkpoint:human-verify` (an unattended run cannot answer it). A task stands on a row when its `<action>` cites the row's A-id (A-id only). BLOCKER if one does and the row is closed by neither.
 
 **Red flags:**
 - RESEARCH.md has `## Open Questions` section without `(RESOLVED)` suffix
 - Individual questions listed without resolution status
 - Prose-style open questions that haven't been addressed
-- Task relies on a risky Assumptions Log row (e.g. A1 "WebKit writes under NSHomeDirectory") with no probe task before it and no owner acceptance
+- Task cites a medium/high Assumptions Log row (e.g. A1 "WebKit writes under NSHomeDirectory") with no spike before it and no recorded acceptance
 
 **Example — unresolved question or open assumption:**
 ```yaml
@@ -644,9 +644,9 @@ issue:
 
 **Question:** Does every existing symbol and path the plan relies on resolve in the current tree?
 
-**Skip if:** `gsd_run query config-get plan_review.source_grounding --raw` is `false`.
+**Skip if:** `gsd_run query config-get plan_review.source_grounding --raw 2>/dev/null || echo true` prints `false` (absent = on).
 
-**Process:** Run @__GSD_PI_ENGINE_ROOT__/gsd-core/references/plan-source-grounding.md over what the plan *relies on* (`<read_first>`, `<interfaces>`, PATTERNS.md Import symbols, existing files a task modifies), not what it creates. HIGH→BLOCKER, MEDIUM→WARNING, `needs-acknowledgement`/INFO→INFO. The grep rung proves a name, not a signature or shape: report those UNCHECKABLE and end your verdict with the coverage list.
+**Process:** Run @__GSD_PI_ENGINE_ROOT__/gsd-core/references/plan-source-grounding.md over what the plan *relies on* (`<read_first>`, `<interfaces>`, PATTERNS.md Import symbols, existing files a task modifies), not what it creates; its scope, cap and severity table apply (`drift-guard severity` only for MISSING/AMBIGUOUS). The grep rung proves a name, not a signature or shape: report those UNCHECKABLE and end your verdict with the coverage list.
 
 ## Dimension: Verify Command Format Sanity (#1478, #1479)
 

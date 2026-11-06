@@ -462,7 +462,7 @@ Read ROADMAP.md `**Requirements:**` line for this phase. Strip brackets if prese
 - For each `[ASSUMED]`/`[SUS]` package, insert `<task type="checkpoint:human-verify" gate="blocking-human">` before install and verify via `npmjs.com/package`, `pypi.org/project`, or `crates.io/crates`.
 - `[SLOP]` packages are forbidden; legitimacy checkpoints are never auto-approvable (`workflow.auto_advance` ignored). Keep `T-{phase}-SC` in `<threat_model>`.
 
-**Assumptions Log gate:** Read RESEARCH.md `## Assumptions Log`. For each row with Risk if Wrong above low, put a probe task (spike or `checkpoint:human-verify`) before the first task that stands on the claim, or record the owner's acceptance in the plan. Never plan on a risky `[ASSUMED]` claim silently — the plan-checker blocks it (Dimension 11).
+**Assumptions Log gate:** Read RESEARCH.md `## Assumptions Log`. For each row whose Risk is `medium` or `high`, cite its A-id in the `<action>` of every task that relies on the claim and put a **spike** task before the first of them — or use acceptance already recorded in CONTEXT.md or the row. Never a `checkpoint:human-verify` for it (an unattended run cannot answer one). The plan-checker blocks a cited, unclosed row (Dimension 11).
 
 **Carried findings:** read the open `WINDOWS.md` entries and this phase's deferred review findings per @__GSD_PI_ENGINE_ROOT__/gsd-core/references/carried-findings.md; every one gets a row in the plan's `## Carried Findings` table (a fixing task, or a deferral with its reason) — one nobody names is lost.
 

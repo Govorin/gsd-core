@@ -276,7 +276,7 @@ flowchart LR
 | 39 | `12.5. Plan Bounce (Optional External Refinement)` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
 | 40 | `13. Requirements Coverage Gate` | H2 |  |  |  |  |
 | 41 | `13a. Decision Coverage Gate` | H2 |  |  |  |  |
-| 42 | `13b. Record Planning Completion in STATE.md` | H2 |  |  |  |  |
+| 42 | `13b. Record Planning Completion in STATE.md` | H2 |  |  |  | `plan-phase/steps/owner-questions.md` |
 | 43 | `13c. Annotate ROADMAP with Wave Dependencies and Cross-cutting Constraints` | H2 |  |  |  |  |
 | 44 | `13d. Commit Plans if commit_docs is true` | H2 |  |  |  |  |
 | 45 | `13e. Post-Planning Gap Analysis (plan:post capability gate dispatch)` | H2 |  |  | `plan:post` |  |

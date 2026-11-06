@@ -551,6 +551,7 @@
   "gsd-core/workflows/plan-phase/steps/chunked-planning-mode.md",
   "gsd-core/workflows/plan-phase/steps/closed-phase-gate.md",
   "gsd-core/workflows/plan-phase/steps/discuss-bypass.md",
+  "gsd-core/workflows/plan-phase/steps/owner-questions.md",
   "gsd-core/workflows/plan-phase/steps/prd-express-gate.md",
   "gsd-core/workflows/plan-phase/steps/prd-express-path.md",
   "gsd-core/workflows/plan-phase/steps/research-only-early-exit.md",
