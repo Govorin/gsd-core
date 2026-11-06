@@ -72,7 +72,7 @@ describe('an owner_question advisory is recorded, not left to scroll past (WR-07
 
   test('plan-phase 13b hands owner_question advisories to the step', () => {
     const s13b = section(planPhase, '## 13b. Record Planning Completion in STATE.md', '## 13c.');
-    assert.match(s13b, /If the checker returned `owner_question` advisories, record them: `gsd-core\/workflows\/plan-phase\/steps\/owner-questions\.md`/);
+    assert.match(s13b, /If the checker returned `owner_question` advisories, read and execute `gsd-core\/workflows\/plan-phase\/steps\/owner-questions\.md`/);
   });
 
   test('the step writes each question to CONTEXT.md ## Owner Questions, once per decision, in manual and autonomous alike', () => {

@@ -1432,7 +1432,7 @@ gsd_run query state.planned-phase --phase "${PHASE_NUMBER}" --name "${PHASE_NAME
 
 This updates STATUS to "Ready to execute", sets the correct plan count, and timestamps Last Activity.
 
-If the checker returned `owner_question` advisories, record them: `gsd-core/workflows/plan-phase/steps/owner-questions.md`.
+If the checker returned `owner_question` advisories, read and execute `gsd-core/workflows/plan-phase/steps/owner-questions.md`.
 
 ## 13c. Annotate ROADMAP with Wave Dependencies and Cross-cutting Constraints
 

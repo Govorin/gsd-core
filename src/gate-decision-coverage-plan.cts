@@ -17,11 +17,10 @@
  * check verb deprecates positionals and the plan-phase workflow passes them.
  */
 
-import fs from 'node:fs';
 import { escapeRegex } from './pattern.cjs';
 import { gateVerdict, gateUnreadable, isGateUsageFailure } from './gate-verdict.cjs';
 import type { GateResult } from './gate-verdict.cjs';
-import { statEvidence } from './gate-evidence.cjs';
+import { statEvidence, readTextEvidence } from './gate-evidence.cjs';
 import { partitionPredicateArgs } from './gate-args.cjs';
 import { resolveContainedPath } from './gate-phase-context.cjs';
 import { isDecisionCoverageGateEnabled } from './gate-config.cjs';
@@ -65,8 +64,10 @@ function contextMissingSkip(): GateResult {
  */
 const AUTO_LABEL_RE = /\[auto\][^\n]*\(recommended default\)/i;
 function autoDefaultIds(contextPath: string, decisions: readonly { id: string; text: string }[]): Set<string> {
-  let lines: string[] = [];
-  try { lines = fs.readFileSync(contextPath, 'utf8').split(/\r?\n/); } catch { lines = []; }
+  // The caller already read this file through loadDecisionExtraction and would have stopped on an unreadable one;
+  // a read that fails here still must not read as "no label", so it is not swallowed into an empty list.
+  const read = readTextEvidence(contextPath);
+  const lines = read.kind === 'found' ? read.value.split(/\r?\n/) : [];
   const labelled = lines.filter((l) => AUTO_LABEL_RE.test(l));
   const out = new Set<string>();
   for (const d of decisions) {

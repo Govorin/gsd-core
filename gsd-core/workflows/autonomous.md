@@ -295,7 +295,7 @@ SKIP_DISCUSS=$(gsd_run query config-get workflow.skip_discuss --raw 2>/dev/null 
 Phase ${PHASE_NUM}: Discuss skipped (workflow.skip_discuss=true) — using ROADMAP phase goal as spec.
 ```
 
-Write a minimal CONTEXT.md so plan-phase has valid input. Take `goal` and `requirements` from `gsd_run query roadmap.get-phase ${PHASE_NUM}`, fill `gsd-core/workflows/autonomous/templates/minimal-context.md`'s placeholders from them, and write it to `${phase_dir}/${padded_phase}-CONTEXT.md`.
+Write a minimal CONTEXT.md so plan-phase has valid input. Take `goal` and `requirements` from `gsd_run query roadmap.get-phase ${PHASE_NUM}`. Read `gsd-core/workflows/autonomous/templates/minimal-context.md`, fill its placeholders from them, and write it to `${phase_dir}/${padded_phase}-CONTEXT.md`.
 
 Commit the minimal context:
 

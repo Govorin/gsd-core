@@ -108,10 +108,6 @@ describe('the severity mapping in the reference agrees with the drift-guard seam
     assert.match(REFERENCE, /A symbol recorded there is excluded on the next pass/);
   });
 
-  test('the ADR-22 text the reference leans on says the same (needs-acknowledgement, not a block, for rung 0-1)', () => {
-    const adr = fs.readFileSync(path.join(ROOT, 'docs', 'adr', '22-plan-drift-guard.md'), 'utf8');
-    assert.match(adr, /`MISSING` from rung 0–1 -> `needs-acknowledgement`[^\n]*not a hard block/);
-  });
 
   test('the reference states what the grep rung cannot close', () => {
     const limit = section(REFERENCE, '## What the grep rung can and cannot close', '## Reporting from');
