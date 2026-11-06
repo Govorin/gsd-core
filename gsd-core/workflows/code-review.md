@@ -51,8 +51,9 @@ if [ "$REVIEW_MODE" = "phase" ]; then
   INIT=$(gsd_run query init.code-review ${GSD_WS:+--ws=${GSD_WS##* }} "${PHASE_ARG}" $FIX_PARAM)
   if [[ "$INIT" == @file:* ]]; then INIT=$(cat "${INIT#@file:}"); fi
 fi
-# TC-1 / CR-3: init's `instruction_files` (every CLAUDE.md/AGENTS.md, nested ones, claude_md_path — absolute) reach the reviewer as a block. Empty in window mode (no init).
-INSTRUCTION_FILES_BLOCK=$(printf '%s' "${INIT:-}" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const l=(JSON.parse(s).instruction_files||[]).filter(f=>typeof f==="string");if(l.length)process.stdout.write("<instruction_files>\n"+l.map(f=>"- "+f).join("\n")+"\n</instruction_files>")}catch{}})')
+# TC-1 / CR-3: init's `instruction_files_block` (every CLAUDE.md/AGENTS.md, nested ones, claude_md_path — absolute, root-confined) reaches the reviewer. Phase mode has it in INIT; window mode asks init.code-review (no phase needed).
+_IF_SRC="${INIT:-}"; [ -n "$_IF_SRC" ] || _IF_SRC=$(gsd_run query init.code-review ${GSD_WS:+--ws=${GSD_WS##* }} 2>/dev/null || true)
+INSTRUCTION_FILES_BLOCK=$(printf '%s' "$_IF_SRC" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{if(s.startsWith("@file:"))s=require("fs").readFileSync(s.slice(6).trim(),"utf8");process.stdout.write(JSON.parse(s).instruction_files_block||"")}catch{}})')
 AGENT_SKILLS_REVIEWER=$(gsd_run query agent-skills gsd-code-reviewer ${GSD_WS:+--ws=${GSD_WS##* }})
 # #2072: resolve the routed model so model_overrides / models.verification are honored
 # (the resolver maps gsd-code-reviewer → phaseType "verification"); thread it below.
@@ -61,7 +62,7 @@ REVIEWER_MODEL=$(gsd_run query resolve-model gsd-code-reviewer --raw)
 
 **Window mode (`REVIEW_MODE=window`):** there is no phase, so skip the init parse, the sanitization and the phase validation below; continue at `check_config_gate`.
 
-Parse from init JSON: `phase_found`, `phase_dir`, `phase_number`, `phase_name`, `padded_phase`, `commit_docs`, `fallow_enabled`, `fallow_scope`, `fallow_profile`, `fallow_mcp`, `fallow_max_crap`, `instruction_files`.
+Parse from init JSON: `phase_found`, `phase_dir`, `phase_number`, `phase_name`, `padded_phase`, `commit_docs`, `fallow_enabled`, `fallow_scope`, `fallow_profile`, `fallow_mcp`, `fallow_max_crap`, `instruction_files_block`.
 
 **Input sanitization (defense-in-depth):**
 ```bash

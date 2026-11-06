@@ -135,7 +135,7 @@ AGENT_SKILLS_VERIFIER=$(gsd_run query agent-skills gsd-verifier ${GSD_WS:+--ws=$
 AGENT_SKILLS_RESEARCHER=$(gsd_run query agent-skills gsd-phase-researcher ${GSD_WS:+--ws=${GSD_WS##* }})
 ```
 
-Parse JSON for: `planner_model`, `executor_model`, `checker_model`, `verifier_model`, `reviewer_model`, `researcher_model`, `commit_docs`, `branch_name`, `quick_id`, `slug`, `date`, `timestamp`, `quick_dir`, `task_dir`, `roadmap_exists`, `planning_exists`, `response_language`, `gsd_tools_cmd` (ADR-5211: substituted for `{GSD_TOOLS_CMD}` in the executor prompt; null → halt before dispatch).
+Parse JSON for: `planner_model`, `executor_model`, `checker_model`, `verifier_model`, `reviewer_model`, `researcher_model`, `commit_docs`, `branch_name`, `quick_id`, `slug`, `date`, `timestamp`, `quick_dir`, `task_dir`, `instruction_files_block`, `roadmap_exists`, `planning_exists`, `response_language`, `gsd_tools_cmd` (ADR-5211: substituted for `{GSD_TOOLS_CMD}` in the executor prompt; null → halt before dispatch).
 
 `init.quick` does not emit dedicated `state_path`/`project_path` fields, so derive them from the already-absolute `quick_dir` (#2376 — files handed to a spawned subagent must resolve regardless of that subagent's own cwd):
 ```bash
@@ -322,7 +322,7 @@ Agent(
 
 <required_reading>
 - ${STATE_PATH} (Project State)
-- ./CLAUDE.md or ./.claude/CLAUDE.md (if exists — follow project-specific guidelines)
+${instruction_files_block}
 ${DISCUSS_MODE ? '- ' + QUICK_DIR + '/' + quick_id + '-CONTEXT.md (User decisions — locked, do not revisit)' : ''}
 ${RESEARCH_MODE ? '- ' + QUICK_DIR + '/' + quick_id + '-RESEARCH.md (Research findings — use to inform implementation choices)' : ''}
 </required_reading>
@@ -470,7 +470,7 @@ ${gsd_tools_cmd}
 ${DISCUSS_MODE ? '- ' + QUICK_DIR + '/' + quick_id + '-CONTEXT.md (User decisions — locked, do not revisit)' : ''}
 ${RESEARCH_MODE ? '- ' + QUICK_DIR + '/' + quick_id + '-RESEARCH.md (Research findings — use to inform implementation choices)' : ''}
 - ${STATE_PATH} (Project state)
-- ./CLAUDE.md or ./.claude/CLAUDE.md (Project instructions, if exists)
+${instruction_files_block}
 - .claude/skills/ or .agents/skills/ (Project skills, if either exists — list skills, read SKILL.md for each, follow relevant rules during implementation)
 </required_reading>
 
@@ -605,7 +605,8 @@ Agent(
   prompt="Review these files for bugs, security issues, and code quality.
   Files: ${CHANGED_FILES}
   Output: ${QUICK_DIR}/${quick_id}-REVIEW.md
-  Depth: quick",
+  Depth: quick
+  ${instruction_files_block}",
   subagent_type="gsd-code-reviewer",
   model="{reviewer_model}"
 )

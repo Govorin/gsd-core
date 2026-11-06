@@ -121,6 +121,61 @@ describe('AGENTS.md: one place per file, headings only when large (WR-04)', () =
   });
 });
 
+describe('the block reaches every executor and reviewer spawn point (WR-06)', () => {
+  const WF = path.join(__dirname, '..', 'gsd-core', 'workflows');
+  const read = (rel) => fs.readFileSync(path.join(WF, rel), 'utf8');
+
+  test('every init that feeds an executor or reviewer serves instruction_files_block', () => {
+    for (const verb of ['execute-phase 03', 'code-review 03', 'quick "x"', 'quick-batch']) {
+      const project = projectWithPhase();
+      t_cleanup(project);
+      put(project, 'apps/web/CLAUDE.md');
+      const r = runGsdTools(`init ${verb}`, project);
+      assert.ok(r.success, `${verb}: ${r.error}`);
+      const out = JSON.parse(r.output);
+      assert.ok(out.instruction_files_block.includes('apps/web/CLAUDE.md'), `${verb} serves the block`);
+    }
+  });
+
+  test('init code-review needs no phase (window review, fixer and audit-fix call it bare)', () => {
+    const project = projectWithPhase();
+    t_cleanup(project);
+    put(project, 'CLAUDE.md');
+    const r = runGsdTools('query init.code-review', project);
+    assert.ok(r.success, r.error);
+    assert.ok(JSON.parse(r.output).instruction_files_block.includes('CLAUDE.md'));
+  });
+
+  // [file, text that must carry the block into the spawned prompt]
+  const SPAWN_POINTS = [
+    ['execute-phase.md', '${instruction_files_block}'],
+    ['execute-phase/steps/executor-isolation-dispatch.md', '{instruction_files_block}'],
+    ['execute-plan.md', '${instruction_files_block}'],
+    ['code-review.md', '${INSTRUCTION_FILES_BLOCK}'],
+    ['code-review/steps/window-scope.md', '${INSTRUCTION_FILES_BLOCK}'],
+    ['code-review-fix.md', '${INSTRUCTION_FILES_BLOCK}'],
+    ['quick.md', '${instruction_files_block}'],
+    ['quick-batch/steps/worktree-dispatch.md', '${instruction_files_block}'],
+    ['audit-fix.md', '${INSTRUCTION_FILES_BLOCK}'],
+  ];
+  for (const [file, needle] of SPAWN_POINTS) {
+    test(`${file} hands the block to the agent it spawns`, () => {
+      assert.ok(read(file).includes(needle), `${file} must carry ${needle}`);
+    });
+  }
+
+  test('no spawn point still pins a single ./CLAUDE.md as the instructions', () => {
+    for (const file of ['quick.md', 'quick-batch/steps/worktree-dispatch.md', 'execute-phase.md']) {
+      assert.ok(!/\.\/CLAUDE\.md or \.\/\.claude\/CLAUDE\.md/.test(read(file)), `${file} pins ./CLAUDE.md`);
+    }
+  });
+
+  test('code-review-fix gives the fixer AND the re-review reviewer the block (3 spawns)', () => {
+    const text = read('code-review-fix.md');
+    assert.equal(text.split('${INSTRUCTION_FILES_BLOCK}').length - 1, 3, 'fixer x2, re-review reviewer x1');
+  });
+});
+
 describe('every candidate is confined to the repository root (WR-05)', () => {
   let root;
   let outside;

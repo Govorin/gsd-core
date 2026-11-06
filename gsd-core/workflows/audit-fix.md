@@ -138,10 +138,15 @@ EXECUTOR_MODEL=$(gsd_run query resolve-model gsd-executor --raw)
 
 > **Model omission (#2517).** Omit the `model` parameter entirely when the value it would carry (`EXECUTOR_MODEL`) is `"inherit"` or empty. An empty value 404s on runtimes without native tier aliases — the default on non-Claude runtimes. Omitting it inherits the orchestrator's model. See @gsd-core/references/model-profile-resolution.md.
 
-**a. Spawn executor agent** (runs in a subagent — no output until it returns, ~1–5 min; expected, not a freeze)**:**
+**a. Spawn executor agent** — first the project instruction files (init.code-review needs no phase):
+```bash
+INSTRUCTION_FILES_BLOCK=$(gsd_run query init.code-review 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{if(s.startsWith("@file:"))s=require("fs").readFileSync(s.slice(6).trim(),"utf8");process.stdout.write(JSON.parse(s).instruction_files_block||"")}catch{}})')
+```
+(runs in a subagent — no output until it returns, ~1–5 min; expected, not a freeze)**:**
 ```
 Agent(
-  prompt="Fix finding {ID}: {description}. Files: {file_refs}. Make the minimal change to resolve this specific finding. Do not refactor surrounding code.",
+  prompt="Fix finding {ID}: {description}. Files: {file_refs}. Make the minimal change to resolve this specific finding. Do not refactor surrounding code.
+${INSTRUCTION_FILES_BLOCK}",
   subagent_type="gsd-executor",
   model="{EXECUTOR_MODEL}"
 )

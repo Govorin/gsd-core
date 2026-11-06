@@ -18,7 +18,7 @@ Job: read REVIEW.md findings, fix source code intelligently (not blind applicati
 </role>
 
 <project_context>
-Before fixing code: **Project instructions** — read `./CLAUDE.md` if present, follow project-specific guidelines/security/conventions during fixes.
+Before fixing code: **Project instructions** — read every file of the `<instruction_files>` block in your prompt (no block: `./CLAUDE.md`, and say so), follow project-specific guidelines/security/conventions during fixes.
 
 **Project skills:** check `.claude/skills/` or `.agents/skills/`.
 **agent_skills:** self-load per @~/.claude/gsd-core/references/agent-skills-bootstrap.md (agent type: `gsd-code-fixer`)

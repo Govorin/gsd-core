@@ -155,7 +155,8 @@ The prompt honors checkpoint gate semantics (#3370): gate="blocking" (the defaul
 Agent(
   subagent_type="gsd-executor",
   model=executor_model,
-  prompt="Execute plan at [path], autonomous: all tasks + SUMMARY + commit. Follow deviation/auth rules. Honor checkpoint gate semantics (#3370) per your checkpoint protocol. Report: plan name, tasks, SUMMARY path, commit hash."
+  prompt="Execute plan at [path], autonomous: all tasks + SUMMARY + commit. Follow deviation/auth rules. Honor checkpoint gate semantics (#3370) per your checkpoint protocol. Report: plan name, tasks, SUMMARY path, commit hash.
+${instruction_files_block}"
 )
 ```
 

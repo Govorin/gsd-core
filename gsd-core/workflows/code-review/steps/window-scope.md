@@ -1,7 +1,7 @@
 <step name="window_scope">
 A window review (ADR-5208) reviews the work that landed on `until` since `since` — a week, the tip of the previous window review (`--since last`), a milestone's range — instead of one phase. One fresh agent per lens, in parallel; lenses never see each other's findings and are never merged or re-ranked. A deterministic pre-pass measures what one change at a time cannot show and every lens gets it as data, together with the explicit list of what it checked and the instruction that everything else is the lens's to find.
 
-Inputs from `initialize`: `INVOCATION_JSON`, `GSD_WS`, `FIX_FLAG`, `FIX_ALL`, `FIX_AUTO`, `DEPTH_OVERRIDE`, `AGENT_SKILLS_REVIEWER`, `REVIEWER_MODEL`.
+Inputs from `initialize`: `INVOCATION_JSON`, `GSD_WS`, `FIX_FLAG`, `FIX_ALL`, `FIX_AUTO`, `DEPTH_OVERRIDE`, `AGENT_SKILLS_REVIEWER`, `INSTRUCTION_FILES_BLOCK`, `REVIEWER_MODEL`.
 
 **1. Pre-pass.** `review window-prepass` resolves the window, measures it, writes `prepass.json` and names every lens report path. No `--lens` → `code_review.window_lenses`; correctness batches → `code_review.window_max_files_per_batch`.
 
@@ -88,6 +88,7 @@ files:
 </config>
 
 Window review, correctness lens: these files changed across ${W_BASE:-the root}..${W_TIP}. Review each as it is now and its cumulative change (git diff ${W_BASE} ${W_TIP} -- <file>). Write findings to {report path}. Do NOT commit, do NOT spawn agents, do NOT run /gsd:code-review.
+${INSTRUCTION_FILES_BLOCK}
 ${AGENT_SKILLS_REVIEWER}")
 
 Agent(subagent_type="gsd-standards-reviewer" | "gsd-spec-reviewer", model="{resolved model}", prompt="
@@ -108,6 +109,7 @@ prepass: ${PREPASS_PATH}
 </config>
 
 Window review, {lens} lens over ${W_BASE:-the root}..${W_TIP}; the files are `files` in the pre-pass. Write findings to {report path}. Do NOT commit, do NOT spawn agents, do NOT run /gsd:code-review.
+${INSTRUCTION_FILES_BLOCK}
 ${AGENT_SKILLS_REVIEWER}")
 ```
 

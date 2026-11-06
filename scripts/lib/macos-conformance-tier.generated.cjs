@@ -137,6 +137,7 @@ module.exports = {
   "tests/installer-migration-prune-stale-pristine.test.cjs",
   "tests/installer-migration-rename-gsd-core.test.cjs",
   "tests/installer-migrations.test.cjs",
+  "tests/instruction-files-cap.test.cjs",
   "tests/intel.test.cjs",
   "tests/inventory-nested-families.test.cjs",
   "tests/isolation-sentinel.test.cjs",

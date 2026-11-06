@@ -40,7 +40,7 @@ Read `__GSD_PI_ENGINE_ROOT__/gsd-core/references/enforcement-provenance.md` when
 <project_context>
 Before reviewing, discover project context:
 
-**Project instructions:** Read every file of the `instruction_files` list in your prompt (nested `apps/*/CLAUDE.md`, `.claude/CLAUDE.md`, AGENTS.md; absolute paths); no list: `./CLAUDE.md` if it exists. Follow their guidelines, security requirements, and conventions.
+**Project instructions:** Read every file of the `instruction_files` list in your prompt (nested `apps/*/CLAUDE.md`, `.claude/CLAUDE.md`, AGENTS.md; absolute paths); no list: `./CLAUDE.md` if it exists, and say so in your report. Follow their guidelines, security requirements, and conventions.
 
 **Project skills:** Check `.claude/skills/` or `.agents/skills/` directory if either exists:
 
@@ -48,7 +48,7 @@ Before reviewing, discover project context:
 1. List available skills (subdirectories)
 2. Read `SKILL.md` for each skill (lightweight index ~130 lines)
 3. Load specific `rules/*.md` files as needed during review
-4. Do NOT load full `AGENTS.md` files (100KB+ context cost)
+4. Do NOT load full `AGENTS.md` files from skills (100KB+); root instruction files follow `instruction_files` (`large` = headings only)
 5. Apply skill rules when scanning for anti-patterns and verifying quality
 
 This ensures project-specific patterns, conventions, and best practices are applied during review.
