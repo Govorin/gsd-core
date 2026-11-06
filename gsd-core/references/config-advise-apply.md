@@ -19,3 +19,7 @@ The owner's refusal is remembered. A knob the advisor enabled and the owner late
 recorded in `advisor.declined` and never enabled again. To refuse one up front:
 `gsd_run config-advise --decline <rule>` (`plan_chunked`, `code_review_point`, `verify_gates`,
 `live_dom_uat`, `spec_phase`).
+
+The commit lands on the branch the workflow is on. `config.json` carries no phase token, so
+`git.branching_strategy: phase|milestone` does not switch branches for it: in autonomous that is the
+branch the run stands on, which is where the phase it enables knobs for will be built.

@@ -33,6 +33,8 @@ export interface CodeReviewFlags {
   all: boolean;
   /** true when --auto is present (implies fix) */
   auto: boolean;
+  /** true when --whole-phase is present: the phase-end review reads the whole phase, not the delta since the last review */
+  wholePhase: boolean;
   /** --depth override value, or '' if not supplied */
   depth: string;
   /** --files override value, or '' if not supplied */
@@ -67,6 +69,7 @@ function tokenize(argv: readonly string[]): Tokenized {
     fix: false,
     all: false,
     auto: false,
+    wholePhase: false,
     depth: '',
     files: '',
     phase: '',
@@ -86,6 +89,8 @@ function tokenize(argv: readonly string[]): Tokenized {
       flags.all = true;
     } else if (arg === '--auto') {
       flags.auto = true;
+    } else if (arg === '--whole-phase') {
+      flags.wholePhase = true;
     } else if (arg.startsWith('--') && arg.includes('=') && VALUE_FLAGS.has(arg.slice(0, arg.indexOf('=')))) {
       values.set(arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1));
     } else if (VALUE_FLAGS.has(arg)) {

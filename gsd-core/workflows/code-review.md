@@ -36,6 +36,7 @@ PHASE_ARG=$(_ir "r.mode === 'phase' ? r.phase : ''")
 FIX_FLAG=$(_ir "r.flags.fix")
 FIX_ALL=$(_ir "r.flags.all")
 FIX_AUTO=$(_ir "r.flags.auto")
+WHOLE_PHASE=$(_ir "r.flags.wholePhase")
 DEPTH_OVERRIDE=$(_ir "r.flags.depth")
 FILES_OVERRIDE=$(_ir "r.flags.files")
 
@@ -119,6 +120,9 @@ changed since that review (wave-scoped reviews under `workflow.code_review_point
 # (the entire execute:post-default path), in which case Tiers 2 and 3 below are
 # unchanged from today.
 LAST_REVIEW_COMMIT=$(git log --format=%H -1 -- "${PHASE_DIR}/${PADDED_PHASE}-REVIEW.md" 2>/dev/null)
+# The phase-end review (--whole-phase) of a project that also reviews per wave reads the WHOLE phase:
+# the wave reviews were incremental, and an end review narrowed to their delta would re-check nothing.
+if [ "$WHOLE_PHASE" = "true" ] && [ "$(gsd_run query config-get workflow.code_review_point --raw 2>/dev/null)" = "execute:wave:post" ]; then LAST_REVIEW_COMMIT=""; fi
 ```
 
 **Tier 1 — --files override (highest precedence per D-08):**

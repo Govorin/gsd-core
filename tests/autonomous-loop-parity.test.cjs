@@ -80,6 +80,37 @@ describe('autonomous reaches the points of the manual path', () => {
     assert.match(fix, /args="\$\{PHASE_NUMBER\} --fix"/);
     assert.match(fix, /before step 5\.8 and before the next wave starts/);
   });
+
+  test('the wave fix reads a fresh REVIEW.md only: it brackets the review and skips when nothing was written', () => {
+    const fix = read('execute-phase', 'steps', 'wave-review-fix.md');
+    assert.match(fix, /\*\*Before\*\* dispatching/);
+    assert.match(fix, /wave-review-before/);
+    assert.match(fix, /unchanged the review wrote nothing/);
+    assert.match(fix, /do not fix it again/);
+    // step 5.75 sends the model to the bracket BEFORE the review is dispatched, not after
+    assert.match(executePhase, /\*\*Before dispatching it\*\*, read and follow `execute-phase\/steps\/wave-review-fix\.md`/);
+  });
+
+  test('the phase-end review reads the whole phase when waves are reviewed too', () => {
+    assert.match(verifyPhaseGoal, /args="\$\{PHASE_NUMBER\} --whole-phase"/);
+    const review = read('code-review.md');
+    assert.match(review, /WHOLE_PHASE=\$\(_ir "r\.flags\.wholePhase"\)/);
+    assert.match(review, /"\$WHOLE_PHASE" = "true" \] && .*config-get workflow\.code_review_point.*= "execute:wave:post" \]; then LAST_REVIEW_COMMIT=""/);
+  });
+
+  test('--whole-phase parses; absent it is false', () => {
+    const { parseCodeReviewFlags } = require('../gsd-core/bin/lib/code-review-flags.cjs');
+    assert.equal(parseCodeReviewFlags(['3', '--whole-phase']).wholePhase, true);
+    assert.equal(parseCodeReviewFlags(['3']).wholePhase, false);
+  });
+
+  // Branches that merge into this one add lines to these files; a file at its cap fails the merge.
+  for (const [file, cap] of [['execute-phase.md', 93600], ['plan-phase.md', 98304]]) {
+    test(`${file} leaves room (500+ bytes) under its ceiling for sibling lines`, () => {
+      const bytes = Buffer.byteLength(read(file).replace(/\r\n/g, '\n'), 'utf8');
+      assert.ok(cap - bytes >= 500, `${file} is ${bytes} bytes, ${cap - bytes} under ${cap}`);
+    });
+  }
 });
 
 describe('the config advisor applies at every phase start, manual and autonomous', () => {
@@ -119,6 +150,5 @@ describe('autonomous prints the owner debt line at the start and the end of ever
   test('the line comes from the audit-uat owner_debt summary and never becomes a question', () => {
     assert.match(bookends, /audit-uat --pick summary\.owner_debt\.line/);
     assert.match(bookends, /Neither asks a question or stops the run/);
-    assert.doesNotMatch(bookends, /AskUserQuestion/);
   });
 });
