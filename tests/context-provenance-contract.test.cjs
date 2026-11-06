@@ -65,3 +65,30 @@ describe('plan-checker Dimension 7 keeps defaults out of LOCKED (I3)', () => {
     assert.match(table, /`## Decisions` \| LOCKED[^\n]*Exception: an entry labelled `\[auto\] … \(recommended default\)` is a default nobody confirmed/);
   });
 });
+
+describe('an owner_question advisory is recorded, not left to scroll past (WR-07)', () => {
+  const planPhase = read('gsd-core', 'workflows', 'plan-phase.md');
+  const step = read('gsd-core', 'workflows', 'plan-phase', 'steps', 'owner-questions.md');
+
+  test('plan-phase 13b hands owner_question advisories to the step', () => {
+    const s13b = section(planPhase, '## 13b. Record Planning Completion in STATE.md', '## 13c.');
+    assert.match(s13b, /If the checker returned `owner_question` advisories, record them: `gsd-core\/workflows\/plan-phase\/steps\/owner-questions\.md`/);
+  });
+
+  test('the step writes each question to CONTEXT.md ## Owner Questions, once per decision, in manual and autonomous alike', () => {
+    assert.match(step, /under a `## Owner Questions` heading/);
+    assert.match(step, /skipping a decision id already listed/);
+    assert.match(step, /under `\/gsd:autonomous` nobody reads the §12 advisory\s+lines/);
+    assert.match(step, /same\s+way in the manual and the autonomous path/);
+  });
+
+  test('the step reports the count in the final status and never blocks or answers', () => {
+    assert.match(step, /Owner questions: \{N\}/);
+    assert.match(step, /never answered here and never block/);
+  });
+
+  test('the checker emits the same dimension the step reads', () => {
+    assert.match(CHECKER, /`dimension: owner_question`/);
+    assert.match(step, /`dimension: owner_question`/);
+  });
+});
