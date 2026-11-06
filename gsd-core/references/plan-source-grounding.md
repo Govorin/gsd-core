@@ -31,17 +31,20 @@ projects and a bare `config-get` exits 1 then, which must never read as "off". W
    - `hardBlock: false`, severity `needs-acknowledgement` — the plan proceeds. The author's acknowledgement (the symbol is genuinely new, or dynamically resolved) is recorded **in the plan**: under "Artifacts this phase produces" as the new symbol, or as a `- dynamic: …` bullet (step 2). A symbol recorded there is excluded on the next pass, so the advisory does not repeat; until then it stays an advisory.
    - `AMBIGUOUS` → MEDIUM. `UNCHECKABLE` → INFO.
    - Signature mismatches cannot be asserted under `grep`/`intel`; report the signature as UNCHECKABLE.
-5. **Coverage block.** List every UNCHECKABLE/skipped symbol and why — a clean review must never silently mean "nothing was checked." In `plan-review-convergence` it is a "Verification coverage" section appended to `REVIEWS.md`; in `gsd-plan-checker` it closes the returned verdict.
+5. **Coverage block.** List every UNCHECKABLE/skipped symbol and why, and every `- dynamic:` symbol with the reason the plan gave (an excluded symbol must leave a trace — at `lsp`/`scip` authority a bare exclusion would be a bypass with none) — a clean review must never silently mean "nothing was checked." In `plan-review-convergence` it is a "Verification coverage" section appended to `REVIEWS.md`; in `gsd-plan-checker` it closes the returned verdict.
 
 ## Scope of one pass
 
 - **Which symbols.** On a first check, every symbol the plan relies on (below). On a re-check after a revision — the
   prompt says the planner re-ran — only those on tasks the revision touched (the planner's reported changes, or
-  the diff of the PLAN files since the previous check); verdicts for untouched tasks stand. Resolve each unique
+  the diff of the PLAN files since the previous check); verdicts for untouched tasks stand, except symbols an
+  earlier pass left unchecked over the cap (next bullet). Resolve each unique
   symbol once per pass.
 - **Cap.** At most 60 symbols per pass, taken in this order: `<read_first>` paths, **Import** symbols from PATTERNS.md,
   `<interfaces>` signatures, files a task modifies, the rest. Symbols beyond the cap are listed in the coverage
-  block as UNCHECKABLE ("over cap") — never silently dropped and never reported VERIFIED.
+  block as UNCHECKABLE ("over cap") — never silently dropped and never reported VERIFIED — and are **carried to the
+  next pass, which checks unchecked symbols first** (including those on untouched tasks) before anything new, so a
+  symbol past the cap is delayed, not exempt. The verdict states how many symbols remain unchecked.
 
 ## What the grep rung can and cannot close
 

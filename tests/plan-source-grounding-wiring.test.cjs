@@ -100,6 +100,21 @@ describe('the severity mapping in the reference agrees with the drift-guard seam
     assert.match(REFERENCE, /at the default\s+authority nothing in this pass blocks a plan or forces a revision/);
   });
 
+  test('an excluded dynamic symbol still appears in the coverage block with its reason (WR-N6a)', () => {
+    const pass = section(REFERENCE, '## The pass', '## Scope of one pass');
+    assert.match(pass, /every `- dynamic:` symbol with the reason the plan gave/);
+    assert.match(pass, /a bare exclusion would be a bypass with none/);
+  });
+
+  test('a symbol past the cap is delayed to the next pass, not exempt, and the unchecked count is reported (WR-N6b)', () => {
+    const scope = section(REFERENCE, '## Scope of one pass', '## What the grep rung');
+    assert.match(scope, /except symbols an\s+earlier pass left unchecked over the cap/);
+    assert.match(scope, /carried to the\s+next pass, which checks unchecked symbols first/);
+    assert.match(scope, /delayed, not exempt/);
+    assert.match(scope, /states how many symbols remain unchecked/);
+    assert.match(CHECKER, /coverage list and the count still unchecked/);
+  });
+
   test('where the acknowledgement is recorded is stated once, in the plan, and the two statements agree (WR-03)', () => {
     const pass = section(REFERENCE, '## The pass', '## Scope of one pass');
     assert.match(pass, /recorded \*\*in the plan\*\*: under "Artifacts this phase produces"/);

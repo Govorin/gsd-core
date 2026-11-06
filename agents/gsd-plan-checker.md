@@ -645,7 +645,7 @@ issue:
 
 **Skip if:** `gsd_run query config-get plan_review.source_grounding --raw 2>/dev/null || echo true` prints `false` (absent = on).
 
-**Process:** Run @~/.claude/gsd-core/references/plan-source-grounding.md over what the plan *relies on* (`<read_first>`, `<interfaces>`, PATTERNS.md Import symbols, existing files a task modifies), not what it creates; its scope, cap and severity table apply (`drift-guard severity` only for MISSING/AMBIGUOUS). The grep rung proves a name, not a signature or shape: report those UNCHECKABLE and end your verdict with the coverage list.
+**Process:** Run @~/.claude/gsd-core/references/plan-source-grounding.md over what the plan *relies on* (`<read_first>`, `<interfaces>`, PATTERNS.md Import symbols, existing files a task modifies), not what it creates; its scope, cap and severity table apply (`drift-guard severity` only for MISSING/AMBIGUOUS). The grep rung proves a name, not a signature or shape: report those UNCHECKABLE and end your verdict with the coverage list and the count still unchecked.
 
 ## Dimension: Verify Command Format Sanity (#1478, #1479)
 
