@@ -397,7 +397,7 @@ issue:
 4. Verify 100% decision coverage: every D-XX must appear in at least one task's action or rationale
 5. Verify no tasks implement Deferred Ideas (scope creep)
 6. Verify Discretion areas are handled (planner's choice is valid)
-7. Provenance: a decision labelled `[auto] … (recommended default)` (discuss `--auto`, in CONTEXT.md or DISCUSSION-LOG.md) is Claude's Discretion, not LOCKED — do not flag a plan that departs from it. If a task rests on one about a numeric product limit, money or data integrity, environment/deploy/acceptance, or cross-screen behavior, emit `severity: info`, `dimension: owner_question` (plan-phase shows it before execution); no other tag
+7. Provenance: a decision whose own bullet ends `[auto] (recommended default)` (discuss `--auto`) is Claude's Discretion, not LOCKED — do not flag a plan that departs from it. If a task rests on one about a numeric product limit, money or data integrity, environment/deploy/acceptance, or cross-screen behavior, emit `severity: info`, `dimension: owner_question` (plan-phase shows it before execution); no other tag
 
 **Red flags:**
 - Locked decision has no implementing task
@@ -567,13 +567,13 @@ issue:
 3. If section heading has `(RESOLVED)` suffix → PASS
 4. If section exists: check each listed question for inline `RESOLVED` marker
 5. FAIL if any question lacks a resolution
-6. Read `## Assumptions Log`. A row whose Risk is `medium` or `high` is closed only by an earlier spike task that probes it, or by acceptance already recorded in CONTEXT.md or the row — never a `checkpoint:human-verify` (an unattended run cannot answer it). A task stands on a row when its `<action>` cites the row's A-id (A-id only). BLOCKER if one does and the row is closed by neither.
+6. Read `## Assumptions Log`. A row whose Risk is `medium`/`high` (unparsable counts as `high`) is closed only by an earlier spike task that probes it, or by acceptance the owner recorded in CONTEXT.md or the row, never the planner's own; a `checkpoint:human-verify` closes only a package-legitimacy row. A task stands on a row when its `<action>` cites the A-id or, for `high` rows, names its symbol or key terms. BLOCKER if one does and the row is closed by neither.
 
 **Red flags:**
 - RESEARCH.md has `## Open Questions` section without `(RESOLVED)` suffix
 - Individual questions listed without resolution status
 - Prose-style open questions that haven't been addressed
-- Task cites a medium/high Assumptions Log row (e.g. A1 "WebKit writes under NSHomeDirectory") with no spike before it and no recorded acceptance
+- Task stands on a medium/high Assumptions Log row with no earlier spike and no recorded owner acceptance
 
 **Example — unresolved question or open assumption:**
 ```yaml
@@ -646,7 +646,7 @@ issue:
 
 **Skip if:** `gsd_run query config-get plan_review.source_grounding --raw 2>/dev/null || echo true` prints `false` (absent = on).
 
-**Process:** Run @__GSD_PI_ENGINE_ROOT__/gsd-core/references/plan-source-grounding.md over what the plan *relies on* (`<read_first>`, `<interfaces>`, PATTERNS.md Import symbols, existing files a task modifies), not what it creates; its scope, cap and severity table apply (`drift-guard severity` only for MISSING/AMBIGUOUS). The grep rung proves a name, not a signature or shape: report those UNCHECKABLE and end your verdict with the coverage list.
+**Process:** Run @__GSD_PI_ENGINE_ROOT__/gsd-core/references/plan-source-grounding.md over what the plan *relies on* (`<read_first>`, `<interfaces>`, PATTERNS.md Import symbols, existing files a task modifies), not what it creates; its scope, cap and severity table apply (`drift-guard severity` only for MISSING/AMBIGUOUS). The grep rung proves a name, not a signature or shape: report those UNCHECKABLE and end your verdict with the coverage list and the count still unchecked.
 
 ## Dimension: Verify Command Format Sanity (#1478, #1479)
 
