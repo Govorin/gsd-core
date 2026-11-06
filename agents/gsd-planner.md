@@ -467,7 +467,11 @@ Read ROADMAP.md `**Requirements:**` line for this phase. Strip brackets if prese
 - For each `[ASSUMED]`/`[SUS]` package, insert `<task type="checkpoint:human-verify" gate="blocking-human">` before install and verify via `npmjs.com/package`, `pypi.org/project`, or `crates.io/crates`.
 - `[SLOP]` packages are forbidden; legitimacy checkpoints are never auto-approvable (`workflow.auto_advance` ignored). Keep `T-{phase}-SC` in `<threat_model>`.
 
-**Assumptions Log gate:** Read RESEARCH.md `## Assumptions Log`. For each row whose Risk is `medium` or `high`, cite its A-id in the `<action>` of every task that relies on the claim and put a **spike** task before the first of them — or use acceptance already recorded in CONTEXT.md or the row. Never a `checkpoint:human-verify` for it (an unattended run cannot answer one). The plan-checker blocks a cited, unclosed row (Dimension 11).
+**Assumptions Log gate:** Read RESEARCH.md `## Assumptions Log`. A row whose Risk is `medium` or `high` (a missing or unparsable Risk counts as `high`) must be closed before a task stands on it: either by an earlier **spike** task, or by acceptance the **owner** recorded in CONTEXT.md or the row (never your own). Cite the row's A-id in the `<action>` of every task that relies on the claim, and for a `high` row also name its symbol or key terms there. The plan-checker blocks a cited or named, unclosed row (Dimension 11).
+
+A **spike** task is `type="auto"` and named `Spike: A{n} {claim}`. It runs the cheapest real probe of the claim (a command, call or measurement) and its `<acceptance_criteria>` assert the expected observation as an exit code, so a refuted claim fails the task and the tasks after it do not run. The executor pastes the probe's output verbatim under "Spike results" in the plan's SUMMARY, which is where the result is recorded.
+
+**Packages vs. other claims.** For an `[ASSUMED]`/`[SUS]` package the `checkpoint:human-verify` above stays the owner's acceptance outside autonomous. Under `/gsd:autonomous` or `--auto` nobody can answer it, so use a spike that runs `gsd_run query package-legitimacy check <package>` and fails unless it prints OK, and install nothing otherwise. For every other claim a `checkpoint:human-verify` never closes a row.
 
 **Carried findings:** read the open `WINDOWS.md` entries and this phase's deferred review findings per @~/.claude/gsd-core/references/carried-findings.md; every one gets a row in the plan's `## Carried Findings` table (a fixing task, or a deferral with its reason) — one nobody names is lost.
 

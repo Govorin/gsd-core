@@ -49,23 +49,32 @@ describe('the researcher promises only what the planner and checker deliver (I4)
 describe('the planner closes risky assumptions before a task stands on them (I4)', () => {
   const gate = section(PLANNER, '**Assumptions Log gate:**', '**Step 1: State the Goal**');
 
-  test('reads the Assumptions Log and schedules a probe task or records owner acceptance', () => {
+  test('reads the Assumptions Log and closes a risky row by a spike or by acceptance the owner recorded', () => {
     assert.match(gate, /RESEARCH\.md `## Assumptions Log`/);
-    assert.match(gate, /put a \*\*spike\*\* task before the first of them/);
-    assert.match(gate, /acceptance already recorded in CONTEXT\.md or the row/);
+    assert.match(gate, /by an earlier \*\*spike\*\* task, or by acceptance the \*\*owner\*\* recorded in CONTEXT\.md or the row \(never your own\)/);
   });
 
-  test('risk is a defined scale and a task stands on a row by citing its A-id (WR-06)', () => {
-    assert.match(gate, /whose Risk is `medium` or `high`/);
-    assert.match(gate, /cite its A-id in the `<action>` of every task that relies on the claim/);
+  test('risk is a defined scale; a task stands on a row by A-id, or for high rows by its symbol or key terms; unparsable is high (WR-06, WR-N4)', () => {
+    assert.match(gate, /whose Risk is `medium` or `high` \(a missing or unparsable Risk counts as `high`\)/);
+    assert.match(gate, /Cite the row's A-id in the `<action>` of every task that relies on the claim, and for a `high` row also name its symbol or key terms/);
     const log = section(RESEARCHER, '## Assumptions Log', '| # | Claim');
     assert.match(log, /Risk scale — write exactly one: \*\*low\*\*[^\n]*\*\*medium\*\*[^\n]*\n>\s*\*\*high\*\*/);
+    assert.match(log, /a missing or unparsable value counts as `high`/);
     assert.match(RESEARCHER, /\| # \| Claim \| Section \| Risk if Wrong \(low\/medium\/high\) \|/);
   });
 
-  test('an unattended run is never asked for a human checkpoint to close a row (WR-06 / D5)', () => {
-    assert.match(gate, /Never a `checkpoint:human-verify` for it \(an unattended run cannot answer one\)/);
-    assert.doesNotMatch(gate, /probe task \(spike or `checkpoint:human-verify`\)/);
+  test('a spike task is defined: type auto, named Spike:, runs a real probe asserted by exit code, result recorded in SUMMARY (WR-N4)', () => {
+    assert.match(gate, /A \*\*spike\*\* task is `type="auto"` and named `Spike: A\{n\} \{claim\}`/);
+    assert.match(gate, /runs the cheapest real probe of the claim/);
+    assert.match(gate, /assert the expected observation as an exit code, so a refuted claim fails the task/);
+    assert.match(gate, /output verbatim under "Spike results" in the plan's SUMMARY/);
+  });
+
+  test('packages keep the owner checkpoint outside autonomous and get a spike inside it; no other claim is closed by a checkpoint (WR-N4)', () => {
+    assert.match(gate, /For an `\[ASSUMED\]`\/`\[SUS\]` package the `checkpoint:human-verify` above stays the owner's acceptance outside autonomous/);
+    assert.match(gate, /Under `\/gsd:autonomous` or `--auto` nobody can answer it, so use a spike that runs `gsd_run query package-legitimacy check <package>`/);
+    assert.match(gate, /For every other claim a `checkpoint:human-verify` never closes a row/);
+    assert.match(PLANNER, /legitimacy checkpoints are never auto-approvable/);
   });
 });
 
@@ -77,16 +86,20 @@ describe('plan-checker Dimension 11 holds the plan to the Assumptions Log (I4)',
     assert.match(dim, /BLOCKER if one does and the row is closed by neither/);
   });
 
-  test('a closing probe must come before the task that stands on the row', () => {
+  test('a closing probe must come before the task that stands on the row, and acceptance is the owner\'s', () => {
     assert.match(dim, /earlier spike task that probes it/);
-    assert.match(dim, /acceptance already recorded in CONTEXT\.md or the row/);
+    assert.match(dim, /acceptance the owner recorded in CONTEXT\.md or the row, never the planner's own/);
   });
 
-  test('medium/high only, matched by A-id, and no human checkpoint closes a row (WR-06)', () => {
-    assert.match(dim, /A row whose Risk is `medium` or `high`/);
-    assert.match(dim, /cites the row's A-id \(A-id only\)/);
-    assert.match(dim, /never a `checkpoint:human-verify` \(an unattended run cannot answer it\)/);
-    assert.doesNotMatch(dim, /match A-id or subject/);
+  test('medium/high only, unparsable is high, matched by A-id or by name for high rows (WR-06, WR-N4)', () => {
+    assert.match(dim, /A row whose Risk is `medium`\/`high` \(unparsable counts as `high`\)/);
+    assert.match(dim, /cites the A-id or, for `high` rows, names its symbol or key terms/);
+    assert.doesNotMatch(dim, /\(A-id only\)/);
+  });
+
+  test('a human checkpoint closes only a package-legitimacy row, matching the planner (WR-N4)', () => {
+    assert.match(dim, /a `checkpoint:human-verify` closes only a package-legitimacy row/);
+    assert.doesNotMatch(dim, /never a `checkpoint:human-verify` \(an unattended run cannot answer it\)/);
   });
 
   test('the worked example is an assumption finding, not only an open question', () => {
