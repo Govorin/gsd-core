@@ -144,10 +144,10 @@ flowchart LR
 | 12 | `human-needed` | section |  |  |  | `autonomous/steps/human-needed.md` |
 | 13 | `gaps-found` | section |  |  |  | `autonomous/steps/gaps-found.md` |
 | 14 | `smart_discuss` | step |  |  |  |  |
-| 15 | `iterate` | step |  |  |  | `autonomous/steps/phase-bookends.md`, `autonomous/steps/phase-budget.md` |
+| 15 | `iterate` | step |  |  |  | `autonomous/steps/phase-budget.md` |
 | 16 | `phase-budget` | section |  |  |  | `autonomous/steps/phase-budget.md` |
 | 17 | `lifecycle` | step |  |  |  |  |
-| 18 | `handle_blocker` | step |  |  |  |  |
+| 18 | `handle_blocker` | step |  |  |  | `autonomous/steps/retry-ceiling.md` |
 
 ## Дефекты
 

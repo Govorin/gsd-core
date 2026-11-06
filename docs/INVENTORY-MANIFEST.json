@@ -810,6 +810,7 @@
       "autonomous/steps/human-needed.md",
       "autonomous/steps/phase-bookends.md",
       "autonomous/steps/phase-budget.md",
+      "autonomous/steps/retry-ceiling.md",
       "autonomous/steps/spec-phase.md",
       "code-review/steps/dispatch-fix.md",
       "code-review/steps/structural-pre-pass.md",

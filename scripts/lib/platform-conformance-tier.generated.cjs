@@ -24,6 +24,7 @@ module.exports = {
   "tests/augment-upgrades.test.cjs",
   "tests/auto-chain-state.test.cjs",
   "tests/automated-command-containment.test.cjs",
+  "tests/autonomous-loop-parity.test.cjs",
   "tests/blocking-guard-budget-parity.test.cjs",
   "tests/broken-windows.test.cjs",
   "tests/capability-cli.test.cjs",
