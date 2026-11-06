@@ -450,7 +450,7 @@ Parse status from REVIEW.md frontmatter. If "clean" or "skipped": proceed to 3d.
 Skill(skill="gsd-code-review", args="${PHASE_NUM} --fix --auto")
 ```
 
-**Error handling:** A failed Skill is non-blocking: proceed to 3d. A Critical the fix left is a blocker: if `gsd_run review critical-left --review "$(ls "${PHASE_DIR}"/*-REVIEW.md | head -1)" --raw` is above 0 (the `--auto` cap reached), handle_blocker with that count.
+**Error handling:** A failed Skill is non-blocking: proceed to 3d. A Critical the fix left stops the run: if `gsd_run review critical-left --phase-dir "${PHASE_DIR}" --raw` is above 0 (`--auto` cap reached), stop and print that command (a retry cannot clear it).
 
 **3d. Post-Execution Routing**
 

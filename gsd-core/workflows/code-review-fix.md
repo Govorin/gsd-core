@@ -468,7 +468,7 @@ if [ -f "${FIX_REPORT_PATH}" ]; then
     # S12: every fixed finding reports its same-class sweep (`**Class:**`); one that does not is named.
     FIX_CLASS_MISSING=$(gsd_run review fix-classes --review "${REVIEW_PATH}" --raw 2>/dev/null || echo 0)
     if [ "${FIX_CLASS_MISSING:-0}" -gt 0 ] 2>/dev/null; then
-      echo "⚠ ${FIX_CLASS_MISSING} fixed finding(s) report no same-class sweep: gsd_run review fix-classes --review ${REVIEW_PATH}"
+      echo "⚠ ${FIX_CLASS_MISSING} fixed finding(s) report no parseable same-class sweep (Class line): gsd_run review fix-classes --review ${REVIEW_PATH}"
     fi
     
     if [ "$COMMIT_DOCS" = "true" ]; then
@@ -533,11 +533,13 @@ selected by fix scope` — and sets its ledger row `deferred` with the registry 
 default, so `--auto` and autonomous never wait for a person to type a status. Non-blocking.
 
 ```bash
-gsd_run review settle --phase-dir "${PHASE_DIR}" --phase "${PHASE_NUMBER}" >/dev/null \
-  || echo "Review settle skipped (non-blocking)."
-SETTLED_LEDGER="${PHASE_DIR}/${PADDED_PHASE}-REVIEW-DISPOSITION.md"
-if [ "$COMMIT_DOCS" = "true" ] && [ -f "${SETTLED_LEDGER}" ] && [ ! -L "${SETTLED_LEDGER}" ]; then
-  gsd_run query commit "docs(${PADDED_PHASE}): settle unfixed review findings" --files "${SETTLED_LEDGER}" || true
+# `--raw` prints the files the settle changed (the registry, the rewritten ledger), one per line.
+SETTLED_FILES=()
+while IFS= read -r _f; do [ -n "$_f" ] && SETTLED_FILES+=("$_f"); done < <(
+  gsd_run review settle --phase-dir "${PHASE_DIR}" --phase "${PHASE_NUMBER}" --raw 2>/dev/null \
+    || echo "Review settle skipped (non-blocking)." >&2)
+if [ "$COMMIT_DOCS" = "true" ] && [ ${#SETTLED_FILES[@]} -gt 0 ]; then
+  gsd_run query commit "docs(${PADDED_PHASE}): settle unfixed review findings" --files "${SETTLED_FILES[@]}" || true
 fi
 ```
 </step>

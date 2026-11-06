@@ -529,7 +529,7 @@ For each finding in sorted order:
 
 **e2. Sweep the same class (a fix is a class, not a point):**
 - Name the class: the symbol, call or code shape the defect rests on (not the line).
-- Search for it across the repo with `mcp__plugin_serena_serena__find_referencing_symbols` or `Grep`; keep the exact query.
+- Search for it across the repo with `Grep`; keep the exact query.
 - Sites in the files of this review's scope: fix them the same way and add them to this commit's `--files`.
 - Sites in other files: do NOT edit; list them as deferred (`gsd_run review settle` records each in WINDOWS.md).
 - No class exists (a one-off value): say so and why. Silence is not an answer — an unreported sweep is flagged.

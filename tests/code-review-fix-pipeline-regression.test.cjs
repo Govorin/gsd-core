@@ -324,7 +324,8 @@ describe('code-review-fix.md and autonomous: a Critical the fix left is a blocke
   });
 
   test('autonomous reads the same count and goes to handle_blocker', () => {
-    assert.match(AUTONOMOUS, /review critical-left --review "\$\(ls "\$\{PHASE_DIR\}"\/\*-REVIEW\.md \| head -1\)" --raw` is above 0 .*handle_blocker with that count/);
+    assert.match(AUTONOMOUS, /review critical-left --phase-dir "\$\{PHASE_DIR\}" --raw` is above 0 .*stop and print that command/);
+    assert.doesNotMatch(AUTONOMOUS, /critical-left[^\n]*handle_blocker/, 'a retry cannot clear a Critical the fix left');
   });
 });
 
