@@ -187,8 +187,13 @@ else
     echo "⚠ POST-MERGE LINT GATE TIMED OUT after ${LINT_GATE_TIMEOUT}s — lint did not finish; raise workflow.lint_gate_timeout or narrow workflow.verify_gates.lint"
   else
     echo "✗ Post-merge LINT gate failed (exit code ${LINT_EXIT}) — a lint finding on the merged tip, not a test failure"
+    # gsd-handoff:begin wave-lint-record
+    _GSD_HANDOFF="$( { git rev-parse --absolute-git-dir 2>/dev/null || echo "${TMPDIR:-/tmp}/gsd-$(pwd | cksum | cut -d' ' -f1)"; } )/gsd-handoff"; mkdir -p "$_GSD_HANDOFF"
+    printf '.\n' >> "$_GSD_HANDOFF/wave-lint-red"  # its own file: never part of the step 5.8 test-failure tally
+    echo "lint: red ($(wc -l < "$_GSD_HANDOFF/wave-lint-red" | tr -d ' ') waves)"
+    # gsd-handoff:end wave-lint-record
   fi
 fi
 ```
 
-**If `LINT_EXIT` is non-zero and not 124 (lint failure):** present the lint output and offer "Fix now" (fix the lint findings, re-run `$LINT_CMD`, commit) or "Continue". It is deliberately NOT written to the wave-failure handoff file: `WAVE_FAILURE_COUNT` drives the step 5.8 test-failure escalation (a lint-red wave is not a compounding test failure), and tracking (5.7) is not held back — executed plans stay complete; lint debt is reported here, visibly, not hidden behind it. **124 (timeout):** a visible warning, non-blocking. An empty `LINT_CMD` is a visible skip, not a pass.
+**If `LINT_EXIT` is non-zero and not 124 (lint failure):** present the lint output and offer "Fix now" (fix the lint findings, re-run `$LINT_CMD`, commit) or "Continue". It is recorded in its own `wave-lint-red` handoff file (printed as `lint: red (N waves)` here and again by the phase verification, so autonomous runs cannot lose it) and deliberately NOT in the wave-failure file: `WAVE_FAILURE_COUNT` drives the step 5.8 test-failure escalation (a lint-red wave is not a compounding test failure), and tracking (5.7) is not held back — executed plans stay complete; lint debt is reported here, visibly, not hidden behind it. **124 (timeout):** a visible warning, non-blocking. An empty `LINT_CMD` is a visible skip, not a pass.
