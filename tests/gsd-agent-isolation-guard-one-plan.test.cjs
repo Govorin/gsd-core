@@ -88,6 +88,34 @@ describe('countDispatchPlans', () => {
   });
 });
 
+// WR-07: the hook runs on every executor dispatch; the plan scan must stay linear on hostile input.
+// No wall-clock assertion: a quadratic scan of these inputs runs for many seconds to minutes, and the
+// runner's own timeout is the guard — what is asserted is that the scan completes and answers.
+describe('countDispatchPlans: linear on hostile input', () => {
+  test('10^6 characters without a delimiter', () => {
+    assert.equal(countDispatchPlans('a'.repeat(1000000)), 0);
+  });
+
+  test('10^5 repeats of .planning/ with no plan file', () => {
+    assert.equal(countDispatchPlans('.planning/'.repeat(100000)), 0);
+  });
+
+  test('a long token ending in a real plan path is not a plan path (token bound) while a short one is', () => {
+    assert.equal(countDispatchPlans(`${'x'.repeat(5000)}/.planning/phases/03-api/03-01-PLAN.md`), 0);
+    assert.equal(countDispatchPlans(`.planning/phases/03-api/03-01-PLAN.md`), 1);
+  });
+
+  test('hostile marker text completes', () => {
+    assert.equal(countDispatchPlans('[gsd:dispatch '.repeat(100000)), 0);
+    assert.equal(countDispatchPlans(`[gsd:dispatch${' '.repeat(1000000)}`), 0);
+  });
+
+  test('plans delimited by commas, quotes, brackets and a trailing full stop are still found', () => {
+    const text = `("${P}/03-01-PLAN.md"), [${P}/03-02-PLAN.md]; ${P}/03-03-PLAN.md.`;
+    assert.equal(countDispatchPlans(text), 3);
+  });
+});
+
 describe('gsd-agent-isolation-guard: one executor, one plan (TC-2)', () => {
   let project;
   let noGsd;

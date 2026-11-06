@@ -193,7 +193,41 @@ function parseDispatchIdentity(...texts) {
 //     placeholder such as `{plan_file}`.
 // The dispatch names as many plans as the larger of the two counts. Callers pass the PROMPT only: a
 // `description` is free text (quick's "Execute: ${DESCRIPTION}", audit-fix quoting findings).
-const PLAN_FILE_RE = /[^\s"'`()<>[\]]*\.planning\/[^\s"'`()<>[\]]*?([A-Za-z0-9][A-Za-z0-9._-]*-PLAN\.md)(?![A-Za-z0-9])/g;
+// Plan files are found by a single linear pass over delimiter-split tokens, never by a regexp with an
+// unbounded prefix: a hook that runs on every executor dispatch must not go quadratic on a long token
+// ('a'.repeat(40000) took 2.6 s with a greedy prefix before the literal '.planning/'). The scanned
+// text and each token are bounded; a path longer than PLAN_TOKEN_MAX is not a plan path.
+const PLAN_TEXT_MAX = 1000000;
+const PLAN_TOKEN_MAX = 1024;
+const PLAN_BASENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*-PLAN\.md$/;
+const PLAN_TOKEN_DELIMS = new Set([' ', '\t', '\n', '\r', '\f', '\v', '"', "'", '`', '(', ')', '<', '>', '[', ']']);
+
+function planBasename(token) {
+  const at = token.indexOf('.planning/');
+  if (at < 0) return null;
+  let end = token.length;
+  while (end > 0 && '.,;:!?'.includes(token[end - 1])) end -= 1;
+  const path = token.slice(at + '.planning/'.length, end);
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return PLAN_BASENAME_RE.test(name) ? name : null;
+}
+
+function scanPlanFiles(text, into) {
+  const limit = Math.min(text.length, PLAN_TEXT_MAX);
+  let start = -1;
+  for (let i = 0; i <= limit; i += 1) {
+    const delim = i === limit || PLAN_TOKEN_DELIMS.has(text[i]) || /\s/.test(text[i]);
+    if (!delim) {
+      if (start < 0) start = i;
+      continue;
+    }
+    if (start >= 0 && i - start <= PLAN_TOKEN_MAX) {
+      const name = planBasename(text.slice(start, i));
+      if (name && /\d/.test(name)) into.add(name);
+    }
+    start = -1;
+  }
+}
 
 function collectDispatchPlans(...texts) {
   const markerPlans = new Set();
@@ -209,12 +243,7 @@ function collectDispatchPlans(...texts) {
         if (kv[1] === 'plan' && kv[2].length > 0) markerPlans.add(kv[2]);
       }
     }
-    PLAN_FILE_RE.lastIndex = 0;
-    let file;
-    while ((file = PLAN_FILE_RE.exec(text)) !== null) {
-      const name = file[1];
-      if (/\d/.test(name)) planFiles.add(name);
-    }
+    scanPlanFiles(text, planFiles);
   }
   return { markerPlans: [...markerPlans], planFiles: [...planFiles] };
 }
