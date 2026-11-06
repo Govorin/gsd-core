@@ -649,12 +649,58 @@ function ruleIdList(config: Record<string, unknown>, key: string): string[] {
 
 /**
  * A gate command the advisor may write into `config.json` by itself. `verify gates` runs each value
- * through a shell, and the text came from a VERIFICATION report, so only a plain runner invocation
- * qualifies: no shell metacharacter, no flag that rewrites files or never exits.
+ * through a shell, and the text came from a VERIFICATION report, so this is an allowlist, not a
+ * list of bad characters: only the forms below, and only with arguments that name no URL or path,
+ * fetch or install nothing, evaluate nothing and write nowhere.
+ *
+ *   npm|pnpm|yarn|bun test            <pm> run <script>   (a script `package.json` really defines)
+ *   nx run|run-many|affected …        cargo test|check|clippy|build …     go test|vet|build ./...
+ *   pytest …                          tsc --noEmit        npx|bunx tsc|eslint|vitest|jest|oxlint …
+ *
+ * Everything else stays a recommendation.
  */
-export function isPlainGateCommand(command: string): boolean {
-  if (/[;&|$<>`\\\n\r]/.test(command)) return false;
-  return !/(?:^|\s)(?:--fix|--watch|-w|--write)(?:[\s=]|$)/.test(command);
+const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
+const NPX_TOOLS = new Set(['tsc', 'eslint', 'vitest', 'jest', 'oxlint']);
+const FORBIDDEN_WORDS = new Set(['dlx', 'exec', 'i', 'install', 'add', '-e', '--eval', '-c', '-o', '--output', '--outdir', '-w', '--watch', '--write', '--fix']);
+
+function gateArgumentsAreSafe(args: readonly string[]): boolean {
+  return args.every((arg) => {
+    const lower = arg.toLowerCase();
+    if (FORBIDDEN_WORDS.has(lower)) return false;
+    if (/^--(?:output|outdir|eval)=/.test(lower)) return false;
+    if (arg.includes('://') || arg.startsWith('/') || arg.startsWith('~')) return false;
+    return true;
+  });
+}
+
+export function isPlainGateCommand(command: string, scripts: ReadonlySet<string> = new Set()): boolean {
+  if (/[;&|$<>`\\\n\r"'(){}*?!#]/.test(command)) return false;
+  const [head, second, ...rest] = command.trim().split(/\s+/);
+  if (head === undefined || second === undefined && head !== 'pytest') return false;
+  const args = [second ?? '', ...rest].filter((a) => a !== '');
+  if (!gateArgumentsAreSafe(args)) return false;
+  if (PACKAGE_MANAGERS.has(head)) {
+    if (second === 'test') return true;
+    // A script name, never a path: `npm run ./x.sh` runs a file when a script of that name is defined.
+    return second === 'run' && rest[0] !== undefined && /^[\w][\w:-]*$/.test(rest[0]) && scripts.has(rest[0]);
+  }
+  switch (head) {
+    case 'nx':
+      return (second === 'run' || second === 'run-many' || second === 'affected') && rest.every((a) => /^[\w:.,=@-]+$/.test(a) || /^@[\w.-]+\/[\w.:-]+$/.test(a));
+    case 'cargo': return second === 'test' || second === 'check' || second === 'clippy' || second === 'build';
+    case 'go': return (second === 'test' || second === 'vet' || second === 'build') && rest.length > 0 && rest.every((a) => a === './...' || /^-[\w-]+$/.test(a));
+    case 'pytest': return true;
+    case 'tsc': return second === '--noEmit' && rest.length === 0;
+    case 'npx':
+    case 'bunx': return NPX_TOOLS.has(second ?? '');
+    default: return false;
+  }
+}
+
+/** The script names the project's root `package.json` defines. */
+function projectScripts(cwd: string): Set<string> {
+  const scripts = readJsonObject(path.join(cwd, 'package.json'))?.['scripts'];
+  return scripts !== null && typeof scripts === 'object' && !Array.isArray(scripts) ? new Set(Object.keys(scripts)) : new Set();
 }
 
 /**
@@ -794,7 +840,8 @@ export function applyConfigAdvice(cwd: string): ApplyResult {
     if (rec.rule === ADVICE_RULE.VERIFY_GATES) {
       const gates = rec.settings['workflow.verify_gates'];
       const commands = gates !== null && typeof gates === 'object' ? Object.values(gates as Record<string, unknown>) : [];
-      if (!commands.every((c) => typeof c === 'string' && isPlainGateCommand(c))) continue;
+      const scripts = projectScripts(cwd);
+      if (!commands.every((c) => typeof c === 'string' && isPlainGateCommand(c, scripts))) continue;
     }
     applied.push({ rule: rec.rule, settings: rec.settings, reason: rec.reason, rollback: rollbackCommand(rec.settings) });
   }
@@ -824,6 +871,16 @@ export function applyConfigAdvice(cwd: string): ApplyResult {
       files: [configFile],
     },
   };
+}
+
+/** Take rules back out of `advisor.declined`: `config-advise --undecline <rule>`. */
+export function undeclineAdvice(cwd: string, rules: readonly string[]): { declined: string[] } {
+  const known = new Set<string>(Object.values(ADVICE_RULE));
+  const unknown = rules.filter((r) => !known.has(r));
+  if (unknown.length > 0) error(`unknown advice rule: ${unknown.join(', ')} (known: ${[...known].join(', ')})`, ERROR_REASON.USAGE);
+  const kept = ruleIdList(readProjectConfig(cwd), ADVISOR_DECLINED_KEY).filter((r) => !rules.includes(r));
+  configMod.setConfigValues(cwd, [{ keyPath: ADVISOR_DECLINED_KEY, value: kept }]);
+  return { declined: kept };
 }
 
 /** Record rules the owner does not want applied (or recommended): `config-advise --decline <rule>`. */
@@ -860,13 +917,18 @@ export function formatConfigAdvice(advice: ConfigAdvice): string {
 
 /**
  * `config-advise [--json]`: human text by default, the `ConfigAdvice` object with `--json`.
- * `--apply` switches the applicable knobs on and prints the `ApplyResult`; `--decline <rule>` records one.
+ * `--apply` switches the applicable knobs on and prints the `ApplyResult`; `--decline <rule>` records one, `--undecline <rule>` takes one back.
  */
 export function cmdConfigAdvise(cwd: string, args: readonly string[], raw: boolean): void {
   const declineAt = args.indexOf('--decline');
   if (declineAt !== -1) {
     const rules = args.slice(declineAt + 1).filter((a) => !a.startsWith('--'));
     output(declineAdvice(cwd, rules), raw);
+    return;
+  }
+  const undeclineAt = args.indexOf('--undecline');
+  if (undeclineAt !== -1) {
+    output(undeclineAdvice(cwd, args.slice(undeclineAt + 1).filter((a) => !a.startsWith('--'))), raw);
     return;
   }
   if (args.includes('--apply')) {

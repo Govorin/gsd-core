@@ -1475,13 +1475,25 @@ function validateConfigValue(cwd: string, kp: string, parsedValue: unknown, val:
     }
   }
 
-  // The advisor's memory is a list of rule ids; a bare id (`config-set advisor.declined live_dom_uat`)
-  // is stored as the one-element list it means, anything else that is not a string list is refused.
+  // The advisor's memory is a list of rule ids. A bare id (`config-set advisor.declined live_dom_uat`)
+  // is the one-element list it means; every id must name a rule; and a set ADDS to the list rather
+  // than replacing it, so declining a second rule never forgets the first. Removing one is
+  // `config-advise --undecline <rule>` (or `config-unset advisor.declined` for all).
   if (kp === 'advisor.applied' || kp === 'advisor.declined') {
-    if (typeof parsedValue === 'string') return [parsedValue];
-    if (!Array.isArray(parsedValue) || !parsedValue.every((v) => typeof v === 'string')) {
+    const ids: unknown = typeof parsedValue === 'string' ? [parsedValue] : parsedValue;
+    if (!Array.isArray(ids) || !ids.every((v) => typeof v === 'string')) {
       error(`Invalid ${kp} '${val}'. Must be a rule id or a JSON array of rule ids.`);
     }
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: config-advise.cjs imports this module
+    const known = Object.values((require('./config-advise.cjs') as { ADVICE_RULE: Record<string, string> }).ADVICE_RULE);
+    const unknownIds = (ids as string[]).filter((id) => !known.includes(id));
+    if (unknownIds.length > 0) {
+      error(`Invalid ${kp} '${val}'. Unknown advice rule: ${unknownIds.join(', ')} (known: ${known.join(', ')}).`);
+    }
+    const advisor = loadConfigJson(cwd)['advisor'];
+    const current: unknown = advisor !== null && typeof advisor === 'object' ? (advisor as Record<string, unknown>)[kp.split('.')[1]] : undefined;
+    const existing = Array.isArray(current) ? current.filter((v): v is string => typeof v === 'string') : typeof current === 'string' ? [current] : [];
+    return [...new Set([...existing, ...(ids as string[])])];
   }
 
   return parsedValue;
