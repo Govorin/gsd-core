@@ -950,15 +950,16 @@ export interface FixClassReport {
   missing: string[];
 }
 
-const CLASS_LINE = /^\*\*Class:\*\*\s*`([^`]+)`\s*[—–-]+\s*(\d+) found,\s*(\d+) fixed,\s*(\d+) deferred\s*$/;
+// The query may be wrapped in backticks or bare, and may itself hold quotes (`rg -n "x" src`).
+const CLASS_LINE = /^\*\*Class:\*\*\s*(.+?)\s*[—–-]+\s*(\d+) found,\s*(\d+) fixed,\s*(\d+) deferred\s*$/;
 const CLASS_NONE = /^\*\*Class:\*\*\s*none\s*[—–-]+\s*(\S.*)$/i;
 const DEFERRED_SITES = /^\*\*Deferred sites:\*\*\s*(.+)$/;
 
 /**
  * The same-class sweeps a REVIEW-FIX.md reports: under each `### <ID>:` of `## Fixed Issues`, a
  * `**Class:** \`<search>\` — N found, M fixed, K deferred` line (or `none — <reason>`) and, when K
- * is above 0, a `**Deferred sites:** \`path:line\`, …` line. A fixed finding with neither is in
- * `missing`.
+ * is above 0, a `**Deferred sites:** \`path:line\`, …` line. A fixed finding with neither — or
+ * whose Class line cannot be read — is in `missing`.
  */
 export function parseFixClasses(fixReport: string): FixClassReport {
   const classes: FixClass[] = [];
@@ -987,7 +988,7 @@ export function parseFixClasses(fixReport: string): FixClassReport {
     if (current === null) continue;
     const cls = CLASS_LINE.exec(line.trim());
     if (cls !== null) {
-      current.cls = { id: current.id, query: cls[1], found: Number(cls[2]), fixed: Number(cls[3]), deferred: Number(cls[4]), deferredSites: [], none: null };
+      current.cls = { id: current.id, query: cls[1].replace(/^`+|`+$/g, '').trim(), found: Number(cls[2]), fixed: Number(cls[3]), deferred: Number(cls[4]), deferredSites: [], none: null };
       continue;
     }
     const none = CLASS_NONE.exec(line.trim());
@@ -1023,7 +1024,7 @@ export function classSweepEntries(
     if (origin === undefined) continue;
     const title = origin.title.replace(/\s+/g, ' ').trim();
     for (const site of cls.deferredSites) {
-      const fingerprint = findingFingerprint('class-sweep', { id: cls.id, file: site.file, title });
+      const fingerprint = findingFingerprint(`class-sweep:${phase}`, { id: cls.id, file: site.file, title });
       if (seen.has(fingerprint)) continue;
       seen.add(fingerprint);
       out.push({

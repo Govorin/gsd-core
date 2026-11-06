@@ -18664,6 +18664,37 @@ describe('phase complete gives every review finding a status (S10)', () => {
     assert.equal(fs.existsSync(path.join(project, '.planning', 'WINDOWS.md')), false);
   });
 
+  test('a close that fails a preflight check writes nothing — not even the registry (CR-2)', (t) => {
+    const project = createTempProject('pc-preflight-');
+    t.after(() => cleanup(project));
+    const dir = reviewSettlePhaseFixture(project, { reviewFindings: [reviewSettleFinding('WR-01', 'Off by one', 8)] });
+    // Another phase's report carries a status outside the closed set: the owner refuses before any write.
+    fs.writeFileSync(path.join(path.dirname(dir), '02-api', '02-VERIFICATION.md'), '---\nstatus: complete\n---\n\n# V\n');
+    const roadmap = fs.readFileSync(path.join(project, '.planning', 'ROADMAP.md'), 'utf8');
+    const res = runGsdTools(['--json-errors', 'phase', 'complete', '1'], project);
+    assert.equal(res.success, false);
+    assert.equal(JSON.parse(res.error).reason, 'verification_status_invalid');
+    assert.equal(fs.existsSync(path.join(project, '.planning', 'WINDOWS.md')), false, 'the registry was not written');
+    assert.equal(fs.readFileSync(path.join(project, '.planning', 'ROADMAP.md'), 'utf8'), roadmap);
+  });
+
+  test('the close names the files the settle changed, for the docs commit (WR-3)', (t) => {
+    const project = createTempProject('pc-files-');
+    t.after(() => cleanup(project));
+    reviewSettlePhaseFixture(project, { reviewFindings: [reviewSettleFinding('WR-01', 'Off by one', 8)] });
+    const out = JSON.parse(runGsdTools(['phase', 'complete', '1'], project).output);
+    assert.deepEqual(out.review_findings.files, ['.planning/WINDOWS.md']);
+  });
+
+  test('a clean review does not read a damaged registry (WR-2)', (t) => {
+    const project = createTempProject('pc-clean-damaged-');
+    t.after(() => cleanup(project));
+    reviewSettlePhaseFixture(project, { reviewFindings: [] });
+    fs.writeFileSync(path.join(project, '.planning', 'WINDOWS.md'), '<<<<<<< HEAD\nx\n=======\ny\n>>>>>>> other\n');
+    const res = runGsdTools(['phase', 'complete', '1'], project);
+    assert.equal(res.success, true, res.error);
+  });
+
   test('a registry that cannot be read refuses the close and leaves ROADMAP and STATE untouched', (t) => {
     const project = createTempProject('pc-refuse-');
     t.after(() => cleanup(project));

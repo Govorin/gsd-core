@@ -22,7 +22,7 @@ const { composeWindowReview, NOT_SELECTED_REASON, findingFingerprint } = require
 const {
   applyDispositionUpdates,
   phaseReviewFiles,
-  PHASE_REVIEW_LENS,
+  phaseReviewLens,
   readDispositionRows,
   settlePhaseReview,
   settleWindowReview,
@@ -243,8 +243,8 @@ describe('phase findings: no finding leaves the phase without a status (LGA-02/0
   });
 
   test('the fingerprint of a phase finding is lens, file and title — never its id or line', () => {
-    const a = findingFingerprint(PHASE_REVIEW_LENS, { id: 'WR-01', file: 'src/a.js', title: 'Off  by one!' });
-    assert.equal(a, findingFingerprint(PHASE_REVIEW_LENS, { id: 'WR-09', file: 'src/a.js', title: 'off by one' }));
+    const a = findingFingerprint(phaseReviewLens('3'), { id: 'WR-01', file: 'src/a.js', title: 'Off  by one!' });
+    assert.equal(a, findingFingerprint(phaseReviewLens('3'), { id: 'WR-09', file: 'src/a.js', title: 'off by one' }));
   });
 });
 
@@ -257,5 +257,122 @@ describe('applyDispositionUpdates', () => {
     assert.match(out, /^ {4}disposition: deferred$/m);
     assert.match(out, /^open: 0$/m);
     assert.equal(applyDispositionUpdates(text, new Map([['IN-09', { disposition: 'deferred', source: 'x' }]])), text);
+  });
+});
+
+// ─── Independent review fixes: fingerprints per phase, lazy registry, workstream, files, filters ──────
+
+describe('phase fingerprints (CR-1): per phase, per occurrence — never per line', () => {
+  const { phaseFingerprints } = require('../gsd-core/bin/lib/review-settle.cjs');
+  const { parseReviewFindings } = require('../gsd-core/bin/lib/window-review.cjs');
+  const two = (l1, l2) => `# R\n\n### WR-01: Same title\n\n**File:** \`src/a.js:${l1}\`\n\n### WR-02: Same title\n\n**File:** \`src/a.js:${l2}\`\n`;
+
+  test('two findings with one file and one title in ONE review are two registry entries', (t) => {
+    const project = createTempProject('rs-dup-');
+    t.after(() => cleanup(project));
+    const dir = writePhase(project, { review: two(5, 9) });
+    const settled = settlePhaseReview(project, path.join(dir, '03-REVIEW.md'), '3');
+    assert.equal(settled.recorded.length, 2);
+    assert.equal(new Set(settled.recorded.map((r) => r.fingerprint)).size, 2);
+  });
+
+  test('the fingerprint survives lines moving and findings keeping their order', () => {
+    const fp = (review) => [...phaseFingerprints(parseReviewFindings(review), '3').values()];
+    assert.deepEqual(fp(two(5, 9)), fp(two(50, 90)));
+  });
+
+  test('the same file and title in two phases are two findings; a fix in one closes only its own entry', (t) => {
+    const project = createTempProject('rs-phases-');
+    t.after(() => cleanup(project));
+    const review = '# R\n\n### WR-01: Same title\n\n**File:** `src/a.js:5`\n';
+    const d3 = writePhase(project, { review });
+    const d5 = path.join(project, '.planning', 'phases', '05-other');
+    fs.mkdirSync(d5, { recursive: true });
+    fs.writeFileSync(path.join(d5, '05-REVIEW.md'), review);
+    assert.equal(settlePhaseReview(project, path.join(d3, '03-REVIEW.md'), '3').recorded.length, 1);
+    assert.equal(settlePhaseReview(project, path.join(d5, '05-REVIEW.md'), '5').recorded.length, 1, 'phase 5 is not swallowed by phase 3');
+    fs.writeFileSync(path.join(d5, '05-REVIEW-FIX.md'), '---\nstatus: all_fixed\n---\n\n## Fixed Issues\n\n### WR-01: Same title\n');
+    settlePhaseReview(project, path.join(d5, '05-REVIEW.md'), '5');
+    assert.deepEqual(list(project).map((e) => [e.phase, e.outcome]), [['3', 'backlog'], ['5', 'patched']]);
+  });
+
+  test('03 and 3 are one phase: one spelling in the entry, and windows list --phase matches either', (t) => {
+    const project = createTempProject('rs-norm-');
+    t.after(() => cleanup(project));
+    const dir = writePhase(project, { review: '# R\n\n### WR-01: A\n\n**File:** `src/a.js:1`\n' });
+    settlePhaseReview(project, path.join(dir, '03-REVIEW.md'), '03');
+    assert.equal(list(project)[0].phase, '3');
+    for (const phase of ['3', '03']) {
+      const out = JSON.parse(runGsdTools(['windows', 'list', '--phase', phase], project).output);
+      assert.equal(out.count, 1);
+    }
+  });
+});
+
+describe('the registry is read lazily and through its own path (WR-1, WR-2)', () => {
+  test('a clean review leaves a damaged WINDOWS.md alone', (t) => {
+    const project = createTempProject('rs-lazy-');
+    t.after(() => cleanup(project));
+    fs.writeFileSync(path.join(project, '.planning', 'WINDOWS.md'), '<<<<<<< HEAD\nnot a ledger\n>>>>>>> other\n');
+    const dir = writePhase(project, { review: '---\nstatus: clean\n---\n\n# R\n' });
+    const [settled] = require('../gsd-core/bin/lib/review-settle.cjs').settlePhaseReviews(project, dir, '3');
+    assert.deepEqual([settled.findings, settled.recorded.length], [0, 0]);
+    const win = writeWindow(project, '2026-11-06-window', []);
+    assert.equal(settleWindowReview(project, win).recorded.length, 0);
+  });
+
+  test('a finding to record with a damaged registry refuses, and names the repair', (t) => {
+    const project = createTempProject('rs-damaged-');
+    t.after(() => cleanup(project));
+    fs.writeFileSync(path.join(project, '.planning', 'WINDOWS.md'), 'not a ledger\n');
+    const dir = writePhase(project, { review: PHASE_REVIEW });
+    assert.throws(() => settlePhaseReview(project, path.join(dir, '03-REVIEW.md'), '3'), (e) => e.reason === 'windows_ledger_malformed' && /gsd-tools windows status/.test(e.message));
+  });
+
+  test('under a workstream the finding is recorded and closed in the workstream registry', (t) => {
+    const project = createTempProject('rs-ws-');
+    t.after(() => cleanup(project));
+    const wsDir = path.join(project, '.planning', 'workstreams', 'ws1');
+    const dir = path.join(wsDir, 'phases', '05-b');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '05-REVIEW.md'), '# R\n\n### WR-01: Bad thing\n\n**File:** `src/a.ts:10`\n');
+    const env = { GSD_WORKSTREAM: 'ws1' };
+    const run = (args) => runGsdTools(args, project, env);
+    assert.equal(run(['review', 'settle', '--phase-dir', '.planning/workstreams/ws1/phases/05-b', '--phase', '5']).success, true);
+    assert.equal(fs.existsSync(path.join(wsDir, 'WINDOWS.md')), true, 'the registry is the workstream one');
+    assert.equal(fs.existsSync(path.join(project, '.planning', 'WINDOWS.md')), false);
+    fs.writeFileSync(path.join(dir, '05-REVIEW-FIX.md'), '---\nstatus: all_fixed\n---\n\n## Fixed Issues\n\n### WR-01: Bad thing\n');
+    assert.equal(run(['review', 'settle', '--phase-dir', '.planning/workstreams/ws1/phases/05-b', '--phase', '5']).success, true);
+    const out = JSON.parse(run(['windows', 'list', '--status', 'all']).output);
+    assert.deepEqual(out.entries.map((e) => e.outcome), ['patched'], 'the fix closed the entry where it was recorded');
+    assert.equal(JSON.parse(run(['windows', 'status']).output).ledger.open_count, 0);
+  });
+});
+
+describe('what a settle changed is reported for the docs commit (WR-3)', () => {
+  test('--raw prints the registry and the rewritten ledger, one per line; nothing changed prints nothing', (t) => {
+    const project = createTempProject('rs-files-');
+    t.after(() => cleanup(project));
+    const ledger = '---\nfindings:\n  - id: WR-01\n    severity: warning\n    disposition: open\nopen: 1\n---\n\n| Finding | Severity | Disposition | Source |\n|---|---|---|---|\n| WR-01 | warning | open | - |\n';
+    writePhase(project, { review: '# R\n\n### WR-01: A\n\n**File:** `src/a.js:1`\n', ledger });
+    const args = ['review', 'settle', '--phase-dir', '.planning/phases/03-checkout', '--phase', '3', '--raw'];
+    assert.deepEqual(runGsdTools(args, project).output.trim().split('\n'), ['.planning/WINDOWS.md', '.planning/phases/03-checkout/03-REVIEW-DISPOSITION.md']);
+    assert.equal(runGsdTools(args, project).output.trim(), '', 'the second settle changes nothing');
+  });
+});
+
+describe('windows list filters (WR-5)', () => {
+  test('--severity keeps review findings of those severities (entries that are not findings stay) and --limit caps the rows', (t) => {
+    const project = createTempProject('rs-filter-');
+    t.after(() => cleanup(project));
+    const dir = writePhase(project, { review: PHASE_REVIEW });
+    settlePhaseReview(project, path.join(dir, '03-REVIEW.md'), '3');
+    runGsdTools(['windows', 'append', '--kind', 'stub', '--phase', '3', '--description', 'a stub'], project);
+    const ask = (...a) => JSON.parse(runGsdTools(['windows', 'list', ...a], project).output);
+    assert.equal(ask().count, 5);
+    assert.deepEqual(ask('--severity', 'critical,warning').entries.map((e) => e.severity), ['critical', 'warning', null]);
+    assert.deepEqual([ask('--limit', '2').count, ask('--limit', '2').total], [2, 5]);
+    assert.equal(runGsdTools(['windows', 'list', '--severity', 'blocker'], project).success, false);
+    assert.equal(runGsdTools(['windows', 'list', '--limit', '0'], project).success, false);
   });
 });

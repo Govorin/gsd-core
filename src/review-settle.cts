@@ -73,6 +73,10 @@ export interface Settlement {
   alreadyRecorded: number;
 }
 
+function relative(cwd: string, abs: string): string {
+  return path.relative(cwd, abs).split(path.sep).join('/');
+}
+
 function readOrNull(file: string): string | null {
   try {
     return fs.readFileSync(file, 'utf-8');
@@ -81,10 +85,20 @@ function readOrNull(file: string): string | null {
   }
 }
 
-/** Ledger text → entries; a missing ledger is an empty one, a malformed one throws its WindowsError. */
+/** Ledger entries through the ledger's own path resolver (workstream-aware); a malformed ledger throws. */
 function readEntries(cwd: string): WindowEntry[] {
-  const text = readOrNull(path.join(planningDir(cwd), brokenWindowsMod.LEDGER_FILE_NAME));
-  return text === null ? [] : brokenWindowsMod.parseLedger(text).entries;
+  return brokenWindowsMod.readLedgerEntries(cwd);
+}
+
+/** A WindowsError of the registry with the way to repair it appended; anything else passes through. */
+function withRepairHint(e: unknown): unknown {
+  if (e instanceof brokenWindowsMod.WindowsError) {
+    return new brokenWindowsMod.WindowsError(
+      e.reason,
+      `${e.message} Repair the WINDOWS.md ledger (resolve merge-conflict markers, or restore the last committed copy), check it with \`gsd-tools windows status\`, then re-run.`,
+    );
+  }
+  return e;
 }
 
 /** One line, no tabs, no 4-backtick run, so the text survives the ledger's JSON fence and its table. */
@@ -132,7 +146,14 @@ function toSettled(entry: WindowEntry): SettledFinding {
 export function settleWindowReview(cwd: string, dir: string): Settlement {
   const review = readOrNull(path.join(dir, WINDOW_FILES.review));
   if (review === null) throw new Error(`no ${WINDOW_FILES.review} in ${dir} — run review window-compose first`);
-  const entries = readEntries(cwd);
+  // Nothing reviewed, nothing to record: the registry is not touched (a damaged one must not block a clean review).
+  if (parseReviewFindings(review).length === 0) return { recorded: [], fixed: [], alreadyRecorded: 0 };
+  let entries: WindowEntry[];
+  try {
+    entries = readEntries(cwd);
+  } catch (e) {
+    throw withRepairHint(e);
+  }
   const known = new Set<string>();
   for (const e of entries) {
     const fp = brokenWindowsMod.entryFingerprint(e);
@@ -147,7 +168,12 @@ export function settleWindowReview(cwd: string, dir: string): Settlement {
   ];
   const fixedIds = fixedWindowEntryIds(review, fixReport, entries);
   const inputs: WindowInput[] = planned.map(toInput);
-  const result = brokenWindowsMod.recordWindows(cwd, { append: inputs, fixedIds });
+  let result: ReturnType<typeof brokenWindowsMod.recordWindows>;
+  try {
+    result = brokenWindowsMod.recordWindows(cwd, { append: inputs, fixedIds });
+  } catch (e) {
+    throw withRepairHint(e);
+  }
   // `planned` leaves out what the registry already holds; count those too, so the summary is the whole story.
   const held = openWindowFindings(review, fixReport).findings.filter((f) => f.fingerprint !== null && known.has(f.fingerprint)).length;
   return { recorded: result.appended.map(toSettled), fixed: result.fixed, alreadyRecorded: result.alreadyRecorded + held };
@@ -188,8 +214,32 @@ export function settleWindowReviews(cwd: string): WindowsSettlement {
 
 // ─── Phase reviews ───────────────────────────────────────────────────────────
 
-/** The lens a phase review's findings are fingerprinted under (a window finding carries its own lens). */
-export const PHASE_REVIEW_LENS = 'phase-review';
+/**
+ * The lens a phase review's findings are fingerprinted under: one per phase, so the same file and
+ * title in two phases are two findings (a window finding carries its own lens). `phase` is
+ * normalized once, here, to the registry's one spelling.
+ */
+export function phaseReviewLens(phase: string): string {
+  return `phase-review:${brokenWindowsMod.normalizePhaseLabel(phase)}`;
+}
+
+/**
+ * A fingerprint per finding of ONE review. Same lens, file and title more than once in a review
+ * (two copies of a defect in one file) get the occurrence number in the hash — never the line, so
+ * a fingerprint survives lines moving — and stay two findings.
+ */
+export function phaseFingerprints(findings: readonly ReviewFinding[], phase: string): Map<ReviewFinding, string> {
+  const lens = phaseReviewLens(phase);
+  const seen = new Map<string, number>();
+  const out = new Map<ReviewFinding, string>();
+  for (const f of findings) {
+    const base = findingFingerprint(lens, f);
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    out.set(f, n === 0 ? base : findingFingerprint(`${lens}#${n + 1}`, f));
+  }
+  return out;
+}
 
 const FINDING_ID = /^(?:CR|BL|WR|IN)-\d+$/;
 const DISPOSITIONS: ReadonlySet<string> = new Set(['open', 'fixed', 'skipped', 'deferred']);
@@ -252,11 +302,14 @@ export interface PhaseReviewSettlement extends Settlement {
   patched: number;
   /** Disposition-ledger rows rewritten (0 when the phase has no ledger). */
   ledgerRows: number;
+  /** Project-relative files this call changed (the registry, the rewritten ledger): what a docs commit stages. */
+  files: string[];
 }
 
 /** A finding the review reports, with the fate the fix pass and the ledger already gave it. */
 function phaseInputs(
-  review: string,
+  findings: readonly ReviewFinding[],
+  fingerprints: ReadonlyMap<ReviewFinding, string>,
   fixReport: string | null,
   rows: ReadonlyMap<string, LedgerRow>,
   phase: string,
@@ -265,13 +318,13 @@ function phaseInputs(
   const inputs: WindowInput[] = [];
   const patched: ReviewFinding[] = [];
   const open: Array<{ finding: ReviewFinding; fingerprint: string }> = [];
-  for (const f of parseReviewFindings(review)) {
+  for (const f of findings) {
     const row = rows.get(f.id);
     if (fixed.has(f.id) || row?.disposition === 'fixed') {
       patched.push(f);
       continue;
     }
-    const fingerprint = findingFingerprint(PHASE_REVIEW_LENS, f);
+    const fingerprint = fingerprints.get(f) ?? findingFingerprint(phaseReviewLens(phase), f);
     const fate = unfixedFindingFate(f.severity, fixReport !== null);
     const title = f.title.replace(/\s+/g, ' ').trim();
     // An owner's `deferred` (with the reason in the Source cell) and a fixer's `skipped` keep their words.
@@ -308,25 +361,43 @@ export function settlePhaseReview(cwd: string, reviewFile: string, phase: string
   const dispositionFile = `${stem}REVIEW-DISPOSITION.md`;
   const ledger = readOrNull(dispositionFile);
   const rows = ledger === null ? new Map<string, LedgerRow>() : readDispositionRows(ledger);
-  const { inputs, patched, open } = phaseInputs(review, fixReport, rows, phase);
-
-  const entries = readEntries(cwd);
-  const byFingerprint = new Map<string, WindowEntry>();
-  for (const e of entries) {
-    const fp = brokenWindowsMod.entryFingerprint(e);
-    if (fp !== null) byFingerprint.set(fp, e);
-  }
+  const phaseKey = brokenWindowsMod.normalizePhaseLabel(phase);
+  const findings = parseReviewFindings(review);
+  const fingerprints = phaseFingerprints(findings, phaseKey);
+  const { inputs, patched, open } = phaseInputs(findings, fingerprints, fixReport, rows, phaseKey);
   // The same defect class, found by the fixer's sweep outside the files it fixed (S12).
-  if (fixReport !== null) inputs.push(...classSweepEntries(fixReport, parseReviewFindings(review), new Set(byFingerprint.keys()), phase).map(toInput));
+  if (fixReport !== null) inputs.push(...classSweepEntries(fixReport, findings, new Set(), phaseKey).map(toInput));
+
+  // The registry is read only when there is something to write or to close; a damaged one then
+  // refuses (losing a finding is worse), naming the repair — and is left alone when there is nothing to do.
+  let byFingerprint = new Map<string, WindowEntry>();
+  if (inputs.length > 0 || patched.length > 0) {
+    try {
+      for (const e of readEntries(cwd)) {
+        const fp = brokenWindowsMod.entryFingerprint(e);
+        if (fp !== null) byFingerprint.set(fp, e);
+      }
+    } catch (e) {
+      if (inputs.length > 0) throw withRepairHint(e);
+      byFingerprint = new Map();
+    }
+  }
   // A finding fixed after an earlier settle recorded it: close its entry.
   const fixedIds = patched
-    .map((f) => byFingerprint.get(findingFingerprint(PHASE_REVIEW_LENS, f)))
+    .map((f) => byFingerprint.get(fingerprints.get(f) ?? ''))
     .filter((e): e is WindowEntry => e !== undefined && (e.status === 'open' || e.status === 'deferred'))
     .map((e) => e.id);
-  const result = brokenWindowsMod.recordWindows(cwd, { append: inputs, fixedIds });
+  let result: ReturnType<typeof brokenWindowsMod.recordWindows> = { appended: [], alreadyRecorded: 0, fixed: [] };
+  if (inputs.length > 0 || fixedIds.length > 0) {
+    try {
+      result = brokenWindowsMod.recordWindows(cwd, { append: inputs, fixedIds });
+    } catch (e) {
+      throw withRepairHint(e);
+    }
+  }
 
   let ledgerRows = 0;
-  if (ledger !== null) {
+  if (ledger !== null && open.length > 0) {
     const after = new Map<string, WindowEntry>();
     for (const e of readEntries(cwd)) {
       const fp = brokenWindowsMod.entryFingerprint(e);
@@ -354,6 +425,10 @@ export function settlePhaseReview(cwd: string, reviewFile: string, phase: string
     findings: patched.length + open.length,
     patched: patched.length,
     ledgerRows,
+    files: [
+      ...(result.appended.length > 0 || result.fixed.length > 0 ? [relative(cwd, path.join(planningDir(cwd), brokenWindowsMod.LEDGER_FILE_NAME))] : []),
+      ...(ledgerRows > 0 ? [relative(cwd, dispositionFile)] : []),
+    ],
   };
 }
 
@@ -366,7 +441,8 @@ export function phaseReviewFiles(phaseDir: string): string[] {
     return [];
   }
   return names
-    .filter((n) => /^(?:.+-)?REVIEW\.md$/.test(n))
+    // `<NN>-REVIEW.md` only: `05-EVAL-REVIEW.md` and `05-UI-REVIEW.md` are other reviews, not this one.
+    .filter((n) => /^\d+[A-Z]?(?:\.\d+)*-REVIEW\.md$/.test(n))
     .sort()
     .map((n) => path.join(phaseDir, n));
 }

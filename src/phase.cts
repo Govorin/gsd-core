@@ -6532,6 +6532,8 @@ function summarizeReviewSettlements(settled: readonly PhaseReviewSettlement[]) {
     deferred: recorded.filter((r) => r.outcome === 'deferred').length,
     already_recorded: settled.reduce((n, r) => n + r.alreadyRecorded, 0),
     window_ids: recorded.map((r) => r.windowId),
+    // What the close changed outside ROADMAP/STATE: the registry and any rewritten ledger. The docs commit stages these.
+    files: [...new Set(settled.flatMap((r) => r.files))],
   };
 }
 
@@ -6888,18 +6890,6 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
       );
     } else if (opts.deferHuman !== undefined) {
       warnings.push(`--defer-human ignored: phase ${phaseNum} verification has no open manual item to defer`);
-    }
-
-    // S10 (CR-4): a phase does not close with a review finding that has no status. Whatever no fix
-    // pass fixed is recorded in WINDOWS.md (Info `deferred`, the rest `open`, reason "not selected by
-    // fix scope") and its ledger row set `deferred` — the pipeline's default, so autonomous does not
-    // wait for a person. Idempotent. When the registry cannot be written the close is refused: a
-    // finding silently without a status is the failure this exists to end.
-    try {
-      reviewSettle.settlements = settlePhaseReviews(cwd, phaseFullDir, phaseNum);
-    } catch (e) {
-      reviewSettle.failure = { message: e instanceof Error ? e.message : String(e), reason: (e as { reason?: unknown }).reason };
-      return null;
     }
 
     // #5118 (no write before the error): the transaction below writes ROADMAP,
@@ -8059,6 +8049,20 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
 
       anyPlanningWrite = writePlanningFileSet(writes) > 0;
     };
+
+    // Placed after every preflight check above and right before the transaction: a close that fails
+    // earlier (an unreadable report, an invalid status) has written nothing, not even the registry.
+    // S10 (CR-4): a phase does not close with a review finding that has no status. Whatever no fix
+    // pass fixed is recorded in WINDOWS.md (Info `deferred`, the rest `open`, reason "not selected by
+    // fix scope") and its ledger row set `deferred` — the pipeline's default, so autonomous does not
+    // wait for a person. Idempotent. When the registry cannot be written the close is refused: a
+    // finding silently without a status is the failure this exists to end.
+    try {
+      reviewSettle.settlements = settlePhaseReviews(cwd, phaseFullDir, phaseNum);
+    } catch (e) {
+      reviewSettle.failure = { message: e instanceof Error ? e.message : String(e), reason: (e as { reason?: unknown }).reason };
+      return null;
+    }
 
     if (fs.existsSync(statePath)) {
       withStateLock(statePath, runPhaseCompleteTransaction);

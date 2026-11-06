@@ -28,8 +28,9 @@
  *   review settle --phase-dir <phase dir> [--phase <N>]
  *       The same for a phase review (`<NN>-REVIEW.md`, its REVIEW-FIX.md and REVIEW-DISPOSITION.md):
  *       each unfixed finding is recorded in WINDOWS.md and its ledger row set `deferred` with the
- *       registry id. Run by code-review-fix `record_disposition` and by `phase.complete`.
- *   review critical-left --review <REVIEW.md of a phase or a window> [--raw]
+ *       registry id. Run by code-review-fix `record_disposition` and by `phase.complete`. `--raw`
+ *       prints the project-relative files the settle changed, one per line, for the docs commit.
+ *   review critical-left (--review <REVIEW.md of a phase or a window> | --phase-dir <phase dir>) [--raw]
  *       The Critical findings (CR-/BL-) of the review that its sibling REVIEW-FIX.md does not list
  *       under `## Fixed Issues`: `{critical, findings[]}`; `--raw` prints the count. What a
  *       `--fix --auto` run that reached its iteration cap leaves behind is a blocker, not a note
@@ -130,7 +131,7 @@ import { resolveCodeReviewDepth } from './code-review-depth.cjs';
 import type { ResolveCodeReviewDepthInput } from './code-review-depth.cjs';
 import { normalizeFallowReportFile, resolveFallowBinary } from './fallow-runner.cjs';
 import { escapeRegex } from './pattern.cjs';
-import { settlePhaseReviews, settleWindowReview, settleWindowReviews } from './review-settle.cjs';
+import { phaseReviewFiles, settlePhaseReviews, settleWindowReview, settleWindowReviews } from './review-settle.cjs';
 import {
   acceptReasonProblem, assessMilestoneReview, formatAcceptRecord, milestoneAcceptPath, milestoneWindowStart, MILESTONE_VERSION_RE,
 } from './milestone-review.cjs';
@@ -150,7 +151,7 @@ const USAGE = Object.freeze({
   'window-prepass': 'Usage: gsd-tools review window-prepass --since <7d|YYYY-MM-DD|ref|last> [--until <ref>] [--lens a,b] [--date YYYY-MM-DD] [--max-files N] [--batch-size N]',
   'window-compose': 'Usage: gsd-tools review window-compose --dir <window dir>',
   'window-deferred': 'Usage: gsd-tools review window-deferred --dir <window dir> [--raw]',
-  'critical-left': 'Usage: gsd-tools review critical-left --review <REVIEW.md of a phase or a window> [--raw]',
+  'critical-left': 'Usage: gsd-tools review critical-left (--review <REVIEW.md of a phase or a window> | --phase-dir <phase dir>) [--raw]',
   'fix-classes': 'Usage: gsd-tools review fix-classes --review <REVIEW.md of a phase or a window>',
   'window-settle': 'Usage: gsd-tools review window-settle --dir <window dir>',
   'settle-windows': 'Usage: gsd-tools review settle-windows [--milestone vX.Y]',
@@ -454,15 +455,30 @@ function reviewPairArg(args: readonly string[], cwd: string, usage: string): { r
   return { review: abs, fix: abs.replace(/REVIEW\.md$/, 'REVIEW-FIX.md') };
 }
 
-function handleCriticalLeft(args: string[], cwd: string, raw: boolean): void {
-  const { review, fix } = reviewPairArg(args, cwd, USAGE['critical-left']);
+function criticalLeftOf(cwd: string, review: string, fix: string) {
   const text = readOrNull(review);
   if (text === null) throw new Unresolvable(`${rel(cwd, review)} cannot be read`);
   const fixReport = readOrNull(fix);
   const fixed = fixReport === null ? new Set<string>() : fixedFindingIds(fixReport);
-  const findings = parseReviewFindings(text)
+  return parseReviewFindings(text)
     .filter((f) => f.severity === 'critical' && !fixed.has(f.id))
-    .map((f) => ({ id: f.id, title: f.title.replace(/\s+/g, ' ').trim(), file: f.file, line: f.line }));
+    .map((f) => ({ review: rel(cwd, review), id: f.id, title: f.title.replace(/\s+/g, ' ').trim(), file: f.file, line: f.line }));
+}
+
+function handleCriticalLeft(args: string[], cwd: string, raw: boolean): void {
+  const dirArg = flagValue(args, 'phase-dir');
+  if (dirArg !== null) {
+    // The phase's own `<NN>-REVIEW.md` files (never `05-EVAL-REVIEW.md`, `05-UI-REVIEW.md`).
+    const planning = path.resolve(planningDir(cwd));
+    const abs = tryWithinRoot(path.resolve(cwd, dirArg), planning, PathAcceptance.AbsoluteInsideRoot);
+    if (abs === null || abs === planning) throw new UsageError(`--phase-dir ${JSON.stringify(dirArg)} is not a phase directory under ${rel(cwd, planning)}/`);
+    const reviews = phaseReviewFiles(abs);
+    const findings = reviews.flatMap((r) => criticalLeftOf(cwd, r, r.replace(/REVIEW\.md$/, 'REVIEW-FIX.md')));
+    output({ reviews: reviews.map((r) => rel(cwd, r)), critical: findings.length, findings }, raw, `${findings.length}\n`);
+    return;
+  }
+  const { review, fix } = reviewPairArg(args, cwd, USAGE['critical-left']);
+  const findings = criticalLeftOf(cwd, review, fix);
   output({ review: rel(cwd, review), critical: findings.length, findings }, raw, `${findings.length}\n`);
 }
 
@@ -490,7 +506,8 @@ function handleSettle(args: string[], cwd: string, raw: boolean): void {
   const abs = tryWithinRoot(path.resolve(cwd, dirArg), planning, PathAcceptance.AbsoluteInsideRoot);
   if (abs === null || abs === path.resolve(planning)) throw new UsageError(`--phase-dir ${JSON.stringify(dirArg)} is not a phase directory under ${rel(cwd, planning)}/`);
   const settled = settlePhaseReviews(cwd, abs, phase ?? path.basename(abs).replace(/-.*$/, ''));
-  output({ reviews: settled }, raw, `${settled.reduce((n, r) => n + r.recorded.length, 0)} recorded, ${settled.reduce((n, r) => n + r.fixed.length, 0)} closed\n`);
+  const files = [...new Set(settled.flatMap((r) => r.files))];
+  output({ reviews: settled, files }, raw, files.map((f) => `${f}\n`).join(''));
 }
 
 function handleMark(args: string[], cwd: string, raw: boolean, clock: { now(): number } | undefined): void {

@@ -388,7 +388,7 @@ export function appendWindow(
   const entry: WindowEntry = {
     id,
     kind: input.kind,
-    phase: String(input.phase ?? ''),
+    phase: normalizePhaseLabel(String(input.phase ?? '')),
     file,
     line,
     description,
@@ -1016,8 +1016,21 @@ function diffTableRowIds(expectedTable: string, actualTable: string): string[] {
 
 // ─── I/O entry points ──────────────────────────────────────────────────────
 
+/**
+ * The planning directory the ledger lives in: the active workstream's when one is set (GSD_WORKSTREAM
+ * / --ws), else `.planning`. ONE owner of the path — every reader and writer of WINDOWS.md (this
+ * module's commands, `recordWindows`, review-settle, the ship gate through `planningDir`) resolves
+ * it here, so a finding settled under a workstream is closed where it was recorded.
+ * Required lazily: a leaf module must not pull the workspace resolver in for lock-free readers.
+ */
+function ledgerPlanningDir(cwd: string): string {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ws = require('./planning-workspace.cjs') as { planningDir: (cwd: string) => string };
+  return ws.planningDir(cwd);
+}
+
 function ledgerPath(cwd: string): string {
-  return path.join(cwd, '.planning', LEDGER_FILE_NAME);
+  return path.join(ledgerPlanningDir(cwd), LEDGER_FILE_NAME);
 }
 
 // ─── #3780: cross-process ledger mutation lock ─────────────────────────────
@@ -1063,7 +1076,7 @@ function ledgerLock(): LockModule {
 const LEDGER_LOCK_MAX_ATTEMPTS = 50;
 
 function ledgerLockPath(cwd: string): string {
-  return path.join(cwd, '.planning', '.WINDOWS.lock');
+  return path.join(ledgerPlanningDir(cwd), '.WINDOWS.lock');
 }
 
 function acquireLedgerLock(cwd: string): LedgerLockHandle | null {
@@ -1138,7 +1151,7 @@ function readLedgerOrNull(cwd: string): Ledger | null {
 }
 
 function ensurePlanningDir(cwd: string): void {
-  const dir = path.join(cwd, '.planning');
+  const dir = ledgerPlanningDir(cwd);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -1370,9 +1383,24 @@ export function cmdWindowsStatus(cwd: string, opts: { raw?: boolean } = {}): voi
 
 function currentMilestone(cwd: string): string | null {
   return workstreamInventory.readCurrentMilestoneVersion(
-    path.join(cwd, '.planning', 'STATE.md'),
-    path.join(cwd, '.planning', 'ROADMAP.md'),
+    path.join(ledgerPlanningDir(cwd), 'STATE.md'),
+    path.join(ledgerPlanningDir(cwd), 'ROADMAP.md'),
   );
+}
+
+/** The ledger's entries, `[]` when there is no ledger; a malformed one throws its WindowsError. */
+export function readLedgerEntries(cwd: string): WindowEntry[] {
+  return (readLedgerOrNull(cwd) ?? emptyLedger(nowIso())).entries;
+}
+
+/**
+ * One spelling of a phase number in the registry: integer part without leading zeros (`03` and `3`
+ * are phase 3, `03.1` is `3.1`). Anything that is not a phase number (a window directory name) is
+ * left alone. Entries are written and compared through this.
+ */
+export function normalizePhaseLabel(phase: string): string {
+  const m = /^(\d+)([A-Z]?(?:\.\d+)*)$/.exec(phase.trim());
+  return m === null ? phase : `${String(Number(m[1]))}${m[2]}`;
 }
 
 export interface RecordWindowsResult {
@@ -1506,10 +1534,18 @@ export interface WindowListItem {
  * The entries to read back, in id order. `statuses` defaults to the unresolved ones (`open`,
  * `deferred`) — what a planner must carry; `phase` keeps one phase's. Pure.
  */
-export function listWindows(ledger: Ledger, opts: { statuses?: readonly WindowStatus[]; phase?: string } = {}): WindowListItem[] {
+export function listWindows(
+  ledger: Ledger,
+  opts: { statuses?: readonly WindowStatus[]; phase?: string; severities?: readonly WindowSeverity[] } = {},
+): WindowListItem[] {
   const statuses = new Set<WindowStatus>(opts.statuses ?? ['open', 'deferred']);
+  const phase = opts.phase === undefined ? undefined : normalizePhaseLabel(opts.phase);
+  const severities = opts.severities === undefined ? null : new Set<WindowSeverity>(opts.severities);
   return ledger.entries
-    .filter((e) => statuses.has(e.status) && (opts.phase === undefined || e.phase === opts.phase))
+    // An entry with no severity is not a review finding (a stub, a TODO): a severity filter keeps it.
+    .filter((e) => statuses.has(e.status)
+      && (phase === undefined || normalizePhaseLabel(e.phase) === phase)
+      && (severities === null || e.severity === undefined || severities.has(e.severity)))
     .map((e) => ({
       id: e.id,
       phase: e.phase,
@@ -1531,7 +1567,22 @@ const LIST_STATUS_SET: ReadonlySet<string> = new Set(['open', 'deferred', 'waive
 /** `gsd-tools windows list [--status open,deferred|all] [--phase N]` — the entries with their review-vocabulary `outcome`. */
 export function cmdWindowsList(cwd: string, args: string[], opts: { raw?: boolean } = {}): void {
   void opts;
-  const parsed = parseArgs(args, { flags: ['--status', '--phase'], required: [] });
+  const parsed = parseArgs(args, { flags: ['--status', '--phase', '--severity', '--limit'], required: [] });
+  let severities: WindowSeverity[] | undefined;
+  if (parsed.values['--severity'] != null) {
+    const names = parsed.values['--severity'].split(',').map((n) => n.trim()).filter((n) => n !== '');
+    if (names.length === 0 || names.some((n) => !SEVERITY_SET.has(n))) {
+      throw new WindowsError(REASON.WINDOWS_USAGE, `--severity is critical, warning, info (comma-separated); got ${JSON.stringify(parsed.values['--severity'])}.`);
+    }
+    severities = names as WindowSeverity[];
+  }
+  let limit: number | undefined;
+  if (parsed.values['--limit'] != null) {
+    if (!/^[1-9]\d{0,8}$/.test(parsed.values['--limit'])) {
+      throw new WindowsError(REASON.WINDOWS_USAGE, `--limit is a positive integer; got ${JSON.stringify(parsed.values['--limit'])}.`);
+    }
+    limit = Number(parsed.values['--limit']);
+  }
   const wanted = parsed.values['--status'];
   let statuses: WindowStatus[] | undefined;
   if (wanted !== undefined && wanted !== 'all') {
@@ -1551,8 +1602,9 @@ export function cmdWindowsList(cwd: string, args: string[], opts: { raw?: boolea
     if (e instanceof WindowsError) throw e;
     throw new WindowsError(REASON.WINDOWS_LEDGER_MALFORMED, `Unexpected error reading ledger: ${(e as Error).message}`);
   }
-  const entries = listWindows(ledger, { ...(statuses !== undefined ? { statuses } : {}), ...(parsed.values['--phase'] != null ? { phase: parsed.values['--phase'] } : {}) });
-  emit({ ok: true, count: entries.length, entries });
+  const all = listWindows(ledger, { ...(statuses !== undefined ? { statuses } : {}), ...(parsed.values['--phase'] != null ? { phase: parsed.values['--phase'] } : {}), ...(severities !== undefined ? { severities } : {}) });
+  const entries = limit === undefined ? all : all.slice(0, limit);
+  emit({ ok: true, count: entries.length, total: all.length, entries });
 }
 
 /** `gsd-tools windows waive <id> "<reason>"`. */

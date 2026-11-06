@@ -85,6 +85,17 @@ describe('the phase settle records deferred class sites (the fixer swept three c
   });
 });
 
+describe('the Class line tolerates a bare or quoted query and names a line it cannot read (IN-3)', () => {
+  const one = (line) => parseFixClasses(`## Fixed Issues\n\n### WR-01: t\n\n${line}\n`);
+  test('backticks around the query, none at all, and quotes inside it', () => {
+    assert.equal(one('**Class:** `rg -n "a" src` — 2 found, 1 fixed, 1 deferred').classes[0].query, 'rg -n "a" src');
+    assert.equal(one('**Class:** rg -n \'a\' src — 2 found, 1 fixed, 1 deferred').classes[0].query, "rg -n 'a' src");
+  });
+  test('a Class line it cannot read leaves the finding in missing', () => {
+    assert.deepEqual(one('**Class:** searched a bit, found some').missing, ['WR-01']);
+  });
+});
+
 describe('review critical-left and fix-classes', () => {
   function phase(t, review, fix) {
     const project = createTempProject('fc-cli-');
@@ -107,6 +118,17 @@ describe('review critical-left and fix-classes', () => {
     assert.equal(critical(all).critical, 0);
     const raw = runGsdTools(['review', 'critical-left', '--review', '.planning/phases/03-x/03-REVIEW.md', '--raw'], one);
     assert.equal(raw.output.trim(), '1');
+  });
+
+  test('--phase-dir reads only <NN>-REVIEW.md, never 05-EVAL-REVIEW.md (IN-1)', (t) => {
+    const project = phase(t, REVIEW, null);
+    const dir = path.join(project, '.planning', 'phases', '03-x');
+    fs.writeFileSync(path.join(dir, '03-EVAL-REVIEW.md'), '# Eval\n\nno findings here\n');
+    fs.writeFileSync(path.join(dir, '03-UI-REVIEW.md'), '# UI\n');
+    const out = JSON.parse(runGsdTools(['review', 'critical-left', '--phase-dir', '.planning/phases/03-x'], project).output);
+    assert.deepEqual([out.reviews, out.critical], [['.planning/phases/03-x/03-REVIEW.md'], 2]);
+    assert.equal(runGsdTools(['review', 'critical-left', '--phase-dir', '.planning/phases/03-x', '--raw'], project).output.trim(), '2');
+    assert.equal(runGsdTools(['review', 'critical-left', '--phase-dir', '../x'], project).success, false);
   });
 
   test('a REVIEW.md outside .planning is a usage error; a missing one is unresolvable', (t) => {
