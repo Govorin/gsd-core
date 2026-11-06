@@ -1005,6 +1005,19 @@ function toMessage(err: unknown): string {
 }
 
 /**
+ * The body of a plan's `## Artifacts this phase produces` section (ADR-22: the symbols the phase
+ * creates), up to the next `## ` heading; null when the plan has no such heading. The one parser of
+ * the section: the verify-command probe reads its bullets, and the undeclared-exports gate its words.
+ */
+function extractArtifactsSection(text: string): string | null {
+  const headingMatch = ARTIFACTS_HEADING_RE.exec(text);
+  if (!headingMatch) return null;
+  const after = text.slice(headingMatch.index + headingMatch[0].length);
+  const nextIdx = after.search(NEXT_HEADING_RE);
+  return nextIdx === -1 ? after : after.slice(0, nextIdx);
+}
+
+/**
  * Every `<files>…</files>` body (split on commas/whitespace/newlines) plus
  * every `- ` bullet under a `## Artifacts this phase produces` heading (up to
  * the next `## ` heading), scanned across the WHOLE plan text.
@@ -1022,11 +1035,8 @@ function extractDeclaredPaths(text: string): string[] {
     }
   }
 
-  const headingMatch = ARTIFACTS_HEADING_RE.exec(text);
-  if (headingMatch) {
-    const after = text.slice(headingMatch.index + headingMatch[0].length);
-    const nextIdx = after.search(NEXT_HEADING_RE);
-    const section = nextIdx === -1 ? after : after.slice(0, nextIdx);
+  const section = extractArtifactsSection(text);
+  if (section !== null) {
     ARTIFACT_BULLET_RE.lastIndex = 0;
     let bMatch: RegExpExecArray | null;
     while ((bMatch = ARTIFACT_BULLET_RE.exec(section)) !== null) {
@@ -1204,6 +1214,7 @@ function harvestPriorVerifyCommands(options: HarvestOptions): HarvestResult {
 }
 
 export = {
+  extractArtifactsSection,
   extractAutomatedCommands,
   extractAutomatedCommandsByTask,
   resolveVerifyCommandTarget,

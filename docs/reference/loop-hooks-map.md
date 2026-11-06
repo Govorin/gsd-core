@@ -11,7 +11,7 @@ any of them changes without regeneration.
 This map answers "what happens at a point, and in what order". Where a capability attaches is the
 `capability-matrix.md` question; this document does not repeat it.
 
-82 registered hook(s) at 15 of 16 points.
+84 registered hook(s) at 15 of 16 points.
 
 ## Overview
 
@@ -89,9 +89,11 @@ flowchart LR
     n_hook_execute_wave_post_gate_mn_verify_gate_4{"mn-verify-gate#58; check mn-migration-safety"}:::crit
     n_hook_execute_wave_post_gate_mn_verify_gate_5{"mn-verify-gate#58; check mn-migration-safety"}:::crit
     n_hook_execute_wave_post_gate_mn_verify_gate_6{"mn-verify-gate#58; check mn-plan-status"}:::crit
-    n_hook_execute_wave_post_gate_ui_7{"ui#58; check ui.safety-gate"}:::crit
-    n_hook_execute_wave_post_contribution_external_job_8["external-job#58; into executor · fragments/execute-wave-post.md"]:::contribution
-    n_hook_execute_wave_post_contribution_mempalace_9["mempalace#58; into verifier · fragments/capture-problems.md"]:::contribution
+    n_hook_execute_wave_post_gate_mn_verify_gate_7{"mn-verify-gate#58; check mn-undeclared-exports"}:::gate
+    n_hook_execute_wave_post_gate_mn_verify_gate_8{"mn-verify-gate#58; check mn-undeclared-exports"}:::crit
+    n_hook_execute_wave_post_gate_ui_9{"ui#58; check ui.safety-gate"}:::crit
+    n_hook_execute_wave_post_contribution_external_job_10["external-job#58; into executor · fragments/execute-wave-post.md"]:::contribution
+    n_hook_execute_wave_post_contribution_mempalace_11["mempalace#58; into verifier · fragments/capture-problems.md"]:::contribution
     n_hook_execute_post_step_code_review_0["code-review#58; skill#58;code-review"]:::step
     n_hook_execute_post_step_refactor_trigger_1["refactor-trigger#58; command#58;refactor evaluate"]:::step
     n_hook_execute_post_step_retro_2["retro#58; command#58;retro stage"]:::step
@@ -200,9 +202,11 @@ flowchart LR
   n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_4
   n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_5
   n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_6
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_ui_7
-  n_hook_execute_wave_post_contribution_external_job_8 -.->|"executor"| n_point_execute_wave_post
-  n_hook_execute_wave_post_contribution_mempalace_9 -.->|"verifier"| n_point_execute_wave_post
+  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_mn_verify_gate_7
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_8
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_ui_9
+  n_hook_execute_wave_post_contribution_external_job_10 -.->|"executor"| n_point_execute_wave_post
+  n_hook_execute_wave_post_contribution_mempalace_11 -.->|"verifier"| n_point_execute_wave_post
   n_point_execute_post --> n_hook_execute_post_step_code_review_0
   n_point_execute_post --> n_hook_execute_post_step_refactor_trigger_1
   n_point_execute_post --> n_hook_execute_post_step_retro_2
@@ -540,6 +544,8 @@ flowchart TB
 | `execute:wave:post` | mn-verify-gate | gate | `mn-migration-safety` | `workflow.migration_safety` | `halt` | yes |
 | `execute:wave:post` | mn-verify-gate | gate | `mn-migration-safety` | `workflow.migration_safety_strict` | `halt` | yes |
 | `execute:wave:post` | mn-verify-gate | gate | `mn-plan-status` | `workflow.plan_status_enforce` | `halt` | yes |
+| `execute:wave:post` | mn-verify-gate | gate | `mn-undeclared-exports` | `workflow.undeclared_exports` | `skip` | no |
+| `execute:wave:post` | mn-verify-gate | gate | `mn-undeclared-exports` | `workflow.undeclared_exports_block` | `skip` | yes |
 | `execute:wave:post` | ui | gate | `ui.safety-gate` | `workflow.ui_safety_gate` | `halt` | yes |
 | `execute:wave:post` | external-job | contribution | `executor · fragments/execute-wave-post.md` | `external_job.enabled` | `skip` |  |
 | `execute:wave:post` | mempalace | contribution | `verifier · fragments/capture-problems.md` | `mempalace.enabled` | `skip` |  |

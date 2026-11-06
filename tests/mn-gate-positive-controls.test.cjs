@@ -253,6 +253,33 @@ gateControl({
   },
 });
 
+/** A phase whose plan 01-01 declares `Order` under "Artifacts this phase produces" and commits `source`. */
+function undeclaredExportsScenario(source, { block }) {
+  return {
+    git: true,
+    setup: (dir) => {
+      put(dir, '.planning/config.json', JSON.stringify({ workflow: { undeclared_exports_block: block } }));
+      put(dir, `${PHASE}/01-01-PLAN.md`, '---\nphase: 01-gate\nplan: 01\nwave: 1\nfiles_modified: []\n---\n\n<objective>\nx\n</objective>\n\n## Artifacts this phase produces\n\n- `Order`\n');
+      commitAll(dir, 'docs: plan');
+      put(dir, 'libs/book/src/order.ts', source);
+      commitAll(dir, 'feat(01-01): order');
+    },
+    args: ['01'],
+  };
+}
+
+gateControl({
+  gate: 'mn-undeclared-exports',
+  module: require('../gsd-core/bin/lib/gate-mn-undeclared-exports.cjs'),
+  fn: 'evaluateMnUndeclaredExports',
+  red: 'block',
+  expectRed: { status: 'finding', level: 'needs-acknowledgement' },
+  // The plan declares Order; the commit also exports MoneyCopy. With the block key on, that stops the wave.
+  redScenario: undeclaredExportsScenario('export interface Order {}\nexport interface MoneyCopy {}\n', { block: true }),
+  // Only what the plan declared is exported.
+  greenScenario: undeclaredExportsScenario('export interface Order {}\n', { block: true }),
+});
+
 /** A plan that declares a Pencil design file in files_modified, and a project-local Claude executor with `tools`. */
 function toolPreflightScenario(tools) {
   return {

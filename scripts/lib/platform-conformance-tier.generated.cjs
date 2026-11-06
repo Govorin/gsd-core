@@ -221,6 +221,7 @@ module.exports = {
   "tests/mn-enforcement-hooks.test.cjs",
   "tests/mn-expertise-portable.test.cjs",
   "tests/mn-plan-status-gate.test.cjs",
+  "tests/mn-undeclared-exports.test.cjs",
   "tests/mn-verify-gates.test.cjs",
   "tests/mn-wave-normalize.test.cjs",
   "tests/mn-worktree-provision.test.cjs",
