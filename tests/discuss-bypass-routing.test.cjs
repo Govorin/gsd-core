@@ -135,6 +135,12 @@ describe('smart discuss starts from an existing hand-written CONTEXT.md instead 
     assert.match(existing, /dropping none silently/);
   });
 
+  test('the fixed template applies to a new file only; an existing one is extended, not flattened (WR-N5)', () => {
+    assert.match(existing, /\*\*The Sub-step 5 template is for a NEW file\.\*\*/);
+    assert.match(existing, /numbered decisions stay `\*\*D-NN:\*\* …`, a `<canonical_refs>` block, a `## Owner Questions` section and\s+any other section of the original/);
+    assert.match(existing, /"Use exactly this\s+structure" applies only when there was no CONTEXT\.md to start from/);
+  });
+
   test('the infrastructure shortcut never replaces an existing file', () => {
     assert.match(existing, /Infrastructure detection \(below\) does NOT apply/);
     assert.match(smart, /\*\*If infrastructure-only \(and no CONTEXT\.md exists for this phase\):\*\*/);

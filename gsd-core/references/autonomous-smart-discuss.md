@@ -67,6 +67,10 @@ deferred idea and canonical ref. Then:
   "from the existing CONTEXT.md"; only questions it leaves open are answered from the codebase.
 - Sub-step 5 rewrites the file with every existing decision the owner accepted (same `D-NN` ids), the owner's
   overrides, and every deferred idea and ref carried over — dropping none silently.
+- **The Sub-step 5 template is for a NEW file.** When rewriting an existing one, extend it rather than flatten the
+  file to fit: numbered decisions stay `**D-NN:** …`, a `<canonical_refs>` block, a `## Owner Questions` section and
+  any other section of the original (including the owner's own) are carried over as written. "Use exactly this
+  structure" applies only when there was no CONTEXT.md to start from.
 
 ---
 
