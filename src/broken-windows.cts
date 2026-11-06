@@ -1258,6 +1258,19 @@ function emit(obj: unknown): void {
   process.stdout.write(JSON.stringify(obj, null, 2));
 }
 
+/**
+ * The milestone an entry recorded now is stamped with — and the milestone `windows status` reports as current. ONE
+ * function for both, so a reader comparing an entry's `milestone` with `current_milestone` cannot disagree with the
+ * writer about where the milestone is read from (STATE.md first, ROADMAP fallback; the planning dir the ledger
+ * itself lives in). A change of that directory (workstreams) is made here, once, and moves stamp and report together.
+ */
+export function currentMilestone(cwd: string): string | null {
+  return workstreamInventory.readCurrentMilestoneVersion(
+    path.join(cwd, '.planning', 'STATE.md'),
+    path.join(cwd, '.planning', 'ROADMAP.md'),
+  );
+}
+
 /** `gsd-tools windows status [--raw]`. */
 export function cmdWindowsStatus(cwd: string, opts: { raw?: boolean } = {}): void {
   let ledger: Ledger;
@@ -1274,10 +1287,7 @@ export function cmdWindowsStatus(cwd: string, opts: { raw?: boolean } = {}): voi
   // The milestone the writer would stamp on an entry recorded now: the SAME resolution (STATE.md first, ROADMAP
   // fallback) `windows append` uses, so a reader comparing an entry's `milestone` with it cannot disagree with the
   // writer about what "current" means (the planner's carried-findings read relies on this).
-  const current_milestone = workstreamInventory.readCurrentMilestoneVersion(
-    path.join(cwd, '.planning', 'STATE.md'),
-    path.join(cwd, '.planning', 'ROADMAP.md'),
-  );
+  const current_milestone = currentMilestone(cwd);
   emit({ ok: true, ledger, current_milestone });
 }
 
@@ -1310,10 +1320,7 @@ export function cmdWindowsAppend(
     // same STATE.md-first, ROADMAP-fallback resolution workstream-inventory.cts
     // already uses. Best-effort: an unreadable/missing STATE.md or ROADMAP.md
     // resolves to null, same as an entry recorded before this field existed.
-    const milestone = workstreamInventory.readCurrentMilestoneVersion(
-      path.join(cwd, '.planning', 'STATE.md'),
-      path.join(cwd, '.planning', 'ROADMAP.md'),
-    );
+    const milestone = currentMilestone(cwd);
 
     const result = appendWindow(
       ledger,

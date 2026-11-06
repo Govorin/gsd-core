@@ -69,6 +69,31 @@ describe('the register read the reference instructs is the real CLI surface', ()
     assert.equal(body.ledger.entries[0].milestone, body.current_milestone);
   });
 
+  test('stamp and report share one resolver, also under GSD_WORKSTREAM (WR-R2)', () => {
+    fs.writeFileSync(path.join(tmpDir, '.planning', 'STATE.md'), '---\nmilestone: v3.1\n---\n# State\n');
+    const env = { GSD_WORKSTREAM: 'alpha' };
+    const added = runGsdTools(['windows', 'append', '--kind', 'deviation', '--phase', '03', '--description', 'stub', '--raw'], tmpDir, env);
+    assert.ok(added.success, `windows append failed: ${added.error}`);
+    const body = JSON.parse(runGsdTools(['windows', 'status', '--raw'], tmpDir, env).output);
+    assert.equal(body.ledger.entries.length, 1);
+    assert.equal(body.current_milestone, body.ledger.entries[0].milestone);
+    const { currentMilestone } = require('../gsd-core/bin/lib/broken-windows.cjs');
+    assert.equal(currentMilestone(tmpDir), body.current_milestone);
+  });
+
+  test('a phase recorded as 03 and the phase 3 are one phase through the shared normaliser (WR-R2b)', () => {
+    const { normalizePhaseName } = require('../gsd-core/bin/lib/phase-id.cjs');
+    for (const [recorded, asked] of [['03', '3'], ['3', '03'], ['03.1', '3.1'], ['12A', '12A']]) {
+      assert.equal(normalizePhaseName(recorded), normalizePhaseName(asked), `${recorded} vs ${asked}`);
+    }
+    assert.notEqual(normalizePhaseName('03'), normalizePhaseName('13'));
+    const added = runGsdTools(['windows', 'append', '--kind', 'deviation', '--phase', '03', '--description', 'stub', '--raw'], tmpDir);
+    assert.ok(added.success);
+    const entry = JSON.parse(runGsdTools(['windows', 'status', '--raw'], tmpDir).output).ledger.entries[0];
+    assert.equal(entry.phase, '03', 'the register stores the phase as recorded, so a string compare against "3" would miss it');
+    assert.equal(normalizePhaseName(entry.phase), normalizePhaseName('3'));
+  });
+
   test('when STATE.md has no milestone field the entry is stamped null and current_milestone is null, not a guess (WR-N3)', () => {
     fs.writeFileSync(path.join(tmpDir, '.planning', 'STATE.md'), '# State\n\n**Milestone:** v2.0\n');
     const added = runGsdTools(['windows', 'append', '--kind', 'deviation', '--phase', '03', '--description', 'stub', '--raw'], tmpDir);
@@ -108,7 +133,8 @@ describe('the reference names both sources and the answer shape', () => {
     assert.match(step, /\*\*After the register format of line C is merged\*\* \(not on this base — do not call it before\)/);
     assert.match(step, /gsd_run windows list --status open,deferred --severity critical,warning --raw/);
     assert.match(step, /Info entries stay in the register, including `deferred` ones, and are not dragged into a plan/);
-    assert.match(step, /`3` and `03` are the same phase/);
+    assert.match(step, /never compare it as a string: compare the two after the same\s+normalisation \(`normalizePhaseName` — zero-pad the integer part, so `3` and `03` are one phase/);
+    assert.match(step, /let the command do it with `--phase <N>`/);
     assert.match(step, /severity, fingerprint, file, line, description, status, outcome, reason, milestone/);
     assert.match(step, /Nothing else in this file changes\./);
   });

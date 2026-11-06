@@ -21,7 +21,7 @@ Two sources, both existing records (load the `gsd_run` resolver first, as the ag
    field) but whose `phase` is this phase is kept and graded INFO "milestone unknown" — it may be a promise of this
    phase, and dropping it unseen is the failure this reference exists to end.
    An entry's `phase` is this phase's number for entries the executor recorded and a window's name for window
-   reviews, so compare it to this phase's number and treat any other value as "not this phase" (below).
+   reviews, so compare it to this phase's number after normalisation (below) and treat any other value as "not this phase" (below).
 2. **This phase's review disposition.** `${PHASE_DIR}/*-REVIEW-DISPOSITION.md`, when it exists: rows
    `| CR-01 | critical | open | … |` whose disposition is `open` or `deferred`. (Written at `execute:post`
    only, so it exists when a phase is re-planned — gap closure — not on a first plan.)
@@ -47,8 +47,10 @@ gsd_run windows list --status open,deferred --severity critical,warning --raw   
 ```
 
 (`--status all` to include resolved; unresolved are the default). `--severity critical,warning` is what carries into
-plans: Info entries stay in the register, including `deferred` ones, and are not dragged into a plan. `phase` is
-normalised to one form (`3` and `03` are the same phase), so compare it to this phase's number directly. Then keep the
+plans: Info entries stay in the register, including `deferred` ones, and are not dragged into a plan. `phase` is stored as it was
+recorded (`03` and `3` can both occur), so never compare it as a string: compare the two after the same
+normalisation (`normalizePhaseName` — zero-pad the integer part, so `3` and `03` are one phase, `3.1` and `03.1` too), or
+let the command do it with `--phase <N>`, whose own normalisation is the one that counts. Then keep the
 milestone and `kind != lint-warning` filters, which `windows list` does not apply for you (take the current
 milestone from `windows status`'s `current_milestone`, the writer's resolver, not a third source), and read **Critical from the entry's own `severity`** as well as
 from disposition rows. A `deferred` entry carries a `reason`; the fingerprint `wr:<10hex>` is how a plan row names
