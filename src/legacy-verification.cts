@@ -89,7 +89,7 @@ function grandfatherLegacyReports(cwd: string, opts: { dryRun?: boolean } = {}):
 
 /** `verification grandfather [--dry-run]` */
 function cmdVerificationGrandfather(cwd: string, tokens: string[], raw: boolean): void {
-  const args = parseNamedArgsOrExit(tokens, { valueFlags: [], booleanFlags: ['dry-run'], positionals: 0 } as never, io.error);
+  const args = parseNamedArgsOrExit(tokens, { valueFlags: [], booleanFlags: ['dry-run'], positionals: 0 }, io.error);
   const result = grandfatherLegacyReports(cwd, { dryRun: args['dry-run'] === true });
   io.output(result, raw, result.line);
 }

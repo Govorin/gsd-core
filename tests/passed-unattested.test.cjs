@@ -227,9 +227,9 @@ describe('pre-stamp reports are grandfathered, stamped ones are judged (WR-01)',
 
   test('the first phase complete runs the pass and says so in one warning', (t) => {
     const { tmpDir, dir } = project(t);
-    legacyReport(dir);
     fs.writeFileSync(path.join(dir, '01-01-PLAN.md'), '# Plan\n');
     fs.writeFileSync(path.join(dir, '01-01-SUMMARY.md'), '# Summary\n');
+    legacyReport(dir); // written after the summary, so the legacy mtime check reads it fresh
     fs.writeFileSync(path.join(tmpDir, '.planning', 'ROADMAP.md'), '# Roadmap\n\n- [ ] Phase 1: Foo\n\n### Phase 1: Foo\n**Goal:** g\n**Plans:** 1 plans\n');
     fs.writeFileSync(path.join(tmpDir, '.planning', 'STATE.md'), '# State\n\n**Current Phase:** 01\n**Status:** In progress\n');
     const r = runGsdTools(['phase', 'complete', '1'], tmpDir);

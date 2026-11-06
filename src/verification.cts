@@ -1541,7 +1541,7 @@ function isGraced(phaseDir: string, content: string): boolean {
   const fm = extractFrontmatter(content) as Record<string, unknown>;
   if (Number(fm[VERIFIER_SCHEMA_KEY]) >= CURRENT_VERIFIER_SCHEMA) return false;
   const attested = fm[LEGACY_ATTESTED_KEY];
-  if (attested !== undefined && attested !== null && String(attested) !== '') return true;
+  if (typeof attested === 'string' ? attested.trim() !== '' : attested instanceof Date || typeof attested === 'number') return true;
   try {
     return !fs.existsSync(path.join(resolveProjectRoot(phaseDir), '.planning', GRANDFATHERED_FILE));
   } catch {

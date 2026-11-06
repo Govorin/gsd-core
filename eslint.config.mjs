@@ -158,6 +158,9 @@ export default tseslint.config(
       // src/gate-*.cts, src/decision-coverage-support.cts and src/check-auto-mode.cts sources.
       'gsd-core/bin/lib/check-auto-mode.cjs',
       'gsd-core/bin/lib/decision-coverage-support.cjs',
+      // November 2026 review (D1): tsc-generated artifacts of the deferral modules — lint their src/*.cts.
+      'gsd-core/bin/lib/deferred-verification.cjs',
+      'gsd-core/bin/lib/legacy-verification.cjs',
       'gsd-core/bin/lib/gate-args.cjs',
       'gsd-core/bin/lib/gate-config.cjs',
       'gsd-core/bin/lib/gate-decision-coverage-plan.cjs',
