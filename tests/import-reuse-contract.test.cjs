@@ -75,3 +75,17 @@ describe('plan-checker Dimension 12 holds the plan to the import/extract sort (T
     assert.match(dim, /Example — copy instead of import/);
   });
 });
+
+describe('the worked examples trimmed from the checker for budget live in its lazy examples reference (IN-01)', () => {
+  const examples = read('gsd-core', 'references', 'plan-checker-examples.md');
+
+  test('the checker still inlines the examples reference', () => {
+    assert.match(CHECKER, /<examples>\s*@~\/\.claude\/gsd-core\/references\/plan-checker-examples\.md\s*<\/examples>/);
+  });
+
+  test('the deferred-idea BLOCKER, the non-security tier WARNING and the skipped-step WARNING are present with their binding property', () => {
+    assert.match(examples, /dimension: context_compliance\s+severity: blocker\s+required_property: "No task implements an idea CONTEXT\.md deferred"/);
+    assert.match(examples, /dimension: architectural_tier_compliance\s+severity: warning\s+required_property: "Each capability sits in its Responsibility Map tier"/);
+    assert.match(examples, /dimension: claude_md_compliance\s+severity: warning\s+required_property: "Plans run the steps CLAUDE\.md requires"/);
+  });
+});
