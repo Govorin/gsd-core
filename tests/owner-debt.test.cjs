@@ -102,6 +102,16 @@ describe('audit-uat owner_debt', () => {
     assert.equal(debt().items, 0);
   });
 
+  test('a started UAT session and the human_needed report of the same phase are one set of items, not two', () => {
+    phase('01-a', {
+      '01-VERIFICATION.md': verification(['device', 'device']),
+      '01-UAT.md': '---\nphase: 01\nstatus: testing\n---\n\n## Tests\n\n### 1. One\nexpected: works\nresult: pending\n\n### 2. Two\nexpected: works\nresult: pending\n',
+    });
+    const d = debt();
+    assert.equal(d.items, 2);
+    assert.equal(d.minutes, 6);
+  });
+
   test('an open UAT row is the owner\'s', () => {
     phase('01-a', {
       '01-UAT.md': '---\nphase: 01\nstatus: testing\n---\n\n## Tests\n\n### 1. Login\nexpected: works\nresult: pending\n',

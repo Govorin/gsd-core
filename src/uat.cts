@@ -228,9 +228,12 @@ const OWNER_MINUTES: Readonly<Record<'device' | 'owner-decision' | 'unclassified
  */
 function ownerDebtOf(results: readonly UatFileResult[], uatComplete: ReadonlySet<string>): OwnerDebt {
   const debt: OwnerDebt = { items: 0, minutes: 0, by_class: { device: 0, 'owner-decision': 0, unclassified: 0 }, automatable: 0, line: null };
+  // A started UAT session is made of the rows its phase's `human_verification:` produced: once a
+  // phase has open UAT rows, its VERIFICATION report is the same items and is not counted again.
+  const uatOpen = new Set(results.filter((r) => r.type === 'uat' && !r.archived_milestone).map((r) => r.phase));
   for (const r of results) {
     if (r.archived_milestone || r.type === 'deferred') continue;
-    if (r.type === 'verification' && uatComplete.has(r.phase)) continue;
+    if (r.type === 'verification' && (uatComplete.has(r.phase) || uatOpen.has(r.phase))) continue;
     for (const item of r.items) {
       if (item.category === 'deferred') continue;
       if (item.owner_class === 'automatable') {
