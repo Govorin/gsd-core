@@ -53,11 +53,11 @@ describe('the researcher promises only what the planner and checker deliver (I4)
 // The grammar is executable: the three expressions printed in the reference are the ones run here.
 function riskParsers() {
   const out = {};
-  for (const name of ['low', 'medium', 'high']) {
-    const m = new RegExp('^' + name + ':\\s+/(.+)/([a-z]*)$', 'm').exec(GATE);
-    assert.ok(m, `the reference must print the ${name} expression`);
-    out[name] = new RegExp(m[1], m[2]);
+  for (const m of GATE.matchAll(/^(low|medium|high):\s+\/(.+)\/([a-z]*)$/gm)) {
+    // allow-adhoc-regex-escape: the expression IS the regular expression the reference documents, executed on purpose (repo-authored, not user input)
+    out[m[1]] = new RegExp(m[2], m[3]);
   }
+  for (const name of ['low', 'medium', 'high']) assert.ok(out[name], `the reference must print the ${name} expression`);
   return out;
 }
 function classifyRisk(cell) {
