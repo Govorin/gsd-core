@@ -914,6 +914,44 @@ function loadConfigJson(cwd: string): Record<string, unknown> {
   return config;
 }
 
+/** Keys that hold a list of ids and are merged with what is stored instead of replaced (the advisor's memory). */
+const UNION_CONFIG_KEYS: ReadonlySet<string> = new Set(['advisor.applied', 'advisor.declined']);
+
+function storedList(config: Record<string, unknown>, keyPath: string): string[] {
+  let cursor: unknown = config;
+  for (const segment of keyPath.split('.')) {
+    if (cursor === null || typeof cursor !== 'object' || Array.isArray(cursor)) return [];
+    cursor = (cursor as Record<string, unknown>)[segment];
+  }
+  if (typeof cursor === 'string') return [cursor];
+  return Array.isArray(cursor) ? cursor.filter((v): v is string => typeof v === 'string') : [];
+}
+
+/** What to store for `keyPath` given what the lock-held `config` already has. */
+function valueToStore(config: Record<string, unknown>, keyPath: string, value: unknown): unknown {
+  if (!UNION_CONFIG_KEYS.has(keyPath) || !Array.isArray(value)) return value;
+  return [...new Set([...storedList(config, keyPath), ...(value as unknown[]).filter((v): v is string => typeof v === 'string')])];
+}
+
+/**
+ * Read-modify-write one id list under the planning lock: `update` sees the list as stored NOW, so a
+ * parallel `config-set advisor.declined` can neither be lost nor undo this change.
+ */
+function updateConfigList(cwd: string, keyPath: string, update: (current: string[]) => string[]): string[] {
+  const configPath = path.join(planningDir(cwd), 'config.json');
+  return withPlanningLock(cwd, () => {
+    const config = loadConfigJson(cwd);
+    const next = update(storedList(config, keyPath));
+    _setNestedValue(config, keyPath, next);
+    try {
+      platformWriteSync(configPath, JSON.stringify(config, null, 2));
+    } catch (err) {
+      error('Failed to write config.json: ' + (err as Error).message);
+    }
+    return next;
+  }) as string[];
+}
+
 function unsetConfigValue(cwd: string, keyPath: string): UnsetConfigValueResult {
   const configPath = path.join(planningDir(cwd), 'config.json');
 
@@ -945,12 +983,13 @@ function setConfigValue(cwd: string, keyPath: string, parsedValue: unknown): Set
   return withPlanningLock(cwd, () => {
     const config = loadConfigJson(cwd);
 
-    const previousValue = _setNestedValue(config, keyPath, parsedValue);
+    const stored = valueToStore(config, keyPath, parsedValue);
+    const previousValue = _setNestedValue(config, keyPath, stored);
 
     // Write back
     try {
       platformWriteSync(configPath, JSON.stringify(config, null, 2));
-      return { updated: true, key: keyPath, value: parsedValue, previousValue };
+      return { updated: true, key: keyPath, value: stored, previousValue };
     } catch (err) {
       error('Failed to write config.json: ' + (err as Error).message);
     }
@@ -1007,8 +1046,9 @@ function setConfigValues(
 
     const results: SetConfigValueResult[] = [];
     for (const entry of entries) {
-      const previousValue = _setNestedValue(config, entry.keyPath, entry.value);
-      results.push({ updated: true, key: entry.keyPath, value: entry.value, previousValue });
+      const stored = valueToStore(config, entry.keyPath, entry.value);
+      const previousValue = _setNestedValue(config, entry.keyPath, stored);
+      results.push({ updated: true, key: entry.keyPath, value: stored, previousValue });
     }
 
     // Write back once for all entries
@@ -1476,9 +1516,10 @@ function validateConfigValue(cwd: string, kp: string, parsedValue: unknown, val:
   }
 
   // The advisor's memory is a list of rule ids. A bare id (`config-set advisor.declined live_dom_uat`)
-  // is the one-element list it means; every id must name a rule; and a set ADDS to the list rather
-  // than replacing it, so declining a second rule never forgets the first. Removing one is
-  // `config-advise --undecline <rule>` (or `config-unset advisor.declined` for all).
+  // is the one-element list it means and every id must name a rule. The merge with the stored list
+  // happens under the planning lock in `setConfigValue` (UNION_CONFIG_KEYS), never here: reading the
+  // file before the lock lost a concurrent set. Removing one is
+  // `config-advise --undecline <rule>`.
   if (kp === 'advisor.applied' || kp === 'advisor.declined') {
     const ids: unknown = typeof parsedValue === 'string' ? [parsedValue] : parsedValue;
     if (!Array.isArray(ids) || !ids.every((v) => typeof v === 'string')) {
@@ -1490,10 +1531,7 @@ function validateConfigValue(cwd: string, kp: string, parsedValue: unknown, val:
     if (unknownIds.length > 0) {
       error(`Invalid ${kp} '${val}'. Unknown advice rule: ${unknownIds.join(', ')} (known: ${known.join(', ')}).`);
     }
-    const advisor = loadConfigJson(cwd)['advisor'];
-    const current: unknown = advisor !== null && typeof advisor === 'object' ? (advisor as Record<string, unknown>)[kp.split('.')[1]] : undefined;
-    const existing = Array.isArray(current) ? current.filter((v): v is string => typeof v === 'string') : typeof current === 'string' ? [current] : [];
-    return [...new Set([...existing, ...(ids as string[])])];
+    return [...new Set(ids as string[])];
   }
 
   return parsedValue;
@@ -1795,5 +1833,6 @@ export = {
   // Exported for programmatic use by capability-writer and tests
   setConfigValue,
   setConfigValues,
+  updateConfigList,
   isValidProtectedBranches,
 };

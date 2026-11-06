@@ -19,6 +19,8 @@ const { cleanup, createTempGitProject, createTempProject, runGsdTools } = requir
 const { runGit } = require('./helpers/process-seam.cjs');
 const { writeFiles } = require('./helpers/mn-gate-fixture.cjs');
 const advise = require('../gsd-core/bin/lib/config-advise.cjs');
+const { runNode } = require('./helpers/process-seam.cjs');
+const { BUILD_TIMEOUT_MS } = require('./helpers/timeouts.cjs');
 
 const T = advise.ADVISE_THRESHOLDS;
 
@@ -521,6 +523,48 @@ describe('config-advise --apply: refusals, shell text, edge cases', () => {
       assert.deepEqual(readCfg(dir).advisor.declined, ['live_dom_uat', 'spec_phase']);
       assert.equal(runGsdTools(['config-set', 'advisor.declined', '["spec_phase","plan_chunked"]'], dir).success, true);
       assert.deepEqual(readCfg(dir).advisor.declined, ['live_dom_uat', 'spec_phase', 'plan_chunked']);
+    });
+
+    /** Run the given gsd-tools invocations all at once, in separate processes, and wait for every one. */
+    function inParallel(argvs) {
+      const script = [
+        'const { spawn } = require("node:child_process");',
+        'const [tools, cwd, ...rest] = process.argv.slice(1);',
+        'const jobs = JSON.parse(rest[0]);',
+        'let pending = jobs.length; let failed = 0;',
+        'for (const argv of jobs) {',
+        '  const c = spawn(process.execPath, [tools, ...argv, "--cwd", cwd], { cwd, stdio: "ignore" });',
+        '  c.on("exit", (code) => { if (code !== 0) failed += 1; pending -= 1; if (pending === 0) process.exit(failed === 0 ? 0 : 1); });',
+        '}',
+      ].join('\n');
+      const r = runNode(['-e', script, path.join(__dirname, '..', 'gsd-core', 'bin', 'gsd-tools.cjs'), dir, JSON.stringify(argvs)], { cwd: dir, timeoutMs: BUILD_TIMEOUT_MS });
+      assert.equal(r.exitCode, 0, r.stderr);
+    }
+
+    const resetDeclined = () => writeConfig(dir, {});
+
+    test('parallel config-set of different rules keeps every one: the merge happens under the lock', () => {
+      const rules = ['plan_chunked', 'code_review_point', 'verify_gates', 'live_dom_uat', 'spec_phase'];
+      for (let round = 0; round < 3; round += 1) {
+        resetDeclined();
+        inParallel(rules.map((r) => ['config-set', 'advisor.declined', r]));
+        assert.deepEqual([...readCfg(dir).advisor.declined].sort(), [...rules].sort(), `round ${round}`);
+      }
+    });
+
+    test('--undecline runs under the lock too: a parallel set is neither lost nor undone', () => {
+      for (let round = 0; round < 3; round += 1) {
+        runGsdTools(['config-set', 'advisor.declined', '["plan_chunked","verify_gates"]'], dir);
+        inParallel([
+          ['config-advise', '--undecline', 'plan_chunked'],
+          ['config-set', 'advisor.declined', 'live_dom_uat'],
+          ['config-set', 'advisor.declined', 'spec_phase'],
+        ]);
+        const left = readCfg(dir).advisor.declined;
+        assert.equal(left.includes('plan_chunked'), false, `round ${round}: undeclined rule is gone`);
+        for (const kept of ['verify_gates', 'live_dom_uat', 'spec_phase']) assert.equal(left.includes(kept), true, `round ${round}: ${kept} kept`);
+        resetDeclined();
+      }
     });
 
     test('--undecline takes one rule back and leaves the others', () => {

@@ -901,8 +901,7 @@ export function undeclineAdvice(cwd: string, rules: readonly string[]): { declin
   const known = new Set<string>(Object.values(ADVICE_RULE));
   const unknown = rules.filter((r) => !known.has(r));
   if (unknown.length > 0) error(`unknown advice rule: ${unknown.join(', ')} (known: ${[...known].join(', ')})`, ERROR_REASON.USAGE);
-  const kept = ruleIdList(readProjectConfig(cwd), ADVISOR_DECLINED_KEY).filter((r) => !rules.includes(r));
-  configMod.setConfigValues(cwd, [{ keyPath: ADVISOR_DECLINED_KEY, value: kept }]);
+  const kept = configMod.updateConfigList(cwd, ADVISOR_DECLINED_KEY, (current) => current.filter((r) => !rules.includes(r)));
   return { declined: kept };
 }
 
@@ -911,8 +910,7 @@ export function declineAdvice(cwd: string, rules: readonly string[]): { declined
   const known = new Set<string>(Object.values(ADVICE_RULE));
   const unknown = rules.filter((r) => !known.has(r));
   if (unknown.length > 0) error(`unknown advice rule: ${unknown.join(', ')} (known: ${[...known].join(', ')})`, ERROR_REASON.USAGE);
-  const merged = [...new Set([...ruleIdList(readProjectConfig(cwd), ADVISOR_DECLINED_KEY), ...rules])];
-  configMod.setConfigValues(cwd, [{ keyPath: ADVISOR_DECLINED_KEY, value: merged }]);
+  const merged = configMod.updateConfigList(cwd, ADVISOR_DECLINED_KEY, (current) => [...new Set([...current, ...rules])]);
   return { declined: merged };
 }
 
