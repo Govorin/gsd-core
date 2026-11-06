@@ -39,11 +39,13 @@ Critical.
 command and the hand filter —
 
 ```bash
-gsd_run windows list --status open,deferred --raw   # { ok, count, entries: [{ id, phase, kind, severity, fingerprint, file, line, description, status, outcome, reason, milestone }] }
+gsd_run windows list --status open,deferred --severity critical,warning --raw   # { ok, count, entries: [{ id, phase, kind, severity, fingerprint, file, line, description, status, outcome, reason, milestone }] }
 ```
 
-(`--status all` to include resolved; unresolved are the default). Then keep the milestone and `kind != lint-warning`
-filters, which `windows list` does not apply for you, and read **Critical from the entry's own `severity`** as well as
+(`--status all` to include resolved; unresolved are the default). `--severity critical,warning` is what carries into
+plans: Info entries stay in the register, including `deferred` ones, and are not dragged into a plan. `phase` is
+normalised to one form (`3` and `03` are the same phase), so compare it to this phase's number directly. Then keep the
+milestone and `kind != lint-warning` filters, which `windows list` does not apply for you, and read **Critical from the entry's own `severity`** as well as
 from disposition rows. A `deferred` entry carries a `reason`; the fingerprint `wr:<10hex>` is how a plan row names
 it. Nothing else in this file changes.
 

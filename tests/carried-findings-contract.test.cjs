@@ -88,7 +88,9 @@ describe('the reference names both sources and the answer shape', () => {
     const step = section(REFERENCE, '### The read command', '## How a plan answers');
     assert.match(step, /\*\*Today\*\* \(`windows status` exists on every base\)/);
     assert.match(step, /\*\*After the register format of line C is merged\*\* \(not on this base — do not call it before\)/);
-    assert.match(step, /gsd_run windows list --status open,deferred --raw/);
+    assert.match(step, /gsd_run windows list --status open,deferred --severity critical,warning --raw/);
+    assert.match(step, /Info entries stay in the register, including `deferred` ones, and are not dragged into a plan/);
+    assert.match(step, /`3` and `03` are the same phase/);
     assert.match(step, /severity, fingerprint, file, line, description, status, outcome, reason, milestone/);
     assert.match(step, /Nothing else in this file changes\./);
   });
