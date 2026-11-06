@@ -144,6 +144,9 @@ _Note: TDD tasks may have multiple commits (test → feat → refactor)_
 ## Issues Encountered
 [Problems and how they were resolved, or "None"]
 
+## Spike results
+[Only when the plan has `Spike:` tasks: per spike, the A-id, the probe command and the probe output pasted verbatim. Omit the section otherwise.]
+
 [Note: "Deviations from Plan" documents unplanned work that was handled automatically via deviation rules. "Issues Encountered" documents problems during planned work that required problem-solving.]
 
 ## User Setup Required

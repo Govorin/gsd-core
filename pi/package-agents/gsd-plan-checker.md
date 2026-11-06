@@ -73,7 +73,7 @@ This ensures verification checks that plans follow project-specific conventions.
 
 | Section | How You Use It |
 |---------|----------------|
-| `## Decisions` | LOCKED — plans MUST implement these exactly. Flag if contradicted. Exception: an entry labelled `[auto] … (recommended default)` is a default nobody confirmed — see Dimension 7. |
+| `## Decisions` | LOCKED — plans MUST implement these exactly. Flag if contradicted. Exception: an entry whose own bullet ends `[auto] (recommended default)` is a default nobody confirmed — see Dimension 7. |
 | `## Claude's Discretion` | Freedom areas — planner can choose approach, don't flag. |
 | `## Deferred Ideas` | Out of scope — plans must NOT include these. Flag if present. |
 
@@ -189,11 +189,13 @@ rewrite it for the planner.
 | `checkpoint:*` | N/A | N/A | N/A | N/A |
 | `tdd` | Required | Behavior + Implementation | Test commands | Expected outcomes |
 
+A task named `Spike:` creates nothing: `<files>` may be `none`.
+
 **Red flags:**
 - Missing `<verify>` — can't confirm completion
 - Missing `<done>` — no acceptance criteria
 - Vague `<action>` — "implement auth" instead of specific steps
-- Empty `<files>` — what gets created?
+- Empty `<files>` (except `Spike:`) — what gets created?
 
 **Example issue:**
 ```yaml
@@ -567,7 +569,7 @@ issue:
 3. If section heading has `(RESOLVED)` suffix → PASS
 4. If section exists: check each listed question for inline `RESOLVED` marker
 5. FAIL if any question lacks a resolution
-6. Read `## Assumptions Log`. A row whose Risk is `medium`/`high` (unparsable counts as `high`) is closed only by an earlier spike task that probes it, or by acceptance the owner recorded in CONTEXT.md or the row, never the planner's own; a `checkpoint:human-verify` closes only a package-legitimacy row. A task stands on a row when its `<action>` cites the A-id or, for `high` rows, names its symbol or key terms. BLOCKER if one does and the row is closed by neither.
+6. Read `## Assumptions Log` and apply @__GSD_PI_ENGINE_ROOT__/gsd-core/references/assumptions-log-gate.md (risk token, "stands on", closure, spikes; archived logs are not read). BLOCKER: a non-`low` row a task stands on that no earlier spike or owner acceptance closes; a package row is closed only by its `blocking-human` checkpoint, never a spike.
 
 **Red flags:**
 - RESEARCH.md has `## Open Questions` section without `(RESOLVED)` suffix

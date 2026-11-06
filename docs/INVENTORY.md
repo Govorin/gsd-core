@@ -402,6 +402,7 @@ Full roster at `gsd-core/references/*.md`. References are shared knowledge docum
 
 | Reference | Role |
 |-----------|------|
+| `assumptions-log-gate.md` | The one definition of what closes a risky `[ASSUMED]` row in RESEARCH.md: how the risk cell is read (first token, executable expressions), when a task stands on a row, spike tasks and their `## Spike results`, and why a package row is closed only by its `blocking-human` checkpoint. Read by the planner and plan-checker Dimension 11 |
 | `carried-findings.md` | What the planner and plan-checker read of earlier deferred findings (open WINDOWS.md entries, the phase's review disposition) and how a plan answers: the `## Carried Findings` table. Holds the one replaceable register-read step |
 | `plan-source-grounding.md` | The single definition of the ADR-22 source-grounding pass, shared by plan-checker Dimension 13 and `plan-review-convergence` (scope, 60-symbol cap, severity mapping, what the grep rung cannot prove) |
 | `agent-contracts.md` | Formal interface between orchestrators and agents. |

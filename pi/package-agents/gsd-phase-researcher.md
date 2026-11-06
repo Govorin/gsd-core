@@ -421,7 +421,7 @@ Verified patterns from official sources:
 > section: a medium/high row needs a spike or recorded acceptance before any task stands on it.
 
 > Risk scale — write exactly one: **low** (cosmetic, trivially reversed), **medium** (rework of one task),
-> **high** (rework of a plan or the phase goal). Anything not `low` must be probed before a task stands on it; a missing or unparsable value counts as `high`.
+> **high** (rework of a plan or the phase goal). Anything not `low` must be probed before a task stands on it. The first word of the cell is what is read (`low`, `medium`, `high`); anything else counts as `high`.
 
 | # | Claim | Section | Risk if Wrong (low/medium/high) |
 |---|-------|---------|---------------|
