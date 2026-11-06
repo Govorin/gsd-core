@@ -8,6 +8,7 @@ const path = require('node:path');
 
 const { runGsdTools, createTempDir, createTempProject, cleanup } = require('./helpers.cjs');
 const { seedPhase } = require('./fixtures/index.cjs');
+const { splitLines } = require('../gsd-core/bin/lib/text-lines.cjs');
 const {
   collectInstructionFiles,
   resolveInstructionFiles,
@@ -284,7 +285,11 @@ describe('the block reaches every executor and reviewer spawn point (WR-06)', ()
   test('agents that read the instruction block never forbid AGENTS.md unconditionally (WR-10)', () => {
     const agents = path.join(__dirname, '..', 'agents');
     for (const f of ['gsd-code-reviewer.md', 'gsd-code-reviewer.compact.md', 'gsd-code-fixer.md', 'gsd-code-fixer.compact.md']) {
-      const rules = fs.readFileSync(path.join(agents, f), 'utf8').match(/Do NOT load full `AGENTS\.md`[^\n.]*/g) ?? [];
+      const rules = [];
+      for (const line of splitLines(fs.readFileSync(path.join(agents, f), 'utf8'))) {
+        const at = line.indexOf('Do NOT load full `AGENTS.md`');
+        if (at >= 0) rules.push(line.slice(at, at + 80));
+      }
       assert.ok(rules.length > 0, `${f} states the skills rule`);
       for (const rule of rules) assert.ok(/from skills/.test(rule), `${f}: "${rule}" must be limited to AGENTS.md from skills`);
     }
