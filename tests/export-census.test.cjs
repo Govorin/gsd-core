@@ -388,3 +388,58 @@ describe('IN-A: the declarator scan is linear', () => {
     assert.deepEqual(declaratorNames(code).sort(), ['a', 'b', 'c', 'd']);
   });
 });
+
+describe('WR-1: a reuse marker covers the whole enumeration it opens', () => {
+  const run = (line) => declaredArtifacts(line);
+
+  test('English: a colon, a list of nouns, "from …" and a comma list all stay reuse', () => {
+    const cases = [
+      ['- Reuse: `Money`', ['Money']],
+      ['- Reuse existing types `Money` and `Fill`', ['Money', 'Fill']],
+      ['- reuse `Cash`, `Money`', ['Cash', 'Money']],
+      ['- Reuse from core (no new type): `Money`', ['Money']],
+    ];
+    for (const [line, names] of cases) {
+      const d = run(line);
+      for (const n of names) assert.deepEqual([line, n, d.identifiers.has(n), d.reuse.has(n)], [line, n, false, true]);
+    }
+  });
+
+  test('Russian: переиспользовать, переиспользуем with a list, использовать', () => {
+    const cases = [
+      ['- Переиспользовать `Money`', ['Money']],
+      ['- Переиспользуем `Cash`, `Money` и `Fill`', ['Cash', 'Money', 'Fill']],
+      ['- Использовать `Money` из ядра', ['Money']],
+    ];
+    for (const [line, names] of cases) {
+      const d = run(line);
+      for (const n of names) assert.deepEqual([line, n, d.identifiers.has(n), d.reuse.has(n)], [line, n, false, true]);
+    }
+  });
+
+  test('a creation marker or a sentence end closes the run: "Create `Money`; reuse `Cash`"', () => {
+    const d = run('- Create `Money`; reuse `Cash`');
+    assert.deepEqual([d.identifiers.has('Money'), d.reuse.has('Money'), d.identifiers.has('Cash'), d.reuse.has('Cash')], [true, false, false, true]);
+    const e = run('- Reuse `Cash`. Create `Money`');
+    assert.deepEqual([e.reuse.has('Cash'), e.identifiers.has('Money')], [true, true]);
+    const f = run('- Reuse `Cash` and create `Money`');
+    assert.deepEqual([f.reuse.has('Cash'), f.identifiers.has('Money')], [true, true]);
+  });
+
+  test('a new export of a name the plan said to reuse carries plannedReuse', () => {
+    const declared = run('- Переиспользуем `Cash`, `Money` и `Fill`');
+    const found = undeclaredExports([{ file: 'a.ts', name: 'Money', kind: 'type' }], declared);
+    assert.deepEqual(found.map((f) => [f.name, f.plannedReuse]), [['Money', true]]);
+  });
+});
+
+describe('IN-2: the declared-set parse is linear', () => {
+  test('a line of 50 000 unclosed parentheses stays within a linear step budget', () => {
+    const line = `- \`Money\` ${'('.repeat(50000)}\n- \`Order\`\n`;
+    const budget = { steps: 100 * line.length };
+    const declared = declaredArtifacts(line, budget);
+    const used = 100 * line.length - budget.steps;
+    assert.ok(used > 0 && used <= 4 * line.length, `steps ${used} for ${line.length} chars`);
+    assert.equal(declared.identifiers.has('Order'), true);
+  });
+});
