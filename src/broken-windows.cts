@@ -1029,6 +1029,27 @@ function ledgerPlanningDir(cwd: string): string {
   return ws.planningDir(cwd);
 }
 
+/**
+ * A hint, never a block: under an active workstream the ledger is that workstream's own, but an
+ * entry recorded before the ledger became per-workstream sits in the project root's WINDOWS.md and
+ * is invisible here — the ship gate included. Returns the line to show, or null when there is
+ * nothing to say (no workstream, no root ledger, or an empty or unreadable one).
+ */
+export function rootLedgerNotice(cwd: string): string | null {
+  const dir = path.resolve(ledgerPlanningDir(cwd));
+  const root = path.resolve(path.join(cwd, '.planning'));
+  if (dir === root) return null;
+  let entries: WindowEntry[];
+  try {
+    entries = parseLedger(fs.readFileSync(path.join(root, LEDGER_FILE_NAME), 'utf8')).entries;
+  } catch {
+    return null;
+  }
+  if (entries.length === 0) return null;
+  const open = entries.filter((e) => e.status === 'open').length;
+  return `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} (${open} open) in the root ledger .planning/${LEDGER_FILE_NAME} are not visible under workstream ${path.basename(dir)}: the ledger is per workstream. Re-record them here (windows append) or run the command without the workstream.`;
+}
+
 function ledgerPath(cwd: string): string {
   return path.join(ledgerPlanningDir(cwd), LEDGER_FILE_NAME);
 }
@@ -1378,7 +1399,8 @@ export function cmdWindowsStatus(cwd: string, opts: { raw?: boolean } = {}): voi
   // fallback) `windows append` uses, so a reader comparing an entry's `milestone` with it cannot disagree with the
   // writer about what "current" means (the planner's carried-findings read relies on this).
   const current_milestone = currentMilestone(cwd);
-  emit({ ok: true, ledger, current_milestone });
+  const notice = rootLedgerNotice(cwd);
+  emit({ ok: true, ledger, current_milestone, ...(notice !== null ? { notice } : {}) });
 }
 
 function currentMilestone(cwd: string): string | null {
@@ -1605,7 +1627,8 @@ export function cmdWindowsList(cwd: string, args: string[], opts: { raw?: boolea
   }
   const all = listWindows(ledger, { ...(statuses !== undefined ? { statuses } : {}), ...(parsed.values['--phase'] != null ? { phase: parsed.values['--phase'] } : {}), ...(severities !== undefined ? { severities } : {}) });
   const entries = limit === undefined ? all : all.slice(0, limit);
-  emit({ ok: true, count: entries.length, total: all.length, entries });
+  const notice = rootLedgerNotice(cwd);
+  emit({ ok: true, count: entries.length, total: all.length, entries, ...(notice !== null ? { notice } : {}) });
 }
 
 /** `gsd-tools windows waive <id> "<reason>"`. */

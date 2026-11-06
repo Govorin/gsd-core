@@ -302,6 +302,8 @@ export interface PhaseReviewSettlement extends Settlement {
   patched: number;
   /** Disposition-ledger rows rewritten (0 when the phase has no ledger). */
   ledgerRows: number;
+  /** What a person should know: findings fixed but not closed in the registry because it is unreadable. */
+  warnings: string[];
   /** Project-relative files this call changed (the registry, the rewritten ledger): what a docs commit stages. */
   files: string[];
 }
@@ -371,6 +373,7 @@ export function settlePhaseReview(cwd: string, reviewFile: string, phase: string
   // The registry is read only when there is something to write or to close; a damaged one then
   // refuses (losing a finding is worse), naming the repair — and is left alone when there is nothing to do.
   let byFingerprint = new Map<string, WindowEntry>();
+  const warnings: string[] = [];
   if (inputs.length > 0 || patched.length > 0) {
     try {
       for (const e of readEntries(cwd)) {
@@ -380,6 +383,8 @@ export function settlePhaseReview(cwd: string, reviewFile: string, phase: string
     } catch (e) {
       if (inputs.length > 0) throw withRepairHint(e);
       byFingerprint = new Map();
+      // Nothing to record, so the close goes on — but a fixed finding's entry stays `open`, and that is said.
+      if (patched.length > 0) warnings.push(`${patched.length} fixed finding(s) not closed in the registry: it is unreadable (${e instanceof Error ? e.message : String(e)})`);
     }
   }
   // A finding fixed after an earlier settle recorded it: close its entry.
@@ -422,6 +427,7 @@ export function settlePhaseReview(cwd: string, reviewFile: string, phase: string
     fixed: result.fixed,
     alreadyRecorded: result.alreadyRecorded,
     review: path.basename(reviewFile),
+    warnings,
     findings: patched.length + open.length,
     patched: patched.length,
     ledgerRows,

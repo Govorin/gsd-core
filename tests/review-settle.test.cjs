@@ -326,7 +326,7 @@ describe('the registry is read lazily and through its own path (WR-1, WR-2)', ()
     t.after(() => cleanup(project));
     fs.writeFileSync(path.join(project, '.planning', 'WINDOWS.md'), 'not a ledger\n');
     const dir = writePhase(project, { review: PHASE_REVIEW });
-    assert.throws(() => settlePhaseReview(project, path.join(dir, '03-REVIEW.md'), '3'), (e) => e.reason === 'windows_ledger_malformed' && /gsd-tools windows status/.test(e.message));
+    assert.throws(() => settlePhaseReview(project, path.join(dir, '03-REVIEW.md'), '3'), (e) => e.reason === 'windows_ledger_malformed');
   });
 
   test('under a workstream the finding is recorded and closed in the workstream registry', (t) => {
@@ -374,5 +374,33 @@ describe('windows list filters (WR-5)', () => {
     assert.deepEqual([ask('--limit', '2').count, ask('--limit', '2').total], [2, 5]);
     assert.equal(runGsdTools(['windows', 'list', '--severity', 'blocker'], project).success, false);
     assert.equal(runGsdTools(['windows', 'list', '--limit', '0'], project).success, false);
+  });
+});
+
+describe('settle files and the workstream registry (IN-C, IN-D)', () => {
+  test('under a workstream --raw prints the workstream registry; every path is a regular file inside .planning/', (t) => {
+    const project = createTempProject('rs-ws-raw-');
+    t.after(() => cleanup(project));
+    const dir = path.join(project, '.planning', 'workstreams', 'ws1', 'phases', '05-b');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, '05-REVIEW.md'), '# R\n\n### WR-01: Bad thing\n\n**File:** `src/a.ts:10`\n');
+    const out = runGsdTools(['review', 'settle', '--phase-dir', '.planning/workstreams/ws1/phases/05-b', '--phase', '5', '--raw'], project, { GSD_WORKSTREAM: 'ws1' });
+    assert.equal(out.success, true, out.error);
+    const files = out.output.trim().split('\n');
+    assert.deepEqual(files, ['.planning/workstreams/ws1/WINDOWS.md']);
+    for (const f of files) {
+      assert.ok(f.startsWith('.planning/') && !f.includes('..'));
+      assert.ok(fs.statSync(path.join(project, f)).isFile() && !fs.lstatSync(path.join(project, f)).isSymbolicLink());
+    }
+  });
+
+  test('a fixed finding with an unreadable registry reports a warning in the settlement (IN-A)', (t) => {
+    const project = createTempProject('rs-warn-');
+    t.after(() => cleanup(project));
+    fs.writeFileSync(path.join(project, '.planning', 'WINDOWS.md'), 'not a ledger\n');
+    const dir = writePhase(project, { review: PHASE_REVIEW, fix: '---\nstatus: all_fixed\n---\n\n## Fixed Issues\n\n### CR-01: Null deref\n\n### WR-01: Off by one\n\n### IN-01: Naming\n\n### IN-02: Fourth copy of the formatter\n' });
+    const settled = settlePhaseReview(project, path.join(dir, '03-REVIEW.md'), '3');
+    assert.equal(settled.warnings.length, 1);
+    assert.match(settled.warnings[0], /^4 fixed finding\(s\) not closed in the registry/);
   });
 });

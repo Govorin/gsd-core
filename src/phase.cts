@@ -6532,6 +6532,7 @@ function summarizeReviewSettlements(settled: readonly PhaseReviewSettlement[]) {
     deferred: recorded.filter((r) => r.outcome === 'deferred').length,
     already_recorded: settled.reduce((n, r) => n + r.alreadyRecorded, 0),
     window_ids: recorded.map((r) => r.windowId),
+    warnings: settled.flatMap((r) => r.warnings),
     // What the close changed outside ROADMAP/STATE: the registry and any rewritten ledger. The docs commit stages these.
     files: [...new Set(settled.flatMap((r) => r.files))],
   };
@@ -8059,6 +8060,7 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
     // finding silently without a status is the failure this exists to end.
     try {
       reviewSettle.settlements = settlePhaseReviews(cwd, phaseFullDir, phaseNum);
+      warnings.push(...reviewSettle.settlements.flatMap((r) => r.warnings));
     } catch (e) {
       reviewSettle.failure = { message: e instanceof Error ? e.message : String(e), reason: (e as { reason?: unknown }).reason };
       return null;

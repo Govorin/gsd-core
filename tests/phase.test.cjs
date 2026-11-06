@@ -18664,6 +18664,25 @@ describe('phase complete gives every review finding a status (S10)', () => {
     assert.equal(fs.existsSync(path.join(project, '.planning', 'WINDOWS.md')), false);
   });
 
+  // Order, the other half: a retry after a failed close records nothing twice — 'closing twice records once'
+  // above, which is the only observable form (an atomic-rename transaction cannot be made to fail
+  // after the settle without also failing the settle's own write into the same directory).
+
+  test('a fixed finding whose registry is unreadable is said, not skipped silently (IN-A)', (t) => {
+    const project = createTempProject('pc-unclosed-');
+    t.after(() => cleanup(project));
+    reviewSettlePhaseFixture(project, {
+      reviewFindings: [reviewSettleFinding('WR-01', 'Off by one', 8)],
+      fix: '---\nstatus: all_fixed\n---\n\n## Fixed Issues\n\n### WR-01: Off by one\n',
+    });
+    fs.writeFileSync(path.join(project, '.planning', 'WINDOWS.md'), 'not a ledger\n');
+    const res = runGsdTools(['phase', 'complete', '1'], project);
+    assert.equal(res.success, true, res.error);
+    const out = JSON.parse(res.output);
+    assert.match(out.review_findings.warnings[0], /^1 fixed finding\(s\) not closed in the registry: it is unreadable/);
+    assert.ok(out.warnings.some((w) => w.startsWith('1 fixed finding(s) not closed')), 'and it is in the close warnings');
+  });
+
   test('a close that fails a preflight check writes nothing — not even the registry (CR-2)', (t) => {
     const project = createTempProject('pc-preflight-');
     t.after(() => cleanup(project));

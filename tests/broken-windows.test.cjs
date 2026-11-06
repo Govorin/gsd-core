@@ -2215,3 +2215,33 @@ describe('broken-windows: the deferred status and the review vocabulary (S10)', 
     assert.equal(runGsdTools(['windows', 'list', '--status', 'nonsense'], tmp).success, false);
   });
 });
+
+describe('the ledger is per workstream: a root ledger is flagged, not silently hidden (WR-A)', () => {
+  const FP = 'wr:0123456789';
+  const root = (tmp) => runGsdTools(['windows', 'append', '--kind', 'stub', '--phase', '1', '--description', 'recorded before the ledger was per workstream'], tmp);
+  const ws = (tmp, args) => runGsdTools(args, tmp, { GSD_WORKSTREAM: 'ws1' });
+
+  test('windows status and list under a workstream say how many root entries are not visible', (t) => {
+    const tmp = createTempDir('bw-ws-notice-');
+    t.after(() => cleanup(tmp));
+    assert.equal(root(tmp).success, true);
+    fs.mkdirSync(path.join(tmp, '.planning', 'workstreams', 'ws1'), { recursive: true });
+    for (const args of [['windows', 'status'], ['windows', 'list']]) {
+      const out = JSON.parse(ws(tmp, args).output);
+      assert.match(out.notice, /^1 entry \(1 open\) in the root ledger \.planning\/WINDOWS\.md are not visible under workstream ws1/);
+    }
+    const status = JSON.parse(ws(tmp, ['windows', 'status']).output);
+    assert.equal(status.ledger.open_count, 0, 'the hint does not change what the workstream ledger holds');
+    assert.equal('notice' in JSON.parse(runGsdTools(['windows', 'status'], tmp).output), false, 'no hint without a workstream');
+  });
+
+  test('no root ledger, or an empty one: no hint', (t) => {
+    const tmp = createTempDir('bw-ws-nonotice-');
+    t.after(() => cleanup(tmp));
+    fs.mkdirSync(path.join(tmp, '.planning', 'workstreams', 'ws1'), { recursive: true });
+    assert.equal('notice' in JSON.parse(ws(tmp, ['windows', 'status']).output), false);
+    fs.writeFileSync(path.join(tmp, '.planning', 'WINDOWS.md'), renderLedger(emptyLedger('2026-11-06T00:00:00.000Z')));
+    assert.equal('notice' in JSON.parse(ws(tmp, ['windows', 'status']).output), false);
+    void FP;
+  });
+});
