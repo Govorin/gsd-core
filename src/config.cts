@@ -1475,6 +1475,15 @@ function validateConfigValue(cwd: string, kp: string, parsedValue: unknown, val:
     }
   }
 
+  // The advisor's memory is a list of rule ids; a bare id (`config-set advisor.declined live_dom_uat`)
+  // is stored as the one-element list it means, anything else that is not a string list is refused.
+  if (kp === 'advisor.applied' || kp === 'advisor.declined') {
+    if (typeof parsedValue === 'string') return [parsedValue];
+    if (!Array.isArray(parsedValue) || !parsedValue.every((v) => typeof v === 'string')) {
+      error(`Invalid ${kp} '${val}'. Must be a rule id or a JSON array of rule ids.`);
+    }
+  }
+
   return parsedValue;
 }
 

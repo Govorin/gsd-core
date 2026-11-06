@@ -66,7 +66,7 @@ const { scanPhasePlans } = planScanMod;
 const { getMilestoneInfo } = roadmapParserMod;
 const { planningDir } = planningWorkspace;
 const { listActiveAndArchivedPhaseDirs } = phaseLocatorMod;
-const { output } = ioMod;
+const { output, error, ERROR_REASON } = ioMod;
 
 /**
  * Where each rule fires. Chosen from the October 2026 review of three projects (`.plans/gsd-usage-
@@ -599,11 +599,14 @@ function ruleLiveDomUat(cwd: string, config: Record<string, unknown>, phases: Ph
   };
 }
 
+/** `NN-SPEC.md`, the spec-phase artifact — not `NN-UI-SPEC.md` or `NN-AI-SPEC.md`. */
+const PHASE_SPEC_RE = /^\d+(?:\.\d+)*-SPEC\.md$/;
+
 function ruleSpecPhase(config: Record<string, unknown>, phases: PhaseDir[]): { outcome: RuleOutcome; rec: Recommendation | null } {
   const unspecified: string[] = [];
   for (const p of phases) {
     const names = listFiles(p.fullPath);
-    if (names.some((f) => f.endsWith('-SPEC.md'))) continue;
+    if (names.some((f) => PHASE_SPEC_RE.test(f))) continue;
     const gapped = names.filter((f) => f.endsWith('-VERIFICATION.md')).some((f) => {
       const text = readText(path.join(p.fullPath, f));
       const status = text === null ? undefined : frontmatterOf(text, f)['status'];
@@ -640,7 +643,18 @@ export const ADVISOR_DECLINED_KEY = 'advisor.declined';
 
 function ruleIdList(config: Record<string, unknown>, key: string): string[] {
   const value = configValue(config, key);
+  if (typeof value === 'string') return [value];
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+}
+
+/**
+ * A gate command the advisor may write into `config.json` by itself. `verify gates` runs each value
+ * through a shell, and the text came from a VERIFICATION report, so only a plain runner invocation
+ * qualifies: no shell metacharacter, no flag that rewrites files or never exits.
+ */
+export function isPlainGateCommand(command: string): boolean {
+  if (/[;&|$<>`\\\n\r]/.test(command)) return false;
+  return !/(?:^|\s)(?:--fix|--watch|-w|--write)(?:[\s=]|$)/.test(command);
 }
 
 /**
@@ -656,6 +670,29 @@ const AUTO_APPLY_RULES: ReadonlySet<AdviceRule> = new Set<AdviceRule>([
 ]);
 
 /**
+ * A value the owner wrote into `config.json` before the advisor ever ran. Defaults are not
+ * materialized there (`config-ensure-section` writes none of these keys), so a key that is present
+ * and is not the advised value was typed by someone: `false` for a toggle, any other point for
+ * `code_review_point`, `false`/`null` for `verify_gates`. That is a refusal, like the companion keys.
+ */
+function explicitlyRefused(rule: AdviceRule, config: Record<string, unknown>): boolean {
+  switch (rule) {
+    case ADVICE_RULE.PLAN_CHUNKED: return configValue(config, 'workflow.plan_chunked') === false;
+    case ADVICE_RULE.LIVE_DOM_UAT: return configValue(config, 'workflow.live_dom_uat') === false;
+    case ADVICE_RULE.SPEC_PHASE: return configValue(config, 'workflow.spec_phase') === false;
+    case ADVICE_RULE.CODE_REVIEW_POINT: {
+      const v = configValue(config, 'workflow.code_review_point');
+      return v !== undefined && v !== 'execute:wave:post';
+    }
+    case ADVICE_RULE.VERIFY_GATES: {
+      const v = configValue(config, 'workflow.verify_gates');
+      return v === false || v === null;
+    }
+    default: return false;
+  }
+}
+
+/**
  * Rules whose knob the owner turned off after the advisor turned it on, plus the ones declined
  * outright (`advisor.declined`). Applied-then-off is the owner's explicit choice: the advisor wrote
  * the knob on, so a knob that is off again was switched off by someone else.
@@ -665,7 +702,8 @@ function ownerOffRules(config: Record<string, unknown>, outcomes: readonly RuleO
   const applied = ruleIdList(config, ADVISOR_APPLIED_KEY) as AdviceRule[];
   const reversed = applied.filter((rule) => !declined.includes(rule)
     && outcomes.some((o) => o.rule === rule && !o.already_enabled));
-  return { declined: [...declined, ...reversed], reversed };
+  const refused = (Object.values(ADVICE_RULE) as AdviceRule[]).filter((r) => !declined.includes(r) && explicitlyRefused(r, config));
+  return { declined: [...declined, ...reversed, ...refused], reversed };
 }
 
 /** Evaluate every rule. Never throws for a project in any state: a rule that cannot look reports why. */
@@ -727,8 +765,9 @@ function offValue(key: string, value: unknown): unknown {
 }
 
 function rollbackCommand(settings: Record<string, unknown>): string {
-  const [key, value] = Object.entries(settings)[0];
-  return configSetCommand({ [key]: offValue(key, value) });
+  const off: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(settings)) off[key] = offValue(key, value);
+  return configSetCommand(off).replace(/gsd-tools config-set/g, 'gsd_run config-set');
 }
 
 /**
@@ -752,6 +791,11 @@ export function applyConfigAdvice(cwd: string): ApplyResult {
   const applied: AppliedAdvice[] = [];
   for (const rec of advice.recommendations) {
     if (!AUTO_APPLY_RULES.has(rec.rule) || rec.settings === null) continue;
+    if (rec.rule === ADVICE_RULE.VERIFY_GATES) {
+      const gates = rec.settings['workflow.verify_gates'];
+      const commands = gates !== null && typeof gates === 'object' ? Object.values(gates as Record<string, unknown>) : [];
+      if (!commands.every((c) => typeof c === 'string' && isPlainGateCommand(c))) continue;
+    }
     applied.push({ rule: rec.rule, settings: rec.settings, reason: rec.reason, rollback: rollbackCommand(rec.settings) });
   }
   if (applied.length === 0 && reversed.length === 0) return { applied: [], newly_declined: [], line: null, commit: null };
@@ -786,7 +830,7 @@ export function applyConfigAdvice(cwd: string): ApplyResult {
 export function declineAdvice(cwd: string, rules: readonly string[]): { declined: string[] } {
   const known = new Set<string>(Object.values(ADVICE_RULE));
   const unknown = rules.filter((r) => !known.has(r));
-  if (unknown.length > 0) throw new Error(`unknown advice rule: ${unknown.join(', ')} (known: ${[...known].join(', ')})`);
+  if (unknown.length > 0) error(`unknown advice rule: ${unknown.join(', ')} (known: ${[...known].join(', ')})`, ERROR_REASON.USAGE);
   const merged = [...new Set([...ruleIdList(readProjectConfig(cwd), ADVISOR_DECLINED_KEY), ...rules])];
   configMod.setConfigValues(cwd, [{ keyPath: ADVISOR_DECLINED_KEY, value: merged }]);
   return { declined: merged };

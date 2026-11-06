@@ -163,7 +163,7 @@ describe('config-advise --apply', () => {
     assert.deepEqual(readConfig(dir).advisor.applied, ['plan_chunked']);
     assert.equal(result.line.includes('\n'), false, 'one line');
     assert.match(result.line, /enabled workflow\.plan_chunked \+ planning\.chunked_parallel because phase 01-big has 6 plans/);
-    assert.match(result.line, /roll back with `gsd-tools config-set workflow\.plan_chunked false`/);
+    assert.match(result.line, /roll back with `gsd_run config-set workflow\.plan_chunked false && gsd_run config-set planning\.chunked_parallel false`/);
     assert.deepEqual(result.commit, { message: 'chore(config): advisor enabled workflow.plan_chunked, planning.chunked_parallel', files: ['.planning/config.json'] });
   });
 
