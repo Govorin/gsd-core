@@ -443,3 +443,30 @@ describe('IN-2: the declared-set parse is linear', () => {
     assert.equal(declared.identifiers.has('Order'), true);
   });
 });
+
+describe('IN-A/B/C: where a reuse run ends and how it carries', () => {
+  const d = (text) => declaredArtifacts(text);
+
+  test('IN-A: a creation word right after a name declares it, whatever run it stands in', () => {
+    for (const line of ['- Reuse `Money`, `Order` (new)', '- Reuse `Money` — `Order` is new', '- Reuse `Money`, `Order` — новый', '- Reuse `Money`, `Order` создаётся']) {
+      const x = d(line);
+      assert.deepEqual([line, x.reuse.has('Money'), x.identifiers.has('Order'), x.reuse.has('Order')], [line, true, true, false]);
+    }
+  });
+
+  test('IN-B: "A uses B" and "A использует B" both reuse B and still declare A', () => {
+    for (const line of ['- `Order` uses `Money`', '- `Order` imports `Money`', '- `Order` использует `Money`']) {
+      const x = d(line);
+      assert.deepEqual([line, x.identifiers.has('Order'), x.reuse.has('Money'), x.identifiers.has('Money')], [line, true, true, false]);
+    }
+  });
+
+  test('IN-C: a list nested under "Reuse:" is reuse; the marker word is no name; a sibling item ends the run', () => {
+    const x = d('- Reuse:\n  - `Money`\n  - `Cash`\n- `Order`\n');
+    assert.deepEqual([x.reuse.has('Money'), x.reuse.has('Cash'), x.identifiers.has('Money'), x.identifiers.has('Reuse'), x.identifiers.has('Order')], [true, true, false, false, true]);
+    const y = d('- reuse `Cash`,\n  `Money`\n- `Order`\n');
+    assert.deepEqual([y.reuse.has('Money'), y.identifiers.has('Order')], [true, true]);
+    const z = d('- Reuse:\n  - Create `Fill`\n');
+    assert.deepEqual([z.identifiers.has('Fill'), z.reuse.has('Fill')], [true, false]);
+  });
+});
