@@ -572,6 +572,7 @@
       "jsonc-edit.cjs",
       "learnings.cjs",
       "legacy-cleanup.cjs",
+      "legacy-verification.cjs",
       "loop-hooks-map.cjs",
       "loop-host-contract.cjs",
       "loop-resolver.cjs",

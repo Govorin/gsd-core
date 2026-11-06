@@ -109,7 +109,7 @@ Module owning the canonical phase-verification status projection shared by phase
 
 `SEAM.verification-isphasecomplete.owns=isPhaseComplete(phaseDir, deps?) is the single canonical owner of "is phase P complete?" (ADR-3180 §7.4, issue #3186)`
 `SEAM.verification-isphasecomplete.enforced-by=test:tests/verification-status.test.cjs`
-`SEAM.verification-passed-attestation.owns=readVerificationStatus never returns passed while the report lists an open human_verification / behavior_unverified_items entry and the phase's UAT (evaluateUatPassed, uatOnly) does not attest it — the reader-only member passed_unattested; isPhaseComplete reads the same answer, and audit-open / audit-uat list the class via auditReportStatus (November 2026 review, S1)`
+`SEAM.verification-passed-attestation.owns=readVerificationStatus never returns passed while the report lists an open human_verification / behavior_unverified_items entry and the phase's UAT (evaluateUatPassed, uatOnly) does not attest it — the reader-only member passed_unattested; isPhaseComplete reads the same answer, and audit-open / audit-uat list the class via auditReportStatus; judged: reports stamped verifier_schema: 2, and pre-stamp ones only after the one-time `verification grandfather` pass (legacy_attested); never archived milestones (November 2026 review, S1)`
 `SEAM.verification-passed-attestation.enforced-by=test:tests/passed-unattested.test.cjs`
 `SEAM.verification-status.owns=VERIFICATION_STATUS (src/verification.cts) is the closed verification-status vocabulary and VERIFICATION_ROUTES its only routing table (ADR-5057 Phase 4, #5118)`
 `SEAM.verification-status.enforced-by=test:tests/eslint-no-verification-status-literal.test.cjs`

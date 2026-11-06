@@ -45,7 +45,7 @@ function writeFixture(tmpDir, status, frontmatterLines = ITEMS) {
   fs.writeFileSync(path.join(phase1Dir, '01-01-SUMMARY.md'), '# Summary\n');
   if (status !== null) {
     fs.writeFileSync(path.join(phase1Dir, '01-VERIFICATION.md'),
-      ['---', `status: ${status}`, ...frontmatterLines, '---', '', '# Verification', ''].join('\n'));
+      ['---', `status: ${status}`, 'verifier_schema: 2', ...frontmatterLines, '---', '', '# Verification', ''].join('\n'));
   }
   return {
     roadmap: path.join(planningDir, 'ROADMAP.md'),

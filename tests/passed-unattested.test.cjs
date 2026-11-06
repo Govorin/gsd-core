@@ -37,7 +37,7 @@ function mkPhaseDir(t) {
 function writeReport(phaseDir, status, frontmatterLines) {
   fs.writeFileSync(
     path.join(phaseDir, '01-VERIFICATION.md'),
-    ['---', `status: ${status}`, ...frontmatterLines, '---', '', '# Verification', ''].join('\n'),
+    ['---', `status: ${status}`, 'verifier_schema: 2', ...frontmatterLines, '---', '', '# Verification', ''].join('\n'),
   );
 }
 
@@ -152,5 +152,98 @@ describe('passed_unattested: the milestone-close audit lists the class', () => {
     assert.ok(r.success, r.error);
     const out = JSON.parse(r.output);
     assert.equal(out.summary.total_items, 1);
+  });
+});
+
+describe('pre-stamp reports are grandfathered, stamped ones are judged (WR-01)', () => {
+  // A report written before `verifier_schema` existed: `passed` over an open item, no stamp.
+  const legacyReport = (dir) => fs.writeFileSync(
+    path.join(dir, '01-VERIFICATION.md'),
+    ['---', 'status: passed', ...ONE_ITEM, '---', '', '# Verification (with human-verification items for runtime behavior)', ''].join('\n'),
+  );
+  function project(t) {
+    const tmpDir = createTempProject('gsd-grandfather-');
+    t.after(() => cleanup(tmpDir));
+    const dir = path.join(tmpDir, '.planning', 'phases', '01-foo');
+    fs.mkdirSync(dir, { recursive: true });
+    return { tmpDir, dir };
+  }
+
+  test('before the pass an unstamped report reads as it always did: passed, no audit gap', (t) => {
+    const { tmpDir, dir } = project(t);
+    legacyReport(dir);
+    assert.equal(readVerificationStatus(dir).status, 'passed');
+    assert.equal(isPhaseComplete(dir).value.complete, true);
+    assert.equal(JSON.parse(runGsdTools(['audit-open', '--json'], tmpDir).output).counts.verification_gaps, 0);
+  });
+
+  test('the pass marks it legacy_attested once, prints one line, and a second run is a no-op', (t) => {
+    const { tmpDir, dir } = project(t);
+    legacyReport(dir);
+    const first = runGsdTools(['verification', 'grandfather'], tmpDir);
+    assert.ok(first.success, first.error);
+    const out = JSON.parse(first.output);
+    assert.equal(out.accepted.length, 1);
+    assert.match(out.line, /^1 verification report\(s\) accepted as legacy/);
+    assert.match(fs.readFileSync(path.join(dir, '01-VERIFICATION.md'), 'utf-8'), /legacy_attested: /);
+    assert.equal(readVerificationStatus(dir).status, 'passed', 'still passed: accepted, not flagged');
+    const second = JSON.parse(runGsdTools(['verification', 'grandfather'], tmpDir).output);
+    assert.equal(second.already, true);
+    assert.equal(second.accepted.length, 0);
+  });
+
+  test('after the pass, a fresh unmarked unstamped edit is judged (the TM-L21 hand edit)', (t) => {
+    const { tmpDir, dir } = project(t);
+    assert.ok(runGsdTools(['verification', 'grandfather'], tmpDir).success);
+    legacyReport(dir);
+    assert.equal(readVerificationStatus(dir).status, 'passed_unattested');
+  });
+
+  test('a stamped report is judged even before the pass', (t) => {
+    const { dir } = project(t);
+    writeReport(dir, 'passed', ONE_ITEM);
+    assert.equal(readVerificationStatus(dir).status, 'passed_unattested');
+  });
+
+  test('--dry-run reports the count and writes nothing', (t) => {
+    const { tmpDir, dir } = project(t);
+    legacyReport(dir);
+    const out = JSON.parse(runGsdTools(['verification', 'grandfather', '--dry-run'], tmpDir).output);
+    assert.equal(out.accepted.length, 1);
+    assert.doesNotMatch(fs.readFileSync(path.join(dir, '01-VERIFICATION.md'), 'utf-8'), /legacy_attested/);
+    assert.equal(fs.existsSync(path.join(tmpDir, '.planning', '.verification-grandfathered')), false);
+  });
+
+  test('an archived milestone is never judged, even stamped, and never counted by the audit', (t) => {
+    const tmpDir = createTempProject('gsd-archived-');
+    t.after(() => cleanup(tmpDir));
+    const dir = path.join(tmpDir, '.planning', 'milestones', 'v1.0-phases', '01-foo');
+    fs.mkdirSync(dir, { recursive: true });
+    writeReport(dir, 'passed', ONE_ITEM);
+    assert.equal(readVerificationStatus(dir).status, 'passed');
+    assert.equal(JSON.parse(runGsdTools(['audit-open', '--json'], tmpDir).output).counts.verification_gaps, 0);
+    assert.equal(JSON.parse(runGsdTools(['verification', 'grandfather'], tmpDir).output).accepted.length, 0);
+  });
+
+  test('the first phase complete runs the pass and says so in one warning', (t) => {
+    const { tmpDir, dir } = project(t);
+    legacyReport(dir);
+    fs.writeFileSync(path.join(dir, '01-01-PLAN.md'), '# Plan\n');
+    fs.writeFileSync(path.join(dir, '01-01-SUMMARY.md'), '# Summary\n');
+    fs.writeFileSync(path.join(tmpDir, '.planning', 'ROADMAP.md'), '# Roadmap\n\n- [ ] Phase 1: Foo\n\n### Phase 1: Foo\n**Goal:** g\n**Plans:** 1 plans\n');
+    fs.writeFileSync(path.join(tmpDir, '.planning', 'STATE.md'), '# State\n\n**Current Phase:** 01\n**Status:** In progress\n');
+    const r = runGsdTools(['phase', 'complete', '1'], tmpDir);
+    assert.ok(r.success, r.error);
+    assert.ok(JSON.parse(r.output).warnings.some((w) => /1 verification report\(s\) accepted as legacy/.test(w)));
+  });
+});
+
+describe('phase status reads passed_unattested like human_needed (IN-01)', () => {
+  const { phaseStatusFromFacts, PHASE_STATUS } = require('../gsd-core/bin/lib/phase-status.cjs');
+  const facts = (verificationStatus) => ({ planCount: 1, summaryCount: 1, complete: false, verificationStatus });
+  test('both wait on the owner: NEEDS_REVIEW; gaps_found stays EXECUTED', () => {
+    assert.equal(phaseStatusFromFacts(facts('human_needed')), PHASE_STATUS.NEEDS_REVIEW);
+    assert.equal(phaseStatusFromFacts(facts('passed_unattested')), PHASE_STATUS.NEEDS_REVIEW);
+    assert.equal(phaseStatusFromFacts(facts('gaps_found')), PHASE_STATUS.EXECUTED);
   });
 });

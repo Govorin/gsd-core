@@ -1517,15 +1517,48 @@ function openManualItemCount(content: string): number {
   return open;
 }
 
+/** The frontmatter stamp a verifier of the current format writes; the passed_unattested rule applies to stamped reports. */
+const VERIFIER_SCHEMA_KEY = 'verifier_schema';
+const CURRENT_VERIFIER_SCHEMA = 2;
+/** Written by `verification grandfather` onto a pre-stamp report it accepted as it stood. */
+const LEGACY_ATTESTED_KEY = 'legacy_attested';
+/** Written once per project by `verification grandfather`; before it exists no pre-stamp report is judged. */
+const GRANDFATHERED_FILE = '.verification-grandfathered';
+
+/** An archived milestone's phase directory (`milestones/v1.0-phases/<phase>`): its verdicts are history. */
+function isArchivedPhaseDir(phaseDir: string): boolean {
+  return /[\\/]milestones[\\/][^\\/]+-phases$/.test(path.dirname(path.resolve(phaseDir)));
+}
+
+/**
+ * Reports the passed_unattested rule does not judge: archived phases, and pre-stamp reports, which
+ * are read as they always were until `verification grandfather` has run for the project, and after it
+ * only when it accepted them (`legacy_attested`). A stamped report (`verifier_schema: 2`, written by
+ * the verifier) is always judged: a hand edit of its status over open items is caught.
+ */
+function isGraced(phaseDir: string, content: string): boolean {
+  if (isArchivedPhaseDir(phaseDir)) return true;
+  const fm = extractFrontmatter(content) as Record<string, unknown>;
+  if (Number(fm[VERIFIER_SCHEMA_KEY]) >= CURRENT_VERIFIER_SCHEMA) return false;
+  const attested = fm[LEGACY_ATTESTED_KEY];
+  if (attested !== undefined && attested !== null && String(attested) !== '') return true;
+  try {
+    return !fs.existsSync(path.join(resolveProjectRoot(phaseDir), '.planning', GRANDFATHERED_FILE));
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Open manual items of a report that SAYS `passed`, or 0 when the phase's UAT
  * attests them (`evaluateUatPassed`, UAT rows only — the verify-work flow writes
  * `passed` after exactly that check). Lazy require: uat-predicate imports this
  * module for the report reader.
  */
-function unattestedManualItemCount(phaseDir: string, content: string): number {
+function unattestedManualItemCount(phaseDir: string, content: string, opts: { ignoreGrace?: boolean } = {}): number {
   const open = openManualItemCount(content);
   if (open === 0) return 0;
+  if (!opts.ignoreGrace && isGraced(phaseDir, content)) return 0;
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: uat-predicate.cjs requires this module
   const { evaluateUatPassed } = require('./uat-predicate.cjs') as typeof import('./uat-predicate.cjs');
   return evaluateUatPassed(phaseDir, { policy: { uatOnly: true } }).passed ? 0 : open;
@@ -3090,6 +3123,19 @@ const verificationModule = {
   openManualItemCount,
   unattestedManualItemCount,
   auditReportStatus,
+  isArchivedPhaseDir,
+  VERIFIER_SCHEMA_KEY,
+  CURRENT_VERIFIER_SCHEMA,
+  LEGACY_ATTESTED_KEY,
+  GRANDFATHERED_FILE,
+  cmdVerificationDefer: (cwd: string, phase: string | undefined, tokens: string[], raw: boolean): void => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: keeps the reader's load graph small
+    (require('./deferred-verification.cjs') as typeof import('./deferred-verification.cjs')).cmdVerificationDefer(cwd, phase, tokens, raw);
+  },
+  cmdVerificationGrandfather: (cwd: string, tokens: string[], raw: boolean): void => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: legacy-verification.cjs requires this module
+    (require('./legacy-verification.cjs') as typeof import('./legacy-verification.cjs')).cmdVerificationGrandfather(cwd, tokens, raw);
+  },
   selectPhaseVerificationReports,
   listVerificationReports,
   listVerificationReportDefects,

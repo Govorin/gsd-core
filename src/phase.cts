@@ -6813,6 +6813,15 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
   let anyPlanningWrite = false;
 
   let deferredHuman: { reason: string; items: number } | null = null;
+  // First phase.complete after the passed_unattested rule shipped: accept the project's pre-stamp
+  // reports as legacy, once (no-op ever after), so no historical `passed` turns into a gap.
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: legacy-verification.cjs requires verification.cjs
+    const grandfathered = (require('./legacy-verification.cjs') as typeof import('./legacy-verification.cjs')).grandfatherLegacyReports(cwd);
+    if (!grandfathered.already && grandfathered.accepted.length > 0) warnings.push(grandfathered.line);
+  } catch {
+    /* best-effort: an unreadable tree leaves every pre-stamp report unjudged, the safe direction */
+  }
   const verificationBlocked = withPlanningLock(cwd, () => {
     // #3311: completing a phase while a live milestone claim (phase + session)
     // holds a DIFFERENT phase means two sessions are working two phases against
