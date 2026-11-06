@@ -1,12 +1,16 @@
 'use strict';
 
 /**
- * `check decision-coverage-plan` does not block on an unconfirmed `discuss --auto` default (WR-07 / I3).
+ * `check decision-coverage-plan` does not block on an unconfirmed `discuss --auto` default (WR-07, WR-N1, WR-N2).
  *
- * The plan-checker (Dimension 7) treats a decision labelled `[auto] … (recommended default)` as Claude's
- * Discretion, but the blocking gate counted every D-NN as mandatory and knew nothing of the label, so a plan
- * that departed from such a default was blocked by the gate the checker had just excused. The gate now reports
- * those decisions as `advisory`, never in `uncovered`.
+ * The plan-checker (Dimension 7) treats a decision labelled `[auto] (recommended default)` as Claude's Discretion,
+ * but the blocking gate counted every D-NN as mandatory, so a plan that departed from such a default was blocked by
+ * the gate the checker had just excused. The gate now reports those decisions as `advisory`, never in `uncovered`.
+ *
+ * The label lives on the decision's OWN bullet (`modes/auto.md`, write_context). A journal line that merely
+ * mentions an id has no authority over it: the first version of this gate keyed on a mention and let one
+ * `[auto] … "consistent with D-01" …` line demote the owner's D-01. And the inline log line `discuss --auto`
+ * writes carries no D-id at all, so it can never be a source.
  */
 
 const { test, describe, beforeEach, afterEach } = require('node:test');
@@ -25,23 +29,25 @@ function write(dir, rel, content) {
   fs.writeFileSync(p, content);
 }
 
-const PLAN = '---\nphase: 01\nplan: 01\n---\n<objective>\nBuild the thing.\n</objective>\n';
+const PLAN = (body) => `---\nphase: 01\nplan: 01\n---\n<objective>\n${body}\n</objective>\n`;
 
-function context(extra) {
+function context(bullets, after = []) {
   return [
     '# Phase 1: X - Context',
     '',
     '<decisions>',
     '## Implementation Decisions',
     '',
-    '- **D-01:** Owner chose the card layout',
-    '- **D-02:** Use the staging stand instead of prod',
+    ...bullets,
     '',
     '</decisions>',
-    ...extra,
+    ...after,
     '',
   ].join('\n');
 }
+
+// The log line exactly as modes/auto.md writes it: no D-id.
+const AUTO_LOG = '[auto] Layout — Q: "Which layout?" → Selected: "List" (recommended default)';
 
 describe('decision-coverage-plan and the [auto] default label', () => {
   let dir;
@@ -52,9 +58,12 @@ describe('decision-coverage-plan and the [auto] default label', () => {
     return evaluateDecisionCoveragePlan({ projectDir: dir, args: [PHASE, '--context', CTX] });
   }
 
-  test('a labelled decision no plan cites is advisory, not a block', () => {
-    write(dir, CTX, context(['', '[auto] Env — Q: "where to deploy?" → Selected: "D-02 staging stand" (recommended default)']));
-    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN.replace('Build the thing.', 'Build the thing. D-01: card layout.'));
+  test('a decision whose own bullet carries the label, cited by no plan, is advisory and does not block', () => {
+    write(dir, CTX, context([
+      '- **D-01:** Owner chose the card layout',
+      '- **D-02:** Use the staging stand [auto] (recommended default)',
+    ]));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it. D-01: card layout.'));
     const r = run();
     assert.equal(r.block, false);
     assert.equal(r.payload.passed, true);
@@ -63,34 +72,62 @@ describe('decision-coverage-plan and the [auto] default label', () => {
     assert.match(r.payload.message, /Not blocking: D-02 is an unconfirmed \[auto\] default/);
   });
 
-  test('the label may sit on the decision bullet itself', () => {
-    write(dir, CTX, context([]).replace('Use the staging stand instead of prod', 'Use the staging stand [auto] pick (recommended default)'));
-    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN.replace('Build the thing.', 'D-01 card layout.'));
+  test('a line that only MENTIONS an id does not demote the owner decision it names (WR-N1)', () => {
+    write(dir, CTX, context(
+      ['- **D-01:** Owner chose the card layout'],
+      ['', '[auto] Layout — Q: "Which?" → Selected: "list, consistent with D-01" (recommended default)'],
+    ));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it.'));
     const r = run();
-    assert.equal(r.payload.passed, true);
-    assert.deepEqual(r.payload.advisory.map((d) => d.id), ['D-02']);
+    assert.equal(r.block, true);
+    assert.deepEqual(r.payload.uncovered.map((d) => d.id), ['D-01']);
+    assert.equal('advisory' in r.payload, false);
   });
 
-  test('an unlabelled decision no plan cites still blocks, whatever its neighbour carries', () => {
-    write(dir, CTX, context(['', '[auto] Env — Q: "where?" → Selected: "D-02 staging" (recommended default)']));
-    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN);
+  test('one journal line naming D-01 D-02 D-03 weakens none of them (WR-N1)', () => {
+    write(dir, CTX, context(
+      ['- **D-01:** Card layout', '- **D-02:** Dark theme', '- **D-03:** Weekly digest'],
+      ['', '[auto] Misc — Q: "x" → Selected: "see D-01 D-02 D-03" (recommended default)'],
+    ));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it.'));
+    const r = run();
+    assert.equal(r.block, true);
+    assert.deepEqual(r.payload.uncovered.map((d) => d.id), ['D-01', 'D-02', 'D-03']);
+  });
+
+  test('the inline log line auto mode writes (no D-id) is not a source, so an unlabelled decision still blocks (WR-N2)', () => {
+    write(dir, CTX, context(['- **D-01:** List layout'], ['', AUTO_LOG]));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it.'));
+    const r = run();
+    assert.equal(r.block, true);
+    assert.deepEqual(r.payload.uncovered.map((d) => d.id), ['D-01']);
+  });
+
+  test('end to end on the real auto-mode output with the write_context rule: bullet labelled, log line present', () => {
+    write(dir, CTX, context(
+      ['- **D-01:** Owner chose the card layout', '- **D-02:** List layout [auto] (recommended default)'],
+      ['', AUTO_LOG],
+    ));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it. D-01 card layout.'));
+    const r = run();
+    assert.equal(r.block, false);
+    assert.equal(r.payload.passed, true);
+    assert.deepEqual(r.payload.advisory.map((d) => d.id), ['D-02']);
+    assert.deepEqual(r.payload.uncovered, []);
+  });
+
+  test('an unlabelled decision nobody cites still blocks next to a labelled one', () => {
+    write(dir, CTX, context(['- **D-01:** Card layout', '- **D-02:** Staging [auto] (recommended default)']));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it.'));
     const r = run();
     assert.equal(r.block, true);
     assert.deepEqual(r.payload.uncovered.map((d) => d.id), ['D-01']);
     assert.deepEqual(r.payload.advisory.map((d) => d.id), ['D-02']);
   });
 
-  test('a labelled line naming D-021 does not excuse D-02 (id boundary)', () => {
-    write(dir, CTX, context(['', '[auto] Env — Q: "x" → Selected: "D-021 other" (recommended default)']));
-    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN.replace('Build the thing.', 'D-01 card layout.'));
-    const r = run();
-    assert.equal(r.block, true);
-    assert.deepEqual(r.payload.uncovered.map((d) => d.id), ['D-02']);
-  });
-
   test('a labelled decision the plan does cite counts as covered, with no advisory key', () => {
-    write(dir, CTX, context(['', '[auto] Env — Q: "x" → Selected: "D-02 staging" (recommended default)']));
-    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN.replace('Build the thing.', 'D-01 card layout. D-02 staging stand.'));
+    write(dir, CTX, context(['- **D-01:** Card layout', '- **D-02:** Staging [auto] (recommended default)']));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('D-01 card layout. D-02 staging stand.'));
     const r = run();
     assert.equal(r.payload.passed, true);
     assert.equal(r.payload.covered, 2);

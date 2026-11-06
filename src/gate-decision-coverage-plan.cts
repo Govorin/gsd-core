@@ -17,10 +17,9 @@
  * check verb deprecates positionals and the plan-phase workflow passes them.
  */
 
-import { escapeRegex } from './pattern.cjs';
 import { gateVerdict, gateUnreadable, isGateUsageFailure } from './gate-verdict.cjs';
 import type { GateResult } from './gate-verdict.cjs';
-import { statEvidence, readTextEvidence } from './gate-evidence.cjs';
+import { statEvidence } from './gate-evidence.cjs';
 import { partitionPredicateArgs } from './gate-args.cjs';
 import { resolveContainedPath } from './gate-phase-context.cjs';
 import { isDecisionCoverageGateEnabled } from './gate-config.cjs';
@@ -58,23 +57,17 @@ function contextMissingSkip(): GateResult {
 }
 
 /**
- * A decision `discuss --auto` took by default carries the label `[auto] … (recommended default)` (modes/auto.md):
- * on the decision's own text, or on a log line in CONTEXT.md that names its id. Nobody confirmed it, so a plan that
- * departs from it must not be blocked as if it contradicted the owner (plan-checker Dimension 7, I3).
+ * A decision `discuss --auto` took by default is written with the label on the decision's OWN bullet:
+ * `- **D-NN:** … [auto] (recommended default)` (modes/auto.md, write_context). Nobody confirmed it, so a plan
+ * that departs from it must not be blocked as if it contradicted the owner (plan-checker Dimension 7, I3).
+ *
+ * The label is read off the decision's definition only. A journal line elsewhere in CONTEXT.md that merely
+ * MENTIONS an id carries no authority over it: a sentence such as `[auto] … "consistent with D-01" (recommended
+ * default)` must not turn the owner's D-01 into an optional decision.
  */
-const AUTO_LABEL_RE = /\[auto\][^\n]*\(recommended default\)/i;
-function autoDefaultIds(contextPath: string, decisions: readonly { id: string; text: string }[]): Set<string> {
-  // The caller already read this file through loadDecisionExtraction and would have stopped on an unreadable one;
-  // a read that fails here still must not read as "no label", so it is not swallowed into an empty list.
-  const read = readTextEvidence(contextPath);
-  const lines = read.kind === 'found' ? read.value.split(/\r?\n/) : [];
-  const labelled = lines.filter((l) => AUTO_LABEL_RE.test(l));
-  const out = new Set<string>();
-  for (const d of decisions) {
-    const idRe = new RegExp('(^|[^A-Za-z0-9-])' + escapeRegex(d.id) + '(?![0-9])');
-    if (AUTO_LABEL_RE.test(d.text) || labelled.some((l) => idRe.test(l))) out.add(d.id);
-  }
-  return out;
+const AUTO_LABEL_RE = /\[auto\](?:[^\n]*)\(recommended default\)/i;
+function isAutoDefault(decision: { text: string }): boolean {
+  return AUTO_LABEL_RE.test(decision.text);
 }
 
 export function evaluateDecisionCoveragePlan(input: { projectDir: string; args: readonly string[]; deps?: TrackerResolveDeps }): GateResult {
@@ -202,11 +195,10 @@ export function evaluateDecisionCoveragePlan(input: { projectDir: string; args: 
   const sections = planContents.value.map((c, i) => extractPlanDesignatedSections(c) + (tracker.value.bodies[i] ? '\n' + tracker.value.bodies[i] : ''));
   const uncovered: UncoveredItem[] = [];
   const advisory: UncoveredItem[] = [];
-  const autoDefaults = autoDefaultIds(contextPath, decisions);
   let covered = 0;
   for (const decision of decisions) {
     if (sections.some((section) => decisionMentioned(section, decision))) covered++;
-    else if (autoDefaults.has(decision.id)) advisory.push({ id: decision.id, text: decision.text, category: decision.category });
+    else if (isAutoDefault(decision)) advisory.push({ id: decision.id, text: decision.text, category: decision.category });
     else uncovered.push({ id: decision.id, text: decision.text, category: decision.category });
   }
 

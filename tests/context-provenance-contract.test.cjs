@@ -37,7 +37,15 @@ describe('the label the checker reads is the label auto mode writes', () => {
 
   test('the checker names both halves of that label', () => {
     const dim = section(CHECKER, '## Dimension 7: Context Compliance', '## Dimension 7b');
-    assert.match(dim, /`\[auto\] … \(recommended default\)`/);
+    assert.match(dim, /own bullet ends `\[auto\] \(recommended default\)`/);
+    assert.doesNotMatch(dim, /in CONTEXT\.md or DISCUSSION-LOG\.md/);
+  });
+
+  test('auto.md writes the label on the decision bullet itself, which is where the checker and the gate read it (WR-N2)', () => {
+    const wc = section(AUTO, '- **`write_context`**:', '- After all areas are auto-resolved');
+    assert.match(wc, /`- \*\*D-NN:\*\* <decision> \[auto\] \(recommended default\)`/);
+    assert.match(wc, /The inline log line above has no D-id and is not\s+a source/);
+    assert.match(wc, /`check decision-coverage-plan` gate read the label off the decision's\s+bullet only/);
   });
 });
 

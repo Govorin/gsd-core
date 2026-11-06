@@ -27,6 +27,10 @@ Apply response_language to all user-facing prose — narration between tool call
   ```
   [auto] [Area] — Q: "[question text]" → Selected: "[chosen option]" (recommended default)
   ```
+- **`write_context`**: a decision recorded from an auto-selected choice is written with the label **on its own
+  bullet**: `- **D-NN:** <decision> [auto] (recommended default)`. The inline log line above has no D-id and is not
+  a source: plan-checker Dimension 7 and the `check decision-coverage-plan` gate read the label off the decision's
+  bullet only, so a decision the owner confirmed (no label) stays binding and an unconfirmed default does not.
 - After all areas are auto-resolved, skip the "Explore more gray areas"
   prompt and proceed directly to `write_context`.
 - After `write_context`, **auto-advance** to plan-phase via `modes/chain.md`.
