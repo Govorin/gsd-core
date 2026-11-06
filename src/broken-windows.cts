@@ -1271,7 +1271,14 @@ export function cmdWindowsStatus(cwd: string, opts: { raw?: boolean } = {}): voi
     );
   }
   void opts; // status output is JSON in both human and raw modes (single shape)
-  emit({ ok: true, ledger });
+  // The milestone the writer would stamp on an entry recorded now: the SAME resolution (STATE.md first, ROADMAP
+  // fallback) `windows append` uses, so a reader comparing an entry's `milestone` with it cannot disagree with the
+  // writer about what "current" means (the planner's carried-findings read relies on this).
+  const current_milestone = workstreamInventory.readCurrentMilestoneVersion(
+    path.join(cwd, '.planning', 'STATE.md'),
+    path.join(cwd, '.planning', 'ROADMAP.md'),
+  );
+  emit({ ok: true, ledger, current_milestone });
 }
 
 /** `gsd-tools windows append --kind K --phase N [--file F] [--line L] --description D`. */

@@ -13,9 +13,13 @@ Two sources, both existing records (load the `gsd_run` resolver first, as the ag
 1. **The cross-phase register** (`.planning/WINDOWS.md`). Window reviews record their surviving Critical/Warning
    findings here (`kind: deviation`, via `review window-deferred`); the executor records stubs, skipped tests and
    unmet truths. Keep an entry only if **all** hold: it is unresolved (`open`, or `deferred` once the register has
-   that status), it belongs to the **current milestone** (`milestone` equals `milestone_version` of
-   `gsd_run query init.milestone-op`; an entry recorded before the field existed has none and is skipped, not
-   guessed at), and `kind` is not `lint-warning` (lint noise is not a promise). Show at most 25, newest first.
+   that status), it belongs to the **current milestone** (`milestone` equals the `current_milestone` that `windows status`
+   prints — the writer's own resolution, STATE.md first and ROADMAP fallback; never compare against another source
+   such as `init.milestone-op`, which resolves differently and silently empties the list when they disagree), and `kind` is not `lint-warning` (lint noise is not a promise). Show at most 25, newest first.
+   Two cases are not silent skips: when `current_milestone` is null nothing can be compared, so the milestone
+   filter is not applied; and an entry whose own `milestone` is null (recorded when STATE.md had no `milestone:`
+   field) but whose `phase` is this phase is kept and graded INFO "milestone unknown" — it may be a promise of this
+   phase, and dropping it unseen is the failure this reference exists to end.
    An entry's `phase` is this phase's number for entries the executor recorded and a window's name for window
    reviews, so compare it to this phase's number and treat any other value as "not this phase" (below).
 2. **This phase's review disposition.** `${PHASE_DIR}/*-REVIEW-DISPOSITION.md`, when it exists: rows
@@ -45,7 +49,8 @@ gsd_run windows list --status open,deferred --severity critical,warning --raw   
 (`--status all` to include resolved; unresolved are the default). `--severity critical,warning` is what carries into
 plans: Info entries stay in the register, including `deferred` ones, and are not dragged into a plan. `phase` is
 normalised to one form (`3` and `03` are the same phase), so compare it to this phase's number directly. Then keep the
-milestone and `kind != lint-warning` filters, which `windows list` does not apply for you, and read **Critical from the entry's own `severity`** as well as
+milestone and `kind != lint-warning` filters, which `windows list` does not apply for you (take the current
+milestone from `windows status`'s `current_milestone`, the writer's resolver, not a third source), and read **Critical from the entry's own `severity`** as well as
 from disposition rows. A `deferred` entry carries a `reason`; the fingerprint `wr:<10hex>` is how a plan row names
 it. Nothing else in this file changes.
 
@@ -76,6 +81,7 @@ not handled — silence is the failure this reference exists to end.
 | Any other open entry or row of this phase | WARNING (`dimension: review_incorporation`) |
 | An entry of **another phase** or window, or a `deferred` entry that already carries its `reason` | INFO |
 | A `deferred` entry with **no** reason | INFO, naming the register line to fix |
+| An entry of this phase whose `milestone` is null | INFO "milestone unknown" |
 
 Only a finding of *this* phase can force a revision: a WARNING for something the planner of this phase never saw
 would loop the revision cycle (up to 3 iterations) on a row it cannot honestly answer. The checker also

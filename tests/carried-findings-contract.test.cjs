@@ -60,6 +60,24 @@ describe('the register read the reference instructs is the real CLI surface', ()
     assert.equal(open[0].kind, 'deviation');
   });
 
+  test('`windows status` prints current_milestone from the writer\'s own resolver, so entry.milestone and it always agree (WR-N3)', () => {
+    fs.writeFileSync(path.join(tmpDir, '.planning', 'STATE.md'), '---\nmilestone: v2.0\n---\n# State\n');
+    const added = runGsdTools(['windows', 'append', '--kind', 'deviation', '--phase', '03', '--description', 'stub', '--raw'], tmpDir);
+    assert.ok(added.success, `windows append failed: ${added.error}`);
+    const body = JSON.parse(runGsdTools(['windows', 'status', '--raw'], tmpDir).output);
+    assert.equal(body.current_milestone, 'v2.0');
+    assert.equal(body.ledger.entries[0].milestone, body.current_milestone);
+  });
+
+  test('when STATE.md has no milestone field the entry is stamped null and current_milestone is null, not a guess (WR-N3)', () => {
+    fs.writeFileSync(path.join(tmpDir, '.planning', 'STATE.md'), '# State\n\n**Milestone:** v2.0\n');
+    const added = runGsdTools(['windows', 'append', '--kind', 'deviation', '--phase', '03', '--description', 'stub', '--raw'], tmpDir);
+    assert.ok(added.success, `windows append failed: ${added.error}`);
+    const body = JSON.parse(runGsdTools(['windows', 'status', '--raw'], tmpDir).output);
+    assert.equal(body.current_milestone, null);
+    assert.equal(body.ledger.entries[0].milestone ?? null, null);
+  });
+
   test('an absent ledger reads as no entries, which the reference treats as the normal case', () => {
     const status = runGsdTools(['windows', 'status', '--raw'], tmpDir);
     assert.ok(status.success, `windows status failed: ${status.error}`);
@@ -93,6 +111,13 @@ describe('the reference names both sources and the answer shape', () => {
     assert.match(step, /`3` and `03` are the same phase/);
     assert.match(step, /severity, fingerprint, file, line, description, status, outcome, reason, milestone/);
     assert.match(step, /Nothing else in this file changes\./);
+  });
+
+  test('the milestone filter uses the writer\'s resolver and a null milestone is graded, never silently dropped (WR-N3)', () => {
+    assert.match(REFERENCE, /equals the `current_milestone` that `windows status`\s+prints — the writer's own resolution/);
+    assert.match(REFERENCE, /never compare against another source\s+such as `init\.milestone-op`/);
+    assert.match(REFERENCE, /when `current_milestone` is null nothing can be compared, so the milestone\s+filter is not applied/);
+    assert.match(REFERENCE, /\| An entry of this phase whose `milestone` is null \| INFO "milestone unknown" \|/);
   });
 
   test('with line C, Critical is read from the entry severity as well as from disposition rows', () => {
