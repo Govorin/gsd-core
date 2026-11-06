@@ -18,6 +18,7 @@
  */
 
 import fs from 'node:fs';
+import { escapeRegex } from './pattern.cjs';
 import { gateVerdict, gateUnreadable, isGateUsageFailure } from './gate-verdict.cjs';
 import type { GateResult } from './gate-verdict.cjs';
 import { statEvidence } from './gate-evidence.cjs';
@@ -69,7 +70,7 @@ function autoDefaultIds(contextPath: string, decisions: readonly { id: string; t
   const labelled = lines.filter((l) => AUTO_LABEL_RE.test(l));
   const out = new Set<string>();
   for (const d of decisions) {
-    const idRe = new RegExp('(^|[^A-Za-z0-9-])' + d.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![0-9])');
+    const idRe = new RegExp('(^|[^A-Za-z0-9-])' + escapeRegex(d.id) + '(?![0-9])');
     if (AUTO_LABEL_RE.test(d.text) || labelled.some((l) => idRe.test(l))) out.add(d.id);
   }
   return out;
