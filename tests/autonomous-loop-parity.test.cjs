@@ -23,7 +23,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { cleanup, createTempGitProject, runGsdTools } = require('./helpers.cjs');
-const { runNode } = require('./helpers/process-seam.cjs');
+const { runNode, runGit } = require('./helpers/process-seam.cjs');
 const { PROBE_TIMEOUT_MS } = require('./helpers/timeouts.cjs');
 
 const ROOT = path.join(__dirname, '..');
@@ -81,14 +81,89 @@ describe('autonomous reaches the points of the manual path', () => {
     assert.match(fix, /before step 5\.8 and before the next wave starts/);
   });
 
-  test('the wave fix reads a fresh REVIEW.md only: it brackets the review and skips when nothing was written', () => {
-    const fix = read('execute-phase', 'steps', 'wave-review-fix.md');
-    assert.match(fix, /\*\*Before\*\* dispatching/);
-    assert.match(fix, /wave-review-before/);
-    assert.match(fix, /unchanged the review wrote nothing/);
-    assert.match(fix, /do not fix it again/);
-    // step 5.75 sends the model to the bracket BEFORE the review is dispatched, not after
-    assert.match(executePhase, /\*\*Before dispatching it\*\*, read and follow `execute-phase\/steps\/wave-review-fix\.md`/);
+  describe('the wave fix runs the real before/after snippets, each in its own bash process', () => {
+    const { splitLines } = require('../gsd-core/bin/lib/text-lines.cjs');
+    const stepFile = path.join(WORKFLOWS, 'execute-phase', 'steps', 'wave-review-fix.md');
+
+    function snippet(name) {
+      const out = [];
+      let current = null;
+      for (const line of splitLines(fs.readFileSync(stepFile, 'utf8'))) {
+        const t = line.trim();
+        if (t === `# gsd-handoff:begin ${name}`) current = [];
+        else if (t === `# gsd-handoff:end ${name}`) { out.push(current.join('\n')); current = null; } else if (current) current.push(line);
+      }
+      assert.equal(out.length, 1, `exactly one ${name} snippet`);
+      return out[0];
+    }
+
+    /** One bash process per call, so no shell variable can carry from the before block to the after block. */
+    function bash(script, cwd) {
+      const r = runNode(['-e', 'const {spawnSync}=require("node:child_process");const r=spawnSync("bash",["-c",process.argv[1]],{encoding:"utf8"});process.stdout.write(r.stdout);process.stderr.write(r.stderr);process.exit(r.status)', script], { cwd, timeoutMs: PROBE_TIMEOUT_MS });
+      assert.equal(r.exitCode, 0, r.stderr);
+      return r.stdout.trim();
+    }
+
+    const REVIEW = '---\nstatus: issues_found\nfindings:\n  critical: 1\n  warning: 0\n---\n# Review\n';
+
+    function fixture(t, { commitDocs }) {
+      const dir = createTempGitProject();
+      t.after(() => cleanup(dir));
+      const phaseDir = path.join(dir, '.planning', 'phases', '01-a');
+      fs.mkdirSync(phaseDir, { recursive: true });
+      // commit_docs: false means nothing under .planning/ is ever committed
+      if (!commitDocs) fs.writeFileSync(path.join(dir, '.gitignore'), '.planning/\n');
+      const run = (extra) => bash(`PHASE_DIR=${phaseDir}\n${extra}`, dir);
+      const before = () => run(snippet('wave-review-before'));
+      const after = () => run(snippet('wave-review-after')).split('=')[1];
+      return { dir, phaseDir, before, after, review: path.join(phaseDir, '01-REVIEW.md') };
+    }
+
+    for (const [label, commitDocs] of [['committed REVIEW.md', true], ['uncommitted REVIEW.md (commit_docs: false, ignored .planning/)', false]]) {
+      test(`${label}: a review written during the wave is fixed`, (t) => {
+        const f = fixture(t, { commitDocs });
+        f.before();
+        fs.writeFileSync(f.review, REVIEW);
+        if (commitDocs) {
+          runGit(['add', '-A'], { cwd: f.dir });
+          runGit(['-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '-qm', 'r'], { cwd: f.dir });
+        }
+        assert.equal(f.after(), 'fix');
+      });
+
+      test(`${label}: an unchanged REVIEW.md (the review wrote nothing) is skipped`, (t) => {
+        const f = fixture(t, { commitDocs });
+        fs.writeFileSync(f.review, REVIEW);
+        f.before();
+        assert.equal(f.after(), 'skip-unchanged');
+      });
+
+      test(`${label}: a rewritten REVIEW.md is fixed`, (t) => {
+        const f = fixture(t, { commitDocs });
+        fs.writeFileSync(f.review, REVIEW);
+        f.before();
+        fs.writeFileSync(f.review, REVIEW.replace('critical: 1', 'critical: 2'));
+        assert.equal(f.after(), 'fix');
+      });
+    }
+
+    test('no REVIEW.md after the review is skipped', (t) => {
+      const f = fixture(t, { commitDocs: false });
+      f.before();
+      assert.equal(f.after(), 'skip-empty');
+    });
+
+    test('an empty REVIEW.md is skipped, even though its fingerprint moved', (t) => {
+      const f = fixture(t, { commitDocs: false });
+      fs.writeFileSync(f.review, REVIEW);
+      f.before();
+      fs.writeFileSync(f.review, '');
+      assert.equal(f.after(), 'skip-empty');
+    });
+
+    test('step 5.75 sends the model to the bracket BEFORE the review is dispatched, not after', () => {
+      assert.match(executePhase, /\*\*Before dispatching it\*\*, read and follow `execute-phase\/steps\/wave-review-fix\.md`/);
+    });
   });
 
   test('the phase-end review reads the whole phase when waves are reviewed too', () => {
@@ -96,6 +171,10 @@ describe('autonomous reaches the points of the manual path', () => {
     const review = read('code-review.md');
     assert.match(review, /WHOLE_PHASE=\$\(_ir "r\.flags\.wholePhase"\)/);
     assert.match(review, /"\$WHOLE_PHASE" = "true" \] && .*config-get workflow\.code_review_point.*= "execute:wave:post" \]; then LAST_REVIEW_COMMIT=""/);
+  });
+
+  test('autonomous 3c.5 passes --whole-phase too, so a failed in-phase review never leaves it a narrow delta', () => {
+    assert.match(stepBody(autonomous, 'execute_phase'), /Skill\(skill="gsd-\$\{ref\.skill\}", args="\$\{PHASE_NUM\} --whole-phase"\)/);
   });
 
   test('--whole-phase parses; absent it is false', () => {
