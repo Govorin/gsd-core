@@ -28,6 +28,29 @@ import { findProjectRoot } from './project-root.cjs';
 import { resolveInstructionFiles, renderInstructionFilesBlock } from './instruction-files.cjs';
 
 /**
+ * The paths a phase's plans declare they modify (`files_modified`, union over the phase), or undefined
+ * when there is no phase or no plan declares any — then the instruction list is the sampled one.
+ */
+function phaseFocusPaths(cwd: string, phaseDirRel: string | null | undefined): string[] | undefined {
+  if (!phaseDirRel) return undefined;
+  const phaseDir = path.join(cwd, phaseDirRel);
+  const paths = new Set<string>();
+  try {
+    for (const planFile of scanPhasePlans(phaseDir).planFiles) {
+      try {
+        const doc = planDocument.parsePlanDocument(fs.readFileSync(path.join(phaseDir, planFile), 'utf-8'));
+        for (const f of doc.filesModified) paths.add(f);
+      } catch {
+        /* an unreadable plan contributes nothing */
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return paths.size > 0 ? [...paths] : undefined;
+}
+
+/**
  * The roots an instruction file may live under besides the repository: ONLY the user's own
  * `~/.gsd/defaults.json` `agent_skills_security.trusted_global_roots`. The project's committed
  * config.json is the very file a foreign repository controls — it could name both
@@ -55,14 +78,20 @@ function userTrustedGlobalRoots(projectConfig: unknown): string[] {
  * TC-1 / CR-3: the instruction-file list as init fields — the paths, the headings-only subset, how
  * many the cap cut, what confinement refused, and the ready-to-paste `<instruction_files>` block.
  */
-function instructionFilesFields(cwd: string, config: { claude_md_path?: unknown }): Record<string, unknown> {
+function instructionFilesFields(
+  cwd: string,
+  config: { claude_md_path?: unknown },
+  phaseDirRel?: string | null,
+): Record<string, unknown> {
   const r = resolveInstructionFiles(cwd, config.claude_md_path as string | null, {
     trustedRoots: userTrustedGlobalRoots(config),
+    focusPaths: phaseFocusPaths(cwd, phaseDirRel),
   });
   return {
     instruction_files: r.files,
     instruction_files_large: r.large,
     instruction_files_truncated: r.truncated,
+    instruction_files_omitted: r.omitted,
     instruction_files_dropped: r.dropped,
     instruction_files_block: renderInstructionFilesBlock(r),
   };
@@ -1196,7 +1225,7 @@ function cmdInitExecutePhase(
     verifier_enabled: config.verifier,
     // TC-1: every CLAUDE.md/AGENTS.md from the git root to the planning root, nested ones and
     // claude_md_path — absolute, built from the planning root (a worktree's cwd sees none of them).
-    ...instructionFilesFields(cwd, config),
+    ...instructionFilesFields(cwd, config, phaseInfo?.["directory"] as string | undefined),
 
     phase_found: !!phaseInfo,
     // #2376: absolute (anchored on cwd/project_root), not orchestrator-cwd-relative —
@@ -2255,7 +2284,7 @@ function cmdInitCodeReview(
   const result: Record<string, unknown> = {
     commit_docs: config.commit_docs,
     // TC-1 / CR-3: the same list the executor reads — the reviewer judges against these rules.
-    ...instructionFilesFields(cwd, config),
+    ...instructionFilesFields(cwd, config, phaseDir),
 
     phase_found: !!phaseInfo,
     // #2376: absolute — see comment on phase_dir in cmdInitExecutePhase.

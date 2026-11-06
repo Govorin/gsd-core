@@ -19,6 +19,12 @@
  * CLAUDE.md) take one place. A file over `INSTRUCTION_FILE_LARGE_BYTES` is listed but marked
  * `large`: read its headings only (an AGENTS.md can be 100 KB+).
  *
+ * When the paths a plan touches are known (`focusPaths`: its `files_modified`), the nested part is
+ * NOT a depth-ordered sample of the repo: only the instruction files on the way from the root to the
+ * directory of each such path are listed (`apps/web/CLAUDE.md` for a file under `apps/web`), and
+ * every other nested file is counted in `omitted`. The block then costs what the plan touches, not
+ * what the monorepo holds. Unknown paths (init without a plan) keep the depth-ordered, capped list.
+ *
  * The cap never cuts silently: `truncated` is the number of valid files left out.
  *
  * Pure filesystem reads, no config access: the caller passes `claude_md_path` and the trusted roots.
@@ -57,6 +63,8 @@ export interface InstructionFilesResult {
   large: string[];
   /** Valid files the cap left out. */
   truncated: number;
+  /** Valid nested files deliberately not listed because they are off the plan's paths (0 when the paths are unknown). */
+  omitted: number;
   /** Candidates refused by the confinement check. */
   dropped: DroppedInstructionFile[];
 }
@@ -68,6 +76,8 @@ export interface InstructionFilesOptions {
   warn?: (message: string) => void;
   /** Cap override (tests). */
   max?: number;
+  /** Paths the plan touches (`files_modified`), relative to the root or absolute; globs name their static prefix. */
+  focusPaths?: readonly string[];
 }
 
 function isFile(p: string): boolean {
@@ -133,13 +143,39 @@ function nestedFiles(root: string): string[] {
   return found.map((f) => f.file);
 }
 
+/**
+ * The directories strictly below `root` on the way to each focus path, ordered by depth then path;
+ * null when no usable focus path is given (unknown paths — the caller falls back to the sampled list).
+ * A glob names its static prefix (`apps/web/src/**`/`*.ts` -> `apps/web/src`); paths outside the root
+ * are ignored.
+ */
+function focusDirectories(root: string, focusPaths: readonly string[] | undefined): string[] | null {
+  if (!focusPaths || focusPaths.length === 0) return null;
+  const dirs = new Set<string>();
+  let usable = 0;
+  for (const raw of focusPaths) {
+    if (typeof raw !== 'string' || raw.trim() === '') continue;
+    const abs = path.resolve(root, raw.trim());
+    const rel = path.relative(root, abs);
+    if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    usable += 1;
+    const parts = toPosix(rel).split('/');
+    const glob = parts.findIndex((part) => /[*?[{]/.test(part));
+    const dirParts = glob >= 0 ? parts.slice(0, glob) : isDir(abs) ? parts : parts.slice(0, -1);
+    for (let i = 1; i <= dirParts.length; i += 1) dirs.add(path.join(root, ...dirParts.slice(0, i)));
+  }
+  if (usable === 0) return null;
+  const depth = (d: string): number => path.relative(root, d).split(path.sep).length;
+  return [...dirs].sort((a, b) => depth(a) - depth(b) || (a < b ? -1 : a > b ? 1 : 0));
+}
+
 export function resolveInstructionFiles(
   planningRoot: string,
   claudeMdPath?: string | null,
   options: InstructionFilesOptions = {},
 ): InstructionFilesResult {
   const root = path.resolve(planningRoot);
-  const empty: InstructionFilesResult = { files: [], large: [], truncated: 0, dropped: [] };
+  const empty: InstructionFilesResult = { files: [], large: [], truncated: 0, omitted: 0, dropped: [] };
   if (!isDir(root)) return empty;
 
   const max = options.max ?? INSTRUCTION_FILES_MAX;
@@ -173,7 +209,20 @@ export function resolveInstructionFiles(
     const configured = path.resolve(root, claudeMdPath);
     if (isFile(configured)) consider(configured);
   }
-  for (const file of nestedFiles(root)) consider(file);
+  const focusDirs = focusDirectories(root, options.focusPaths);
+  let omitted = 0;
+  if (focusDirs === null) {
+    for (const file of nestedFiles(root)) consider(file);
+  } else {
+    for (const dir of focusDirs) for (const file of instructionFilesIn(dir)) consider(file);
+    const quiet = new Set<string>();
+    for (const file of nestedFiles(root)) {
+      const inside = tryWithinRoot(file, boundary, PathAcceptance.AbsoluteInsideRoot);
+      if (inside === null || seen.has(inside) || quiet.has(inside)) continue;
+      quiet.add(inside);
+      omitted += 1;
+    }
+  }
 
   const files = valid.slice(0, max);
   const large = files.filter((f) => {
@@ -183,7 +232,7 @@ export function resolveInstructionFiles(
       return false;
     }
   });
-  return { files, large, truncated: reachable - files.length, dropped };
+  return { files, large, truncated: reachable - files.length, omitted, dropped };
 }
 
 /** Absolute, posix-separated, de-duplicated, confined instruction file paths for `planningRoot`. */
@@ -203,6 +252,7 @@ export function renderInstructionFilesBlock(result: InstructionFilesResult): str
   if (result.files.length === 0) return '';
   const largeSet = new Set(result.large);
   const lines = result.files.map((f) => (largeSet.has(f) ? `- ${f} (large: read headings only)` : `- ${f}`));
+  if (result.omitted > 0) lines.push(`- (${result.omitted} more instruction file(s) elsewhere in the repo are not listed: they are outside the paths this plan modifies)`);
   if (result.truncated > 0) lines.push(`- (${result.truncated} more instruction file(s) not listed — the list is capped at ${INSTRUCTION_FILES_MAX})`);
   return `<instruction_files>\nRead every file below; follow them as project rules.\n${lines.join('\n')}\n</instruction_files>`;
 }

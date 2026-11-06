@@ -96,6 +96,115 @@ afterEach(() => {
   while (toClean.length) cleanup(toClean.pop());
 });
 
+describe('known plan paths: the list is the instruction files ON those paths (WR-01, second round)', () => {
+  let root;
+  beforeEach(() => {
+    root = fs.realpathSync(createTempDir('gsd-instr-focus-'));
+  });
+  afterEach(() => cleanup(root));
+  const abs = (rel) => path.join(root, rel).split(path.sep).join('/');
+
+  test('reviewer repro: 24 services + apps/web — the plan in apps/web keeps apps/web, drops every svc*', () => {
+    const top = put(root, 'CLAUDE.md');
+    for (let i = 0; i < INSTRUCTION_FILES_MAX; i += 1) put(root, `svc${String(i).padStart(2, '0')}/CLAUDE.md`);
+    const web = put(root, 'apps/web/CLAUDE.md');
+    // without paths the depth-ordered sample loses apps/web — the defect
+    assert.ok(!resolveInstructionFiles(root).files.includes(web));
+    const r = resolveInstructionFiles(root, null, { focusPaths: ['apps/web/src/page.ts'] });
+    assert.deepEqual(r.files, [top, web]);
+    assert.equal(r.omitted, INSTRUCTION_FILES_MAX);
+    assert.equal(r.truncated, 0);
+  });
+
+  test('30-app monorepo, plan in apps/zeta: apps/zeta/CLAUDE.md is listed, the other 30 are only counted', () => {
+    const top = put(root, 'CLAUDE.md');
+    for (let i = 0; i < 30; i += 1) put(root, `apps/a${String(i).padStart(2, '0')}/CLAUDE.md`);
+    const zeta = put(root, 'apps/zeta/CLAUDE.md');
+    const r = resolveInstructionFiles(root, null, { focusPaths: ['apps/zeta/src/main.rs'] });
+    assert.deepEqual(r.files, [top, zeta]);
+    assert.equal(r.omitted, 30);
+  });
+
+  test('the cost of the block does not grow with the number of apps', () => {
+    put(root, 'CLAUDE.md');
+    put(root, 'apps/web/CLAUDE.md');
+    const sizes = [];
+    for (const n of [5, 50, 200]) {
+      for (let i = 0; i < n; i += 1) put(root, `svc/s${String(i).padStart(3, '0')}/CLAUDE.md`);
+      const r = resolveInstructionFiles(root, null, { focusPaths: ['apps/web/x.ts'] });
+      sizes.push(r.files.length);
+      assert.equal(r.omitted, n);
+    }
+    assert.deepEqual(sizes, [2, 2, 2]);
+  });
+
+  test('instruction files on the way down are all listed, shallowest first; claude_md_path stays in', () => {
+    const top = put(root, 'CLAUDE.md');
+    const rules = put(root, 'rules-dir/RULES.md');
+    const pkg = put(root, 'packages/CLAUDE.md');
+    const ui = put(root, 'packages/ui/CLAUDE.md');
+    put(root, 'packages/other/CLAUDE.md');
+    const r = resolveInstructionFiles(root, './rules-dir/RULES.md', { focusPaths: ['packages/ui/lib/a.ts'] });
+    assert.deepEqual(r.files, [top, rules, pkg, ui]);
+    assert.equal(r.omitted, 1);
+  });
+
+  test('globs name their static prefix, a directory is itself, an out-of-root path is ignored', () => {
+    put(root, 'apps/web/CLAUDE.md');
+    put(root, 'apps/web/src/CLAUDE.md');
+    put(root, 'apps/api/CLAUDE.md');
+    const glob = resolveInstructionFiles(root, null, { focusPaths: ['apps/web/src/**/*.ts'] });
+    assert.deepEqual(glob.files, [abs('apps/web/CLAUDE.md'), abs('apps/web/src/CLAUDE.md')]);
+    const dir = resolveInstructionFiles(root, null, { focusPaths: ['apps/api'] });
+    assert.deepEqual(dir.files, [abs('apps/api/CLAUDE.md')]);
+    const outside = resolveInstructionFiles(root, null, { focusPaths: ['../elsewhere/x.ts'] });
+    assert.equal(outside.omitted, 0, 'no usable path: the sampled list, nothing omitted');
+    assert.equal(outside.files.length, 3);
+  });
+
+  test('a path at the repository root narrows to the ancestors only', () => {
+    const top = put(root, 'CLAUDE.md');
+    put(root, 'apps/web/CLAUDE.md');
+    const r = resolveInstructionFiles(root, null, { focusPaths: ['package.json'] });
+    assert.deepEqual(r.files, [top]);
+    assert.equal(r.omitted, 1);
+  });
+
+  test('the block names the omitted count', () => {
+    put(root, 'CLAUDE.md');
+    put(root, 'apps/web/CLAUDE.md');
+    put(root, 'apps/api/CLAUDE.md');
+    const block = renderInstructionFilesBlock(resolveInstructionFiles(root, null, { focusPaths: ['apps/web/a.ts'] }));
+    assert.ok(block.includes('1 more instruction file(s) elsewhere in the repo'));
+  });
+
+  test('init: a phase whose plan declares files_modified lists the instruction files of those paths only', () => {
+    const project = projectWithPhase();
+    t_cleanup(project);
+    seedPhase(project, '03-api', {
+      '03-01-PLAN.md': '---\nfiles_modified:\n  - apps/web/src/page.ts\n---\n# Plan\n',
+    });
+    put(project, 'apps/web/CLAUDE.md');
+    put(project, 'apps/other/CLAUDE.md');
+    put(project, 'svc1/CLAUDE.md');
+    const out = JSON.parse(runGsdTools('init execute-phase 03', project).output);
+    assert.deepEqual(out.instruction_files.map((f) => path.basename(path.dirname(f))), ['web']);
+    assert.equal(out.instruction_files_omitted, 2);
+    const review = JSON.parse(runGsdTools('init code-review 03', project).output);
+    assert.equal(review.instruction_files_omitted, 2);
+  });
+
+  test('init without declared paths keeps the sampled list (nothing omitted)', () => {
+    const project = projectWithPhase();
+    t_cleanup(project);
+    put(project, 'apps/web/CLAUDE.md');
+    put(project, 'svc1/CLAUDE.md');
+    const out = JSON.parse(runGsdTools('init execute-phase 03', project).output);
+    assert.equal(out.instruction_files.length, 2);
+    assert.equal(out.instruction_files_omitted, 0);
+  });
+});
+
 describe('AGENTS.md: one place per file, headings only when large (WR-04)', () => {
   let root;
   beforeEach(() => {
