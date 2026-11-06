@@ -10,9 +10,14 @@
  *
  * Exports are read by the existing parser (`exportedNames`, src/code-graph.cts) for TS/JS, with the
  * re-exports taken out: `export { X } from './x'` and `export * from './x'` add a way to reach a name
- * that exists, never a new one. Rust (`pub struct|enum|trait|union|type`, and a top-level
- * `pub fn`) has its own recognizer here. Every other language is not read — an absence of findings
- * for it means "not measured", and `exportLangOf` is how a caller tells the two apart.
+ * that exists, never a new one. The keys of a `module.exports = { … }` / `export = { … }` object are
+ * not declarations and are not counted. Rust has its own scanner: a public `struct|enum|trait|union|type`
+ * or `fn` at module level (the file's, or a `pub mod` inline), never inside an impl, a function body,
+ * a private module or `#[cfg(test)]`. Every other language is not read — `exportLangOf` and
+ * `isUnparsedCode` tell "not measured" from "clean".
+ *
+ * Known boundary (TS/JS): `export const { a, b } = obj` (destructuring) declares names this parser
+ * does not list; a name declared only that way is not seen.
  *
  * Not census material: tests and fixtures, declaration files (`*.d.ts` describe a shape, they do
  * not create it), build output, and the planning tree.
@@ -36,16 +41,20 @@ export interface AddedExport extends ExportedSymbol {
 }
 
 export interface UndeclaredExport extends AddedExport {
-  /** The plan declares this file's path (a new file) but not this name. */
+  /** The plan declares this file's path (a new file) but not this name. A fact, never a suppression. */
   fileDeclared: boolean;
+  /** The plan's own text told the executor to reuse this name, and the change exports it anew. */
+  plannedReuse: boolean;
   /** Other files of the same change that add the same name — the copy signature. */
   duplicateIn: string[];
 }
 
 export interface DeclaredArtifacts {
-  /** Every identifier the section spells (`Class.method` yields both halves). */
+  /** Names the section declares: backticked tokens and the first column of a table, minus reuse lines. */
   identifiers: ReadonlySet<string>;
-  /** Every path-looking token the section spells, `./`-stripped. */
+  /** Names the section mentions on a line that says not to create them (reuse / existing / do not). */
+  reuse: ReadonlySet<string>;
+  /** Every declared path, `./`-stripped. */
   paths: readonly string[];
 }
 
@@ -55,6 +64,16 @@ const RUST_EXT = '.rs';
 export function exportLangOf(file: string): ExportLang | null {
   if (path.extname(file).toLowerCase() === RUST_EXT) return 'rust';
   return languageOf(file) === 'ts' ? 'ts' : null;
+}
+
+const UNPARSED_CODE_EXT: ReadonlySet<string> = new Set([
+  '.py', '.pyi', '.go', '.java', '.kt', '.kts', '.scala', '.groovy', '.cs', '.fs', '.swift', '.m', '.mm',
+  '.c', '.h', '.cc', '.cpp', '.cxx', '.hpp', '.hh', '.rb', '.php', '.dart', '.ex', '.exs', '.erl', '.lua', '.zig',
+]);
+
+/** A source file in a code language the census has no parser for: "not measured", unlike a `.md` or `.json`. */
+export function isUnparsedCode(file: string): boolean {
+  return UNPARSED_CODE_EXT.has(path.extname(file).toLowerCase()) && !NON_CENSUS_DIR_RE.test(file.replace(/\\/g, '/'));
 }
 
 const DECLARATION_FILE_RE = /\.d\.[cm]?ts$/i;
@@ -73,35 +92,158 @@ export function isCensusPath(file: string): boolean {
 
 const REEXPORT_FROM_RE = /(?<![\w$.])export\s+(?:type\s+)?(?:\{[^}]*\}|\*(?:\s*as\s+[\w$]+)?)\s*from\b[^;\n]*/g;
 const TYPE_DECL_RE = /(?<![\w$.])export\s+(?:declare\s+)?(?:abstract\s+)?(?:interface|type(?!\s*\{)|enum|class)\s+([\w$]+)/g;
+const CONST_ENUM_RE = /(?<![\w$.])(export\s+(?:declare\s+)?)const\s+enum\b/g;
+const TYPE_LIST_RE = /(?<![\w$.])export\s+type\s*\{([^}]*)\}/g;
+const VAR_EXPORT_RE = /(?<![\w$.])export\s+(?:declare\s+)?(?:const|let|var)\s+/g;
+const CJS_OBJECT_START_RE = /(?<![\w$.])(?:module\s*\.\s*exports|export)\s*=(?!=)\s*(?=\{)/g;
 
 /** Same-length blanking: offsets and line numbers survive. */
 function blank(match: string): string {
   return match.replace(/[^\n]/g, ' ');
 }
 
+/** Blank the balanced `{ … }` opening at `open` (strings and comments are already gone). */
+function blankBalanced(code: string, open: number): string {
+  let depth = 0;
+  for (let i = open; i < code.length; i++) {
+    if (code[i] === '{') depth++;
+    else if (code[i] === '}' && --depth === 0) return code.slice(0, open) + blank(code.slice(open, i + 1)) + code.slice(i + 1);
+  }
+  return code;
+}
+
+function dropObjectExports(code: string): string {
+  let out = code;
+  for (const m of [...code.matchAll(CJS_OBJECT_START_RE)]) out = blankBalanced(out, m.index + m[0].length);
+  return out;
+}
+
+/** The second and later names of `export const a = 1, b = 2` (the first is `exportedNames`'s). */
+function extraDeclarators(code: string): string[] {
+  const names: string[] = [];
+  for (const m of code.matchAll(VAR_EXPORT_RE)) {
+    let depth = 0;
+    let start = m.index + m[0].length;
+    const take = (end: number): void => {
+      const d = /^\s*([A-Za-z_$][\w$]*)\s*(?:[:=]|$)/.exec(code.slice(start, end));
+      if (d !== null) names.push(d[1]);
+    };
+    let i = start;
+    for (; i < code.length; i++) {
+      const c = code[i];
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') depth--;
+      else if (depth === 0 && c === ',') {
+        take(i);
+        start = i + 1;
+      } else if (depth === 0 && (c === ';' || (c === '\n' && code.slice(start, i).trim() !== '' && !/[,=(+\-*/&|?:]\s*$/.test(code.slice(start, i))))) break;
+      if (depth < 0) break;
+    }
+    take(i);
+  }
+  return names;
+}
+
 function tsSymbols(text: string): ExportedSymbol[] {
-  const code = lex(text, 'ts').code.replace(REEXPORT_FROM_RE, blank);
+  const lexed = lex(text, 'ts').code.replace(REEXPORT_FROM_RE, blank).replace(CONST_ENUM_RE, '$1enum');
+  const code = dropObjectExports(lexed);
   const typeNames = new Set([...code.matchAll(TYPE_DECL_RE)].map((m) => m[1]));
+  for (const m of code.matchAll(TYPE_LIST_RE)) {
+    for (const part of m[1].split(',')) {
+      const words = part.trim().replace(/^type\s+/, '').split(/\s+as\s+/);
+      const exported = (words[1] ?? words[0]).trim();
+      if (/^[A-Za-z_$][\w$]*$/.test(exported)) typeNames.add(exported);
+    }
+  }
   // `default` is an export with no name of its own: there is nothing to declare it under.
-  return exportedNames(code)
-    .filter((name) => name !== 'default')
-    .map((name) => ({ name, kind: typeNames.has(name) ? 'type' : 'value' }));
+  const names = new Set([...exportedNames(code), ...extraDeclarators(code)]);
+  names.delete('default');
+  return [...names].sort().map((name) => ({ name, kind: typeNames.has(name) ? 'type' : 'value' }));
 }
 
 // ─── Rust ────────────────────────────────────────────────────────────────────
 
-/** Comments and string literals in one pass, so a `//` inside a string and a `"` inside a comment both read right. */
-const RUST_NOISE_RE = /\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:[^"\\]|\\[\s\S])*"/g;
-const RUST_TYPE_RE = /^[ \t]*(?:#\[[^\]\n]*\][ \t]*)*pub[ \t]+(?:unsafe[ \t]+)?(struct|enum|trait|union|type)[ \t]+([A-Za-z_]\w*)/gm;
-/** Top level only: an indented `pub fn` is a method of an impl or a trait, not an export. */
-const RUST_FN_RE = /^(?:#\[[^\]\n]*\][ \t]*)*pub[ \t]+(?:(?:const|async|unsafe)[ \t]+)*(?:extern[ \t]+)?fn[ \t]+([A-Za-z_]\w*)/gm;
+/** Comments (nested), string literals (raw too) and char literals blanked; a lifetime `'a` is left alone. */
+function stripRust(text: string): string {
+  const out = text.split('');
+  const n = text.length;
+  const wipe = (from: number, to: number): void => {
+    for (let k = from; k < to && k < n; k++) if (out[k] !== '\n') out[k] = ' ';
+  };
+  let i = 0;
+  while (i < n) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (c === '/' && next === '/') {
+      let j = i;
+      while (j < n && text[j] !== '\n') j++;
+      wipe(i, j);
+      i = j;
+    } else if (c === '/' && next === '*') {
+      let depth = 1;
+      let j = i + 2;
+      while (j < n && depth > 0) {
+        if (text[j] === '/' && text[j + 1] === '*') { depth++; j += 2; }
+        else if (text[j] === '*' && text[j + 1] === '/') { depth--; j += 2; }
+        else j++;
+      }
+      wipe(i, j);
+      i = j;
+    } else if ((c === 'r' || (c === 'b' && next === 'r')) && !/[\w]/.test(text[i - 1] ?? ' ') && /^b?r#*"/.test(text.slice(i, i + 12))) {
+      const hashes = /^b?r(#*)"/.exec(text.slice(i, i + 12));
+      const close = `"${hashes === null ? '' : hashes[1]}`;
+      const end = text.indexOf(close, i + (hashes?.[0].length ?? 1));
+      const j = end === -1 ? n : end + close.length;
+      wipe(i, j);
+      i = j;
+    } else if (c === '"') {
+      let j = i + 1;
+      while (j < n && text[j] !== '"') j += text[j] === '\\' ? 2 : 1;
+      wipe(i, j + 1);
+      i = j + 1;
+    } else if (c === "'") {
+      if (next === '\\') {
+        const end = text.indexOf("'", i + 3);
+        const j = end === -1 || end - i > 12 ? i + 1 : end + 1;
+        wipe(i, j);
+        i = j;
+      } else if (text[i + 2] === "'") {
+        wipe(i, i + 3);
+        i += 3;
+      } else i++;
+    } else i++;
+  }
+  return out.join('');
+}
+
+const RUST_ATTR_RE = /#!?\[[^\]]*\]/g;
+const RUST_TYPE_HEAD_RE = /^pub\s+(?:unsafe\s+)?(struct|enum|trait|union|type)\s+(?:r#)?([A-Za-z_]\w*)/;
+const RUST_FN_HEAD_RE = /^pub\s+(?:(?:const|async|unsafe|extern)\s+)*fn\s+(?:r#)?([A-Za-z_]\w*)/;
+const RUST_PUB_MOD_RE = /^pub\s+mod\s+(?:r#)?\w+\s*$/;
 
 function rustSymbols(text: string): ExportedSymbol[] {
-  const code = text.replace(RUST_NOISE_RE, blank);
-  const out = new Map<string, ExportedSymbol>();
-  for (const m of code.matchAll(RUST_TYPE_RE)) out.set(m[2], { name: m[2], kind: 'type' });
-  for (const m of code.matchAll(RUST_FN_RE)) if (!out.has(m[1])) out.set(m[1], { name: m[1], kind: 'value' });
-  return [...out.values()];
+  const code = stripRust(text);
+  const found = new Map<string, ExportedSymbol>();
+  // One entry per open `{`: true when it is a public inline module, the only block exports live inside.
+  const stack: boolean[] = [];
+  let headStart = 0;
+  for (let i = 0; i < code.length; i++) {
+    const c = code[i];
+    if (c !== '{' && c !== ';' && c !== '}') continue;
+    const raw = code.slice(headStart, i);
+    const testOnly = raw.includes('cfg(test)');
+    const head = raw.replace(RUST_ATTR_RE, ' ').trim();
+    if ((c === '{' || c === ';') && !testOnly && stack.every(Boolean)) {
+      const type = RUST_TYPE_HEAD_RE.exec(head);
+      const fn = type === null ? RUST_FN_HEAD_RE.exec(head) : null;
+      if (type !== null) found.set(type[2], { name: type[2], kind: 'type' });
+      else if (fn !== null && !found.has(fn[1])) found.set(fn[1], { name: fn[1], kind: 'value' });
+    }
+    if (c === '{') stack.push(!testOnly && RUST_PUB_MOD_RE.test(head));
+    else if (c === '}') stack.pop();
+    headStart = i + 1;
+  }
+  return [...found.values()];
 }
 
 // ─── Census ──────────────────────────────────────────────────────────────────
@@ -130,17 +272,55 @@ export function addedExports(file: string, base: string | null, tip: string): Ad
 // ─── Declared set ────────────────────────────────────────────────────────────
 
 const IDENTIFIER_RE = /[A-Za-z_$][\w$]*/g;
-const PATH_TOKEN_RE = /(?:[\w@.-]+\/)+[\w@.-]+|[\w-]+\.[A-Za-z]{1,5}\b/g;
+const PATH_TOKEN_RE = /(?:[\w@.-]+\/)+[\w@.-]+/g;
+const FILE_EXT_RE = /\.(?:[cm]?[jt]sx?|rs|md|json|py|go|sql|ya?ml|toml|css|html)$/i;
+/** A line that says what NOT to create: its names are reuse notes, never declarations. */
+const REUSE_LINE_RE = /\b(?:not|reuse[ds]?|reusing|existing|don't|dont|never|instead|already)\b/i;
+
+function isPathToken(token: string): boolean {
+  return token.includes('/') || FILE_EXT_RE.test(token);
+}
+
+/** The declaring tokens of one line: backticked spans; else a table's first cell; else a bullet's first word. */
+function declaringTokens(line: string): string[] {
+  const trimmed = line.trim();
+  const ticks = (s: string): string[] => [...s.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+  if (trimmed.startsWith('|')) {
+    if (/^\|[\s:|-]+\|?$/.test(trimmed)) return [];
+    const first = trimmed.split('|').map((c) => c.trim()).filter((c) => c !== '')[0] ?? '';
+    const inTicks = ticks(first);
+    return inTicks.length > 0 ? inTicks : first.match(IDENTIFIER_RE) ?? [];
+  }
+  const inTicks = ticks(trimmed);
+  if (inTicks.length > 0) return inTicks;
+  const bullet = /^[-*+]\s+([A-Za-z_$][\w$]*)/.exec(trimmed);
+  return bullet === null ? [] : [bullet[1]];
+}
 
 /**
- * The names and paths an `## Artifacts this phase produces` section spells. The section is free text
- * (bullets, nested bullets, tables), so it is read as words rather than as one bullet grammar: a name
- * the section never writes is not declared, whatever its shape.
+ * The names and paths an `## Artifacts this phase produces` section declares. The section is free
+ * text, so only its declaring positions count — backticked tokens, a table's first column, a plain
+ * bullet's first word — and prose never declares: a `Config` or `Result` in a sentence does not
+ * silence an export of that name. A line that tells the executor to reuse something (not / reuse /
+ * existing / do not …) declares nothing; the names on it are kept as `reuse`.
  */
 export function declaredArtifacts(section: string): DeclaredArtifacts {
-  const identifiers = new Set(section.match(IDENTIFIER_RE) ?? []);
-  const paths = (section.match(PATH_TOKEN_RE) ?? []).map((p) => p.replace(/^\.\//, ''));
-  return { identifiers, paths: [...new Set(paths)] };
+  const identifiers = new Set<string>();
+  const reuse = new Set<string>();
+  const paths = new Set<string>();
+  for (const line of section.split('\n')) {
+    if (line.trim() === '') continue;
+    const reusing = REUSE_LINE_RE.test(line);
+    for (const token of declaringTokens(line)) {
+      if (isPathToken(token)) {
+        if (!reusing) paths.add(token.replace(/^\.\//, ''));
+        continue;
+      }
+      for (const id of token.match(IDENTIFIER_RE) ?? []) (reusing ? reuse : identifiers).add(id);
+    }
+    if (!reusing) for (const p of line.match(PATH_TOKEN_RE) ?? []) paths.add(p.replace(/^\.\//, ''));
+  }
+  return { identifiers, reuse, paths: [...paths] };
 }
 
 function pathDeclared(file: string, paths: readonly string[]): boolean {
@@ -161,6 +341,7 @@ export function undeclaredExports(added: readonly AddedExport[], declared: Decla
     .map((a) => ({
       ...a,
       fileDeclared: pathDeclared(a.file, declared.paths),
+      plannedReuse: declared.reuse.has(a.name),
       duplicateIn: (filesByName.get(a.name) ?? []).filter((f) => f !== a.file).sort(),
     }));
 }

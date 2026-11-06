@@ -11,6 +11,7 @@
 
 const { test, describe } = require('node:test');
 const assert = require('node:assert/strict');
+const { extractArtifactsSection } = require('../gsd-core/bin/lib/verify-command-grounding.cjs');
 const {
   exportLangOf,
   isCensusPath,
@@ -100,10 +101,29 @@ describe('TS and JS exports', () => {
     assert.deepEqual(exportedSymbols('src/a.ts', text), []);
   });
 
-  test('CommonJS exports count: exports.x = and an object module.exports', () => {
+  test('CommonJS: exports.x = counts; the keys of a module.exports object are not declarations (WR-05)', () => {
     const text = 'exports.alpha = 1;\nmodule.exports.beta = 2;\n';
     assert.deepEqual(names(exportedSymbols('lib/a.cjs', text)), ['alpha', 'beta']);
-    assert.deepEqual(names(exportedSymbols('lib/b.cjs', 'module.exports = { gamma, delta: 1 };')), ['delta', 'gamma']);
+    assert.deepEqual(exportedSymbols('lib/b.cjs', 'module.exports = { gamma, delta: 1 };'), []);
+    assert.deepEqual(exportedSymbols('src/c.ts', 'const Foo = 1;\nexport = Foo;\n'), []);
+  });
+
+  test('WR-07: const enum, export type { } and several declarators in one statement', () => {
+    const kinds = (text) => Object.fromEntries(exportedSymbols('src/a.ts', text).map((s) => [s.name, s.kind]));
+    assert.deepEqual(kinds('export const enum Side { Buy }\nexport declare const enum Dir { Up }\n'), { Side: 'type', Dir: 'type' });
+    assert.deepEqual(kinds('interface Local {}\nexport type { Local };\nexport type { Local as Alias };\n'), { Local: 'type', Alias: 'type' });
+    assert.deepEqual(kinds('export let a = 1, b = 2;\nexport const c: Map<string, number> = new Map(), d = [1, 2];\n'), { a: 'value', b: 'value', c: 'value', d: 'value' });
+    assert.deepEqual(
+      kinds('export const e = {\n  x: 1,\n  y: 2,\n},\n  f = 3;\n'),
+      { e: 'value', f: 'value' },
+    );
+  });
+
+  test('overloads are one name; declare module exports are read; destructuring is a documented boundary', () => {
+    const over = 'export function f(a: string): void;\nexport function f(a: number): void;\nexport function f(a: any): void {}\n';
+    assert.deepEqual(names(exportedSymbols('src/a.ts', over)), ['f']);
+    assert.deepEqual(names(exportedSymbols('src/b.ts', 'declare module "x" {\n  export interface Inner {}\n}\n')), ['Inner']);
+    assert.deepEqual(exportedSymbols('src/c.ts', 'export const { a, b } = obj;\n'), []);
   });
 });
 
@@ -133,6 +153,34 @@ describe('Rust exports', () => {
     assert.deepEqual(names(symbols), ['Bits', 'Order', 'OrderId', 'Side', 'Venue', 'place', 'place_async', 'zero']);
     const kind = Object.fromEntries(symbols.map((s) => [s.name, s.kind]));
     assert.deepEqual([kind.Order, kind.Venue, kind.OrderId, kind.place], ['type', 'type', 'type', 'value']);
+  });
+
+  test('WR-02: nothing inside mod tests, #[cfg(test)], an impl, a fn body or a private mod is an export; a pub mod is', () => {
+    const rust = [
+      '#[cfg(test)]',
+      'mod tests { pub struct Fixture; pub fn helper() {} }',
+      '#[cfg(test)]',
+      'pub mod gated { pub struct Gated; }',
+      '#[cfg(test)] pub struct OneGated;',
+      'mod private { pub struct InPrivate; }',
+      'pub mod api { pub struct InApi; pub fn api_fn() {} mod inner { pub struct Deep; } }',
+      'pub fn outer() { struct Local; let _ = |x: u32| { x }; }',
+      'pub struct After;',
+    ].join('\n');
+    assert.deepEqual(names(exportedSymbols('crates/a/src/lib.rs', rust)), ['After', 'InApi', 'api_fn', 'outer']);
+    assert.deepEqual(exportedSymbols('crates/a/src/lib.rs', 'mod tests { pub struct Fixture; pub fn helper(){} }'), []);
+  });
+
+  test('WR-03: a quote char literal, nested comments, raw strings and r#ident do not break the scan', () => {
+    const rust = [
+      "let c = '\"'; pub struct AfterQuote; let d = \"x\";",
+      '/* outer /* inner */ pub struct Hidden; */',
+      'pub struct r#type;',
+      'const R: &str = r#"pub struct InRaw;"#;',
+      "fn lifetimes<'a>(x: &'a str) {}",
+      "pub struct AfterLifetime;",
+    ].join('\n');
+    assert.deepEqual(names(exportedSymbols('crates/a/src/lib.rs', rust)), ['AfterLifetime', 'AfterQuote', 'type']);
   });
 
   test('pub(crate), private items, an impl method, a `pub use` and commented or quoted items are not exports', () => {
@@ -204,6 +252,28 @@ describe('the declared set', () => {
     assert.deepEqual(declared.paths, []);
   });
 
+  test('WR-04: prose does not declare; a reuse line declares nothing and is carried as reuse', () => {
+    const declared = declaredArtifacts([
+      '- Do NOT redefine `Money`; reuse the existing type',
+      '- The Config and Result of the run, as a type of its own',
+      '- `Order`',
+    ].join('\n'));
+    assert.equal(declared.identifiers.has('Money'), false);
+    assert.equal(declared.reuse.has('Money'), true);
+    for (const word of ['Config', 'Result', 'type', 'Do', 'NOT', 'existing']) assert.equal(declared.identifiers.has(word), false, word);
+    assert.equal(declared.identifiers.has('Order'), true);
+    const found = undeclaredExports([{ file: 'a.ts', name: 'Money', kind: 'type' }, { file: 'a.ts', name: 'Config', kind: 'type' }], declared);
+    assert.deepEqual(found.map((f) => [f.name, f.plannedReuse]), [['Money', true], ['Config', false]]);
+  });
+
+  test('a plain bullet declares by its first word, a table by its first column', () => {
+    const declared = declaredArtifacts('- OrderBook (class holding the rows)\n| Name | Where |\n|---|---|\n| Quote | src/q.ts |\n');
+    assert.equal(declared.identifiers.has('OrderBook'), true);
+    assert.equal(declared.identifiers.has('Quote'), true);
+    assert.equal(declared.identifiers.has('holding'), false);
+    assert.equal(declared.identifiers.has('Where'), false);
+  });
+
   test('a declared name is not reported; an undeclared one is, whatever file it is in', () => {
     const declared = declaredArtifacts(section);
     const added = [
@@ -231,5 +301,22 @@ describe('the declared set', () => {
       declaredArtifacts(''),
     );
     assert.deepEqual(found.map((f) => [f.file, f.duplicateIn]), [['a/x.ts', ['b/y.ts']], ['b/y.ts', ['a/x.ts']], ['c/z.ts', []]]);
+  });
+});
+
+describe('WR-08: where the Artifacts section ends', () => {
+  const plan = [
+    '# Plan', '', '## Artifacts this phase produces', '', '- `Inside`', '', '## Next', '', '- `Stray` belongs to the next section', '',
+  ].join('\n');
+
+  test('the section stops at the next heading; a name after it is not declared', () => {
+    const declared = declaredArtifacts(extractArtifactsSection(plan));
+    assert.equal(declared.identifiers.has('Inside'), true);
+    assert.equal(declared.identifiers.has('Stray'), false);
+  });
+
+  test('the last section runs to the end of the file; no heading is null', () => {
+    assert.match(extractArtifactsSection('## Artifacts this phase produces\n- `Tail`\n'), /Tail/);
+    assert.equal(extractArtifactsSection('# Plan\n\n## Other\n- `X`\n'), null);
   });
 });
