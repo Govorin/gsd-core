@@ -182,7 +182,8 @@ const BATCH_HEADER_RE = /^\S+ (\w+) (\d+)$/;
  * `MAX_FILE_BYTES` is `oversized` without being decoded; a record that is not a blob is `missing`
  * (a submodule, a directory). null: the answer did not parse.
  */
-function parseBatch(out: string, count: number): Shown[] | null {
+function parseBatch(out: string, specs: readonly string[]): Shown[] | null {
+  const count = specs.length;
   const records: Shown[] = [];
   let pos = 0;
   for (let k = 0; k < count; k++) {
@@ -201,7 +202,12 @@ function parseBatch(out: string, count: number): Shown[] | null {
     const size = Number.parseInt(m[2], 10);
     const content = out.slice(pos, pos + size);
     pos += size + 1;
-    if (m[1] !== 'blob' && m[1] !== 'commit') records.push({ kind: 'missing' });
+    // Only a blob is a file. A parent probe (`<sha>^`) is answered by a commit; a gitlink (a submodule
+    // entry), a tree or anything else at a path is not a file and reads as missing, the same as in the
+    // per-spec fallback (`git cat-file blob` fails on it).
+    const probe = specs[k].endsWith('^');
+    if (probe && m[1] === 'commit') records.push({ kind: 'text', text: '' });
+    else if (m[1] !== 'blob') records.push({ kind: 'missing' });
     else if (size > MAX_FILE_BYTES) records.push({ kind: 'oversized' });
     else records.push({ kind: 'text', text: Buffer.from(content, 'latin1').toString('utf8') });
   }
@@ -210,8 +216,9 @@ function parseBatch(out: string, count: number): Shown[] | null {
 
 /**
  * One spec at a time, for when the batch is unusable. A parent probe (`<sha>^`) asks `rev-parse` —
- * never `git show`, which would print the whole parent patch. A blob is `git show` capped at the file
- * limit (ENOBUFS = oversized).
+ * never `git show`, which would print the whole parent patch. A blob is `git cat-file blob` capped at the file
+ * limit (ENOBUFS = oversized). `cat-file blob`, not `show`: `show` of a gitlink or a tree prints a patch or a
+ * listing, which is not the file; `cat-file blob` answers only for a blob, like the batch.
  */
 function readSingly(git: Git, spec: string): Shown {
   if (spec.endsWith('^')) {
@@ -220,7 +227,7 @@ function readSingly(git: Git, spec: string): Shown {
     if (probe.kind === 'ok') return { kind: 'text', text: '' };
     return { kind: 'error' };
   }
-  const r = git(['show', spec], { maxBuffer: MAX_FILE_BYTES + 1 });
+  const r = git(['cat-file', 'blob', spec], { maxBuffer: MAX_FILE_BYTES + 1, trim: false });
   if (r.kind === 'fail') return { kind: 'missing' };
   if (r.kind === 'overflow') return { kind: 'oversized' };
   if (r.kind === 'error') return { kind: 'error' };
@@ -243,7 +250,7 @@ function readSpecs(git: Git, specs: readonly string[]): Shown[] {
   if (batched.length > 0) {
     const asked = batched.map((i) => specs[i]);
     const r = git(['cat-file', '--batch'], { input: Buffer.from(`${asked.join('\n')}\n`, 'utf8'), encoding: 'latin1', maxBuffer: BATCH_MAX_BUFFER, trim: false });
-    const parsed = r.kind === 'ok' ? parseBatch(r.out, asked.length) : null;
+    const parsed = r.kind === 'ok' ? parseBatch(r.out, asked) : null;
     const results = parsed ?? asked.map((spec) => readSingly(git, spec));
     batched.forEach((i, k) => {
       out[i] = results[k];

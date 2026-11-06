@@ -285,7 +285,7 @@ describe('check mn-undeclared-exports (real git)', () => {
     commit({ 'src/generated/schema.ts': big }, 'feat(01-01): schema');
     // The batch overflows its buffer (ENOBUFS): each spec is then read with `git show` capped at the file limit.
     const real = require('../gsd-core/bin/lib/shell-command-projection.cjs').execGit;
-    const noBatch = (args, opts) => (args[0] === 'cat-file' ? { exitCode: null, stdout: '', stderr: '', signal: null, error: Object.assign(new Error('maxBuffer'), { code: 'ENOBUFS' }), timedOut: false } : real(args, opts));
+    const noBatch = (args, opts) => (args[0] === 'cat-file' && args[1] === '--batch' ? { exitCode: null, stdout: '', stderr: '', signal: null, error: Object.assign(new Error('maxBuffer'), { code: 'ENOBUFS' }), timedOut: false } : real(args, opts));
     for (const runner of [undefined, noBatch]) {
       const a = analyzeUndeclaredExports(repo, phaseDir, runner);
       assert.deepEqual([a.oversizedFiles, a.unreadableFiles, a.metrics.undeclared_exports], [['src/generated/schema.ts'], [], 0]);
@@ -548,6 +548,74 @@ describe('check mn-undeclared-exports (git reads)', () => {
     const a = analyzeUndeclaredExports(repo, phaseDir, spy);
     assert.deepEqual([names(a), a.unreadableFiles], [['Ok', 'Weird'], []]);
     assert.ok(seen.some((c) => c[0] === 'cat-file' && c[1] === '--batch'), 'the other paths still go through the batch');
-    assert.equal(seen.filter((c) => c[0] === 'show').length, 2, 'the two sides of the odd path');
+    assert.equal(seen.filter((c) => c[0] === 'cat-file' && c[1] === 'blob').length, 2, 'the two sides of the odd path');
+  });
+});
+
+describe('check mn-undeclared-exports (the batch read and the per-spec fallback agree)', () => {
+  test('property: on one repository with every kind of file, both paths return the same complete analysis', (t) => {
+    const repo = createTempGitProject('gsd-mn-undeclared-prop-');
+    t.after(() => cleanup(repo));
+    const { phaseDir } = makePhase(repo, {}, 'example');
+    fs.writeFileSync(path.join(phaseDir, '01-01-PLAN.md'), planText('- `Nothing`'));
+    const git = (...args) => runGit(args, { cwd: repo });
+    const put = (rel, body) => {
+      const full = path.join(repo, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, body);
+    };
+    const save = (message) => {
+      git('add', '-A');
+      git('commit', '-m', message, '--no-verify');
+    };
+    // Commit 1: what will be modified, deleted and renamed.
+    put('src/mod.ts', 'export interface ModOld {}\n');
+    put('src/del.ts', 'export interface Del {}\n');
+    put('src/ren-old.ts', 'export interface Ren {}\nexport interface RenKeep {}\nconst a = 1;\nconst b = 2;\nconst c = 3;\n');
+    save('feat(01-01): c0');
+    // Commit 2: every kind of file at once, a gitlink and a symlink among them.
+    let n = 0;
+    const ex = (tail = '') => Buffer.from(`export interface Z${n++} {}\n${tail}`);
+    const files = {
+      'src/sub/deep/in dir.ts': ex(), 'src/with space.ts': ex(), 'src/ünï.ts': ex(), 'src/q"uote.ts': ex(), "src/a'b.ts": ex(),
+      '-lead.ts': ex(), 'src/-dash.ts': ex(), 'src/a:b.ts': ex(), 'src/Р.ts': ex(),
+      'src/empty.ts': Buffer.alloc(0),
+      'src/crlf.ts': Buffer.from(`export interface Z${n++} {}\r\nexport interface Z${n++} {}\r\n`),
+      'src/bom.ts': Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), ex()]),
+      'src/bin.ts': Buffer.concat([Buffer.from([0, 1, 2, 0xff, 0xfe, 0xc3, 0x0a]), ex(), Buffer.from([0x80, 0x81])]),
+      'src/hdr.ts': ex('// 0123456789abcdef0123456789abcdef01234567 blob 5\nxxxxx\nexport interface HdrReal {}\n'),
+      'src/nonl.ts': Buffer.from(`export interface Z${n++} {}`),
+      'src/big.ts': Buffer.concat([ex(), Buffer.alloc(1.5 * 1024 * 1024, 0x20), Buffer.from('\n')]),
+      'src/mod.ts': Buffer.from('export interface ModOld {}\nexport interface ModNew {}\n'),
+      'src/ren-new.ts': Buffer.from('export interface Ren {}\nexport interface RenKeep {}\nexport interface RenAdded {}\nconst a = 1;\nconst b = 2;\nconst c = 3;\n'),
+      'zz-last.ts': Buffer.concat([ex(), Buffer.from('// \u043a\u043e\u043d\u0435\u0446 \u0420')]),
+    };
+    for (const [rel, body] of Object.entries(files)) put(rel, body);
+    fs.unlinkSync(path.join(repo, 'src/del.ts'));
+    fs.unlinkSync(path.join(repo, 'src/ren-old.ts'));
+    fs.symlinkSync('mod.ts', path.join(repo, 'src/link.ts'));
+    git('add', '-A');
+    // A gitlink: an entry for a commit, not a file. Reading it as text would print that commit's patch.
+    git('update-index', '--add', '--cacheinfo', `160000,${git('rev-parse', 'HEAD').stdout.trim()},src/sub.ts`);
+    git('commit', '-m', 'feat(01-01): c1', '--no-verify');
+    // Commit 3: the same file as commit 2 touched, once more (modified over several commits of the plan).
+    put('src/mod.ts', 'export interface ModOld {}\nexport interface ModNew {}\nexport interface ModNewer {}\n');
+    save('feat(01-01): c2');
+
+    const real = require('../gsd-core/bin/lib/shell-command-projection.cjs').execGit;
+    const noBatch = (args, opts) => (args[0] === 'cat-file' && args[1] === '--batch'
+      ? { exitCode: null, stdout: '', stderr: '', signal: null, error: Object.assign(new Error('maxBuffer'), { code: 'ENOBUFS' }), timedOut: false }
+      : real(args, opts));
+    const viaBatch = analyzeUndeclaredExports(repo, phaseDir, real);
+    const viaFallback = analyzeUndeclaredExports(repo, phaseDir, noBatch);
+    assert.deepEqual(viaBatch, viaFallback);
+
+    // Not trivially equal: the result is full of findings, the gitlink is not one, the big file is oversized data.
+    const where = viaBatch.findings.map((f) => `${f.name}@${f.file}`);
+    for (const expected of ['Del@src/del.ts', 'ModNewer@src/mod.ts', 'RenAdded@src/ren-new.ts', 'HdrReal@src/hdr.ts']) assert.ok(where.includes(expected), expected);
+    assert.equal(where.filter((w) => /@src\/(?:ünï|Р|with space|q"uote|sub\/deep\/in dir)\.ts$/.test(w)).length, 5);
+    assert.deepEqual(where.filter((w) => w.endsWith('@src/sub.ts')), [], 'a gitlink is not a file');
+    assert.deepEqual(viaBatch.oversizedFiles, ['src/big.ts']);
+    assert.deepEqual(viaBatch.unreadableFiles, []);
   });
 });
