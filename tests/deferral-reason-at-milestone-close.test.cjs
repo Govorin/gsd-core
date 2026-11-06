@@ -17,7 +17,7 @@ const path = require('node:path');
 const { createTempProject, cleanup, runGsdTools } = require('./helpers.cjs');
 
 const REPORT = (status) => [
-  '---', `status: ${status}`, 'human_verification:', '  - "open the map on a phone"', '---', '', '# Verification', '',
+  '---', `status: ${status}`, 'verifier_schema: 2', 'human_verification:', '  - "open the map on a phone"', '---', '', '# Verification', '',
 ].join('\n');
 
 describe('audit-open acknowledge --reason', () => {
@@ -94,5 +94,22 @@ describe('audit-open acknowledge --reason', () => {
     fs.writeFileSync(path.join(dir, 'investigate.md'), '---\nstatus: open\n---\nx\n');
     const r = runGsdTools(['audit-open', 'acknowledge', '--category', 'debug_sessions', '--slug', 'investigate', '--milestone', 'v1.0'], tmpDir);
     assert.ok(r.success, r.error);
+  });
+});
+
+describe('the audit tells a deferral with a reason from an old one without (IN-03)', () => {
+  test('acknowledged_without_reason counts the markers written before a reason was required', (t) => {
+    const tmpDir = createTempProject('gsd-ack-legacy-');
+    t.after(() => cleanup(tmpDir));
+      const dir = path.join(tmpDir, '.planning', 'phases', '01-foo');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, '01-VERIFICATION.md'),
+        '---\nstatus: human_needed\nhuman_verification:\n  - "x"\naudit_acknowledged:\n  milestone: v0.9\n  at: 2026-01-01\n  status: human_needed\n---\n# V\n');
+      const audit = JSON.parse(runGsdTools(['audit-open', '--json'], tmpDir).output);
+      assert.equal(audit.acknowledged.verification_gaps, 1);
+      assert.equal(audit.acknowledged_without_reason.verification_gaps, 1);
+      const withReason = fs.readFileSync(path.join(dir, '01-VERIFICATION.md'), 'utf-8').replace('  at: 2026-01-01', '  at: 2026-01-01\n  reason: device');
+      fs.writeFileSync(path.join(dir, '01-VERIFICATION.md'), withReason);
+      assert.equal(JSON.parse(runGsdTools(['audit-open', '--json'], tmpDir).output).acknowledged_without_reason.verification_gaps, 0);
   });
 });

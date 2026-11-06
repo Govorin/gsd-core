@@ -170,6 +170,8 @@ interface AcknowledgeDeferredItemResult {
 interface ScanOutcome<T> {
   items: T[];
   acknowledged: number;
+  /** Of `acknowledged`: markers with no `reason` (written before D1 required one). */
+  acknowledgedWithoutReason?: number;
 }
 
 interface AuditCounts {
@@ -197,6 +199,12 @@ interface AuditResult {
    * tell "clean because fixed" apart from "clean because silenced".
    */
   acknowledged: AuditCounts;
+  /**
+   * Of `acknowledged`, the manual-check items (uat_gaps / verification_gaps) whose marker carries no
+   * `reason`: deferred before D1 asked for one per item. Visible so "silenced" and "silenced with a
+   * stated reason" read differently.
+   */
+  acknowledged_without_reason: { uat_gaps: number; verification_gaps: number };
   items: {
     debug_sessions: DebugSessionItem[];
     quick_tasks: QuickTaskItem[];
@@ -281,6 +289,14 @@ const TERMINAL_UAT_STATUSES = new Set(['complete', 'resolved']);
  * string at `snapshotKey`, is MALFORMED and treated as ABSENT: this function
  * returns `false` and the item surfaces. A bad marker must never suppress.
  */
+/** True when the artifact's `audit_acknowledged` marker states why the item was deferred. */
+function hasAckReason(fm: Record<string, unknown>): boolean {
+  const marker = fm.audit_acknowledged;
+  if (!marker || typeof marker !== 'object' || Array.isArray(marker)) return false;
+  const reason = (marker as Record<string, unknown>).reason;
+  return typeof reason === 'string' && reason.trim() !== '';
+}
+
 function isAuditItemAcknowledged(
   fm: Record<string, unknown>,
   opts: { snapshotKey: string; currentValue: string; presenceOnly?: boolean },
@@ -933,6 +949,7 @@ const listAuditPhaseTargets = listActiveAndArchivedPhaseDirs;
 function scanUatGaps(planDir: string, cwd: string): ScanOutcome<UatGapItem> {
   const results: UatGapItem[] = [];
   let acknowledged = 0;
+  let acknowledgedNoReason = 0;
   const { targets, activeUnreadable } = listAuditPhaseTargets(planDir, cwd);
   if (activeUnreadable) {
     results.push({ scan_error: true, phase: '', file: '', status: '', open_scenario_count: 0 });
@@ -991,6 +1008,7 @@ function scanUatGaps(planDir: string, cwd: string): ScanOutcome<UatGapItem> {
 
       if (isAuditItemAcknowledged(fm, { snapshotKey: 'gap_snapshot', currentValue: deriveUatGapSnapshotValue(status, content) })) {
         acknowledged++;
+        if (!hasAckReason(fm)) acknowledgedNoReason++;
         continue;
       }
 
@@ -1005,7 +1023,7 @@ function scanUatGaps(planDir: string, cwd: string): ScanOutcome<UatGapItem> {
     }
   }
 
-  return { items: results, acknowledged };
+  return { items: results, acknowledged, acknowledgedWithoutReason: acknowledgedNoReason };
 }
 
 // ─── scanVerificationGaps ─────────────────────────────────────────────────────
@@ -1019,6 +1037,7 @@ function scanUatGaps(planDir: string, cwd: string): ScanOutcome<UatGapItem> {
 function scanVerificationGaps(planDir: string, cwd: string): ScanOutcome<VerificationGapItem> {
   const results: VerificationGapItem[] = [];
   let acknowledged = 0;
+  let acknowledgedNoReason = 0;
   const { reports, activeUnreadable } = listVerificationReports(cwd);
   if (activeUnreadable) {
     results.push({ scan_error: true, phase: '', file: '', status: '' });
@@ -1056,6 +1075,7 @@ function scanVerificationGaps(planDir: string, cwd: string): ScanOutcome<Verific
 
     if (isAuditItemAcknowledged(fm, { snapshotKey: 'status', currentValue: status })) {
       acknowledged++;
+      if (!hasAckReason(fm)) acknowledgedNoReason++;
       continue;
     }
 
@@ -1068,7 +1088,7 @@ function scanVerificationGaps(planDir: string, cwd: string): ScanOutcome<Verific
     results.push(item);
   }
 
-  return { items: results, acknowledged };
+  return { items: results, acknowledged, acknowledgedWithoutReason: acknowledgedNoReason };
 }
 
 // ─── scanContextQuestions ─────────────────────────────────────────────────────
@@ -1341,6 +1361,10 @@ function auditOpenArtifacts(cwd: string): AuditResult {
     has_open_items: counts.total > 0,
     counts,
     acknowledged,
+    acknowledged_without_reason: {
+      uat_gaps: uatGaps.acknowledgedWithoutReason ?? 0,
+      verification_gaps: verificationGaps.acknowledgedWithoutReason ?? 0,
+    },
     items: {
       debug_sessions: debugSessions.items,
       quick_tasks: quickTasks.items,
