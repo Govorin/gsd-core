@@ -265,10 +265,9 @@ describe('autonomous verification deferral contract', () => {
       workflow.includes('gsd_run phase complete "${PHASE_NUM}" --defer-human'),
       'human deferral must persist the STATE row through phase complete --defer-human',
     );
-    assert.match(
-      workflow,
-      /\| \$\{PHASE_NUM\} \| verification_deferred_gaps \| \/gsd:plan-phase \$\{PHASE_NUM\} --gaps \|/,
-      'gap deferral must persist the exact deferred STATE row',
+    assert.ok(
+      workflow.includes('gsd_run verification defer "${PHASE_NUM}" --state verification_deferred_gaps --resume "/gsd:plan-phase ${PHASE_NUM} --gaps"'),
+      'gap deferral must persist its STATE row through the one table writer (a hand-written 3-column table lost rows)',
     );
     assert.doesNotMatch(
       workflow,

@@ -43,14 +43,10 @@ This limits gap closure to 1 retry.
 
 On **"Continue without fixing"**: record an explicit deferred state and stop autonomous mode:
 
-```markdown
-## Deferred Verification
-
-| Phase | State | Resume |
-|-------|-------|--------|
-| ${PHASE_NUM} | verification_deferred_gaps | /gsd:plan-phase ${PHASE_NUM} --gaps |
+```bash
+gsd_run verification defer "${PHASE_NUM}" --state verification_deferred_gaps --resume "/gsd:plan-phase ${PHASE_NUM} --gaps" --reason "gaps persist after one closure attempt"
 ```
 
-Append/update this STATE.md section, display `Phase ${PHASE_NUM} ⏭ verification_deferred_gaps — resume with /gsd:plan-phase ${PHASE_NUM} --gaps`, then handle_blocker: "Verification gaps deferred for phase ${PHASE_NUM}."
+The writer upserts the phase's row in STATE.md's `## Deferred Verification` table (`Phase | State | Resume | Reason`) and keeps every other row; never edit the table by hand. Display `Phase ${PHASE_NUM} ⏭ verification_deferred_gaps — resume with /gsd:plan-phase ${PHASE_NUM} --gaps`, then handle_blocker: "Verification gaps deferred for phase ${PHASE_NUM}."
 
 On **"Stop autonomous mode"**: Go to handle_blocker with "User stopped — gaps remain in phase ${PHASE_NUM}".

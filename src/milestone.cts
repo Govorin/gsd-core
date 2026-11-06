@@ -25,6 +25,8 @@ import { requireSafePath, PathAcceptance, type ContainedPath } from './security.
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- audit.cjs is an export= CommonJS module
 import auditMod = require('./audit.cjs');
 const { resolveQuickTaskSummaryFile } = auditMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- deferred-verification.cjs is an export= CommonJS module
+import deferredVerificationMod = require('./deferred-verification.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import ioMod = require('./io.cjs');
 const { output, error } = ioMod;
@@ -983,6 +985,26 @@ function cmdMilestoneComplete(cwd: string, version: string, options: MilestoneCo
     assertVerificationReportsReadable(platformReadSync(statePath) || '', cwd);
   }
 
+  // D1 (November 2026 review): a milestone closes over an open manual check only when the owner
+  // deferred THAT item with a reason (`audit-open acknowledge --reason`). The rule used to live in
+  // complete-milestone.md's prose alone. Active phases only: archived milestones are history.
+  if (!options.force) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: audit.cjs pulls in the scanners
+    const audit = require('./audit.cjs') as { auditOpenArtifacts: (cwd: string) => { items: Record<string, Array<{ phase?: string; file?: string; status?: string; archived_milestone?: string; scan_error?: boolean }>> } };
+    const open = ['verification_gaps', 'uat_gaps'].flatMap((category) =>
+      (audit.auditOpenArtifacts(cwd).items[category] ?? [])
+        .filter((i) => !i.scan_error && i.archived_milestone === undefined)
+        .map((i) => ({ category, phase: String(i.phase ?? ''), file: String(i.file ?? ''), status: String(i.status ?? '') })));
+    if (open.length > 0) {
+      const lines = open.map((i) =>
+        `  - ${i.category}: phase ${i.phase} ${i.file}${i.status ? ` (${i.status})` : ''} — gsd-tools audit-open acknowledge --category ${i.category} --milestone ${version} --phase ${i.phase} --file ${i.file} --reason "<why this item is deferred>"`);
+      error(
+        `milestone complete refused: ${open.length} manual-check item(s) are open and not deferred with a reason:\n${lines.join('\n')}\n` +
+          'Resolve them (/gsd-verify-work <phase>), or defer each with its own reason, then re-run. --force skips this check.',
+      );
+    }
+  }
+
   // Ensure archive directory exists. Deliberately placed AFTER the dry-run
   // early return and every refusal/guard above (missingExplicitVersion, the
   // scope refusal, the unstarted-phase guard) — #3184 review finding: this
@@ -1178,6 +1200,17 @@ function cmdMilestoneComplete(cwd: string, version: string, options: MilestoneCo
         const { content: resetContent, warning } = applyQuickTasksReset(quickTasksResetContent);
         quickTasksResetContent = resetContent;
         if (warning) preservationWarnings.push(warning);
+      }
+
+      // The Deferred Verification table names phase NUMBERS: archive it with the milestone and clear
+      // it, or autonomous would skip the next milestone's same-numbered phases on re-entry.
+      const takenDeferred = deferredVerificationMod.takeDeferredVerification(quickTasksResetContent);
+      if (takenDeferred.section !== null) {
+        quickTasksResetContent = takenDeferred.content;
+        platformWriteSync(
+          path.join(archiveDir, `${version}-DEFERRED-VERIFICATION.md`),
+          `# Deferred Verification: ${version}\n\n**Archived:** ${today}\n\n${takenDeferred.section}\n`,
+        );
       }
 
       const finalContent = syncAndPreserveStateMd(
