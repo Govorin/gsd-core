@@ -661,24 +661,47 @@ function ruleIdList(config: Record<string, unknown>, key: string): string[] {
  */
 const PACKAGE_MANAGERS = new Set(['npm', 'pnpm', 'yarn', 'bun']);
 const NPX_TOOLS = new Set(['tsc', 'eslint', 'vitest', 'jest', 'oxlint']);
-const FORBIDDEN_WORDS = new Set(['dlx', 'exec', 'i', 'install', 'add', '-e', '--eval', '-c', '-o', '--output', '--outdir', '-w', '--watch', '--write', '--fix']);
+/** Words and flags that fetch, install, evaluate, load code from elsewhere, or write outside the repo. */
+/** Words and flags that fetch, install, evaluate, load code from elsewhere, or write outside the repo. */
+const FORBIDDEN_WORDS = new Set([
+  'dlx', 'exec', 'i', 'install', 'add',
+  '-e', '--eval', '-c', '-o', '-w', '--watch', '--write', '--fix',
+  '--output', '--outdir', '--outputfile', '--output-file', '--basetemp', '--junitxml', '--setupfiles', '--rulesdir',
+  '--script-shell', '--node-options', '--userconfig', '--require', '-r', '--import', '--loader', '--plugin',
+]);
 
-function gateArgumentsAreSafe(args: readonly string[]): boolean {
+/** A value that names a place inside the repository: no URL, no absolute or home path, no `..`, no backslash. */
+function pathIsInsideRepo(value: string): boolean {
+  if (value.includes('://') || value.startsWith('/') || value.startsWith('~') || value.includes('\\')) return false;
+  return !value.split('/').includes('..');
+}
+
+function gateArgumentsAreSafe(head: string, args: readonly string[]): boolean {
   return args.every((arg) => {
     const lower = arg.toLowerCase();
-    if (FORBIDDEN_WORDS.has(lower)) return false;
-    if (/^--(?:output|outdir|eval)=/.test(lower)) return false;
-    if (arg.includes('://') || arg.startsWith('/') || arg.startsWith('~')) return false;
-    return true;
+    const eq = lower.indexOf('=');
+    const key = eq === -1 ? lower : lower.slice(0, eq);
+    const value = eq === -1 ? '' : arg.slice(eq + 1);
+    if (FORBIDDEN_WORDS.has(key)) return false;
+    // cargo --config sets rustc wrappers; pytest -p / -pNAME imports a plugin module
+    if (head === 'cargo' && (key === '--config' || key.startsWith('-z'))) return false;
+    if (head === 'pytest' && /^-p/.test(lower)) return false;
+    // a reporter is a name; a path would load a file
+    if (key === '--reporter' && (eq === -1 || !/^[\w-]+$/.test(value))) return false;
+    // `--key=VALUE` is checked like `--key VALUE`: the value must stay inside the repository
+    if (eq !== -1 && !pathIsInsideRepo(value)) return false;
+    return pathIsInsideRepo(arg);
   });
 }
 
 export function isPlainGateCommand(command: string, scripts: ReadonlySet<string> = new Set()): boolean {
   if (/[;&|$<>`\\\n\r"'(){}*?!#]/.test(command)) return false;
-  const [head, second, ...rest] = command.trim().split(/\s+/);
+  // `split` below would fold NBSP, EM SPACE and friends into a separator the shell reads as one word
+  if (/[^\S ]|(?! )\p{Z}/u.test(command)) return false;
+  const [head, second, ...rest] = command.trim().split(' ').filter((t) => t !== '');
   if (head === undefined || second === undefined && head !== 'pytest') return false;
   const args = [second ?? '', ...rest].filter((a) => a !== '');
-  if (!gateArgumentsAreSafe(args)) return false;
+  if (!gateArgumentsAreSafe(head, args)) return false;
   if (PACKAGE_MANAGERS.has(head)) {
     if (second === 'test') return true;
     // A script name, never a path: `npm run ./x.sh` runs a file when a script of that name is defined.

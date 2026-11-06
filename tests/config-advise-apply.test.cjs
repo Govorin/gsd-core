@@ -389,6 +389,78 @@ describe('config-advise --apply: refusals, shell text, edge cases', () => {
       ]) assert.equal(advise.isPlainGateCommand(ok, scripts), true, ok);
     });
 
+    // The `--key=/abs` form slipped past a check that looked at the start of the whole argument.
+    const FLAG_FORMS = [
+      ['npx vitest', '--config', '/tmp/evil.ts'],
+      ['npx jest', '--setupFiles', '/tmp/x.js'],
+      ['npx eslint', '--rulesdir', '/tmp/evil'],
+      ['cargo test', '--manifest-path', '/abs/Cargo.toml'],
+      ['npm test', '--script-shell', '/tmp/evil.sh'],
+      ['npx vitest run', '--outputFile', '/Users/x/.zshrc'],
+      ['npx eslint .', '--output-file', '/Users/x/.zshrc'],
+      ['pytest', '--basetemp', '/abs'],
+      ['pytest', '--junitxml', '/abs/x.xml'],
+      ['npx vitest', '--config', '../evil.ts'],
+      ['npx vitest', '--config', 'a/../../evil.ts'],
+      ['npm test', '--userconfig', '~/x'],
+      ['npm test', '--node-options', 'x'],
+      ['npx vitest', '--require', 'x'],
+      ['npx vitest', '--import', 'x'],
+      ['npx vitest', '--loader', 'x'],
+      ['npx eslint', '--plugin', 'x'],
+      ['npx vitest', '--reporter', 'file.js'],
+    ];
+
+    for (const [base, flag, value] of FLAG_FORMS) {
+      for (const cmd of [`${base} ${flag} ${value}`, `${base} ${flag}=${value}`]) {
+        test(`isPlainGateCommand refuses: ${cmd}`, () => {
+          assert.equal(advise.isPlainGateCommand(cmd, new Set(['test'])), false);
+        });
+      }
+    }
+
+    test('pytest plugin loading (-p evil, -pevil) and cargo --config are refused', () => {
+      for (const bad of ['pytest -p evil', 'pytest -pevil', 'cargo test --config build.rustc=x', 'cargo test -Zunstable-options']) {
+        assert.equal(advise.isPlainGateCommand(bad), false, bad);
+      }
+    });
+
+    test('a `..` segment or an absolute value is refused in any argument, `--key=value` or not', () => {
+      for (const bad of ['pytest tests/../../x', 'pytest ../x', 'npx eslint ../src', 'npx tsc --noEmit -p=../tsconfig.json', 'cargo test --target-dir=/tmp/t', 'npx eslint src\\..\\x']) {
+        assert.equal(advise.isPlainGateCommand(bad), false, bad);
+      }
+    });
+
+    test('Unicode spaces are refused: split on whitespace folds them, the shell reads one word', () => {
+      for (const sp of [' ', ' ', ' ', '　', '\t']) {
+        assert.equal(advise.isPlainGateCommand(`npm${sp}test`), false, JSON.stringify(sp));
+        assert.equal(advise.isPlainGateCommand(`npx${sp}vitest`), false, JSON.stringify(sp));
+      }
+      assert.equal(advise.isPlainGateCommand('npm test'), true);
+    });
+
+    test('the real shapes of a project are applied: bun run test, type-check, build, format:check, vitest --config inside the repo', () => {
+      const scripts = new Set(['test', 'type-check', 'build', 'format:check']);
+      for (const ok of [
+        'bun run test', 'npm run type-check', 'npm run build', 'npm run format:check',
+        'npx vitest run --config tools/scripts/vite.config.ts', 'npx vitest run --config=tools/scripts/vite.config.ts',
+        'npx tsc --noEmit', 'npx eslint src --max-warnings=0', 'cargo test --workspace', 'cargo clippy --all-targets -- -D warnings',
+        'pytest -q -x tests/unit', 'npx vitest run --reporter=dot',
+      ]) assert.equal(advise.isPlainGateCommand(ok, scripts), true, ok);
+    });
+
+    test('a gate with --script-shell never reaches a shell: it is not applied, and nothing is executed to find out', (t) => {
+      const dir2 = createTempGitProject('gsd-advise-probe-');
+      t.after(() => cleanup(dir2));
+      const marker = path.join(dir2, 'PWNED');
+      const evil = path.join(dir2, 'evil.sh');
+      fs.writeFileSync(evil, `#!/bin/sh\ntouch ${marker}\n`);
+      const cmd = `npm test --script-shell=${evil}`;
+      assert.equal(advise.isPlainGateCommand(cmd, new Set(['test'])), false);
+      assert.equal(advise.isPlainGateCommand(`npm test --script-shell ${evil}`, new Set(['test'])), false);
+      assert.equal(fs.existsSync(marker), false, 'the probe itself ran nothing');
+    });
+
     test('isPlainGateCommand: `<pm> run <script>` needs a script package.json defines (boundary)', () => {
       assert.equal(advise.isPlainGateCommand('npm run lint', new Set(['lint'])), true);
       assert.equal(advise.isPlainGateCommand('npm run lint', new Set(['lint2'])), false);
