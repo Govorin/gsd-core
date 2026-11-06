@@ -27,6 +27,14 @@ const PLANNER = read('agents', 'gsd-planner.md');
 const CHECKER = read('agents', 'gsd-plan-checker.md');
 const REF_PATH = '@~/.claude/gsd-core/references/carried-findings.md';
 
+function section(text, startMarker, endMarker) {
+  const a = text.indexOf(startMarker);
+  assert.notEqual(a, -1, `missing section start: ${startMarker}`);
+  const b = text.indexOf(endMarker, a + startMarker.length);
+  assert.notEqual(b, -1, `missing section end: ${endMarker}`);
+  return text.slice(a, b);
+}
+
 describe('the register read the reference instructs is the real CLI surface', () => {
   let tmpDir;
   beforeEach(() => {
@@ -60,9 +68,10 @@ describe('the register read the reference instructs is the real CLI surface', ()
 });
 
 describe('the reference names both sources and the answer shape', () => {
-  test('reads the register through `windows status` and keeps only open entries', () => {
+  test('today the register is read through `windows status`; the milestone and lint-warning filters are stated (WR-05)', () => {
     assert.match(REFERENCE, /gsd_run windows status --raw/);
-    assert.match(REFERENCE, /Keep entries with `status: "open"`/);
+    assert.match(REFERENCE, /belongs to the \*\*current milestone\*\*/);
+    assert.match(REFERENCE, /`kind` is not `lint-warning`/);
   });
 
   test('reads this phase\'s review disposition rows that are open or deferred', () => {
@@ -75,9 +84,18 @@ describe('the reference names both sources and the answer shape', () => {
     assert.match(REFERENCE, /Every row ends in a task that fixes it, or a deferral with a reason/);
   });
 
-  test('the line-C read command is described as replacing step 1 only', () => {
-    assert.match(REFERENCE, /Expected extension \(line C\)/);
-    assert.match(REFERENCE, /replace the\s+(?:>\s*)?`windows status` filter in step 1 with that command; the rest of this file does not change/);
+  test('the line-C read command is the one replaceable step, marked as not yet on this base', () => {
+    const step = section(REFERENCE, '### The read command', '## How a plan answers');
+    assert.match(step, /\*\*Today\*\* \(`windows status` exists on every base\)/);
+    assert.match(step, /\*\*After the register format of line C is merged\*\* \(not on this base — do not call it before\)/);
+    assert.match(step, /gsd_run windows list --status open,deferred --raw/);
+    assert.match(step, /severity, fingerprint, file, line, description, status, outcome, reason, milestone/);
+    assert.match(step, /Nothing else in this file changes\./);
+  });
+
+  test('with line C, Critical is read from the entry severity as well as from disposition rows', () => {
+    assert.match(REFERENCE, /read \*\*Critical from the entry's own `severity`\*\*/);
+    assert.match(REFERENCE, /Entries carry no severity, so only REVIEW-DISPOSITION rows can be\s+Critical/);
   });
 
   test('the table is the shape the Review Dispositions Ledger already uses, not a new format', () => {
@@ -91,14 +109,18 @@ describe('planner and plan-checker both point at the reference and agree on seve
     assert.match(PLANNER, /every one gets a row in the plan's `## Carried Findings` table/);
   });
 
-  test('the checker reads it, in its Review Incorporation material, and grades absence', () => {
+  test('the checker reads it, in its Review Incorporation material, and defers grading to the reference', () => {
     assert.ok(CHECKER.includes(REF_PATH), 'checker must point at the carried-findings reference');
     assert.match(CHECKER, /each needs a row in a plan's `## Carried Findings` table/);
-    assert.match(CHECKER, /WARNING if absent, BLOCKER for a Critical/);
+    assert.match(CHECKER, /only this phase's findings force a revision/);
   });
 
-  test('the reference grades the same way the checker does', () => {
-    assert.match(REFERENCE, /a finding with no row is a WARNING/);
-    assert.match(REFERENCE, /a \*\*Critical\*\* finding with no row is a BLOCKER/);
+  test('only a finding of this phase can force a revision; a foreign or already-reasoned one is INFO (WR-05)', () => {
+    const grading = section(REFERENCE, '## How the checker holds it', '\nOnly a finding of *this* phase');
+    assert.match(grading, /\*\*Critical\*\* REVIEW-DISPOSITION row of this phase[^\n]*\| BLOCKER/);
+    assert.match(grading, /Any other open entry or row of this phase \| WARNING/);
+    assert.match(grading, /entry of \*\*another phase\*\* or window[^\n]*\| INFO/);
+    assert.match(grading, /`deferred` entry with \*\*no\*\* reason \| INFO/);
+    assert.match(REFERENCE, /would loop the revision cycle \(up to 3 iterations\)/);
   });
 });

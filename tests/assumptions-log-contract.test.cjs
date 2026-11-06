@@ -51,8 +51,21 @@ describe('the planner closes risky assumptions before a task stands on them (I4)
 
   test('reads the Assumptions Log and schedules a probe task or records owner acceptance', () => {
     assert.match(gate, /RESEARCH\.md `## Assumptions Log`/);
-    assert.match(gate, /probe task \(spike or `checkpoint:human-verify`\) before the first task that stands on the claim/);
-    assert.match(gate, /owner's acceptance/);
+    assert.match(gate, /put a \*\*spike\*\* task before the first of them/);
+    assert.match(gate, /acceptance already recorded in CONTEXT\.md or the row/);
+  });
+
+  test('risk is a defined scale and a task stands on a row by citing its A-id (WR-06)', () => {
+    assert.match(gate, /whose Risk is `medium` or `high`/);
+    assert.match(gate, /cite its A-id in the `<action>` of every task that relies on the claim/);
+    const log = section(RESEARCHER, '## Assumptions Log', '| # | Claim');
+    assert.match(log, /Risk scale — write exactly one: \*\*low\*\*[^\n]*\*\*medium\*\*[^\n]*\n>\s*\*\*high\*\*/);
+    assert.match(RESEARCHER, /\| # \| Claim \| Section \| Risk if Wrong \(low\/medium\/high\) \|/);
+  });
+
+  test('an unattended run is never asked for a human checkpoint to close a row (WR-06 / D5)', () => {
+    assert.match(gate, /Never a `checkpoint:human-verify` for it \(an unattended run cannot answer one\)/);
+    assert.doesNotMatch(gate, /probe task \(spike or `checkpoint:human-verify`\)/);
   });
 });
 
@@ -65,8 +78,15 @@ describe('plan-checker Dimension 11 holds the plan to the Assumptions Log (I4)',
   });
 
   test('a closing probe must come before the task that stands on the row', () => {
-    assert.match(dim, /earlier task that probes it \(spike or `checkpoint:human-verify`\)/);
-    assert.match(dim, /owner acceptance recorded in CONTEXT\.md or the row/);
+    assert.match(dim, /earlier spike task that probes it/);
+    assert.match(dim, /acceptance already recorded in CONTEXT\.md or the row/);
+  });
+
+  test('medium/high only, matched by A-id, and no human checkpoint closes a row (WR-06)', () => {
+    assert.match(dim, /A row whose Risk is `medium` or `high`/);
+    assert.match(dim, /cites the row's A-id \(A-id only\)/);
+    assert.match(dim, /never a `checkpoint:human-verify` \(an unattended run cannot answer it\)/);
+    assert.doesNotMatch(dim, /match A-id or subject/);
   });
 
   test('the worked example is an assumption finding, not only an open question', () => {

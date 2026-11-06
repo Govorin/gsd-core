@@ -10,21 +10,42 @@ every `plan-phase`, manual or under `/gsd:autonomous` — there is no command to
 
 Two sources, both existing records (load the `gsd_run` resolver first, as the agent already does):
 
-1. **The cross-phase register.** `gsd_run windows status --raw` prints `{ ok, ledger: { entries: [...] } }`.
-   Keep entries with `status: "open"`. Window reviews record their surviving Critical/Warning findings here as
-   `kind: "deviation"` (`review window-deferred`); the executor records stubs, skipped tests and unmet truths.
-   Entries of this phase and of earlier phases both count — `phase` on a window entry is the window's name, not
-   a phase number, so do not filter on it. Show at most 25, newest first.
+1. **The cross-phase register** (`.planning/WINDOWS.md`). Window reviews record their surviving Critical/Warning
+   findings here (`kind: deviation`, via `review window-deferred`); the executor records stubs, skipped tests and
+   unmet truths. Keep an entry only if **all** hold: it is unresolved (`open`, or `deferred` once the register has
+   that status), it belongs to the **current milestone** (`milestone` equals `milestone_version` of
+   `gsd_run query init.milestone-op`; an entry recorded before the field existed has none and is skipped, not
+   guessed at), and `kind` is not `lint-warning` (lint noise is not a promise). Show at most 25, newest first.
+   An entry's `phase` is this phase's number for entries the executor recorded and a window's name for window
+   reviews, so compare it to this phase's number and treat any other value as "not this phase" (below).
 2. **This phase's review disposition.** `${PHASE_DIR}/*-REVIEW-DISPOSITION.md`, when it exists: rows
    `| CR-01 | critical | open | … |` whose disposition is `open` or `deferred`. (Written at `execute:post`
    only, so it exists when a phase is re-planned — gap closure — not on a first plan.)
 
 Nothing found in either is the normal case; say so in one line and move on.
 
-> **Expected extension (line C).** The register will gain a dedicated read — entries scoped to the phase that
-> was promised them, with the promising phase named — and a CLI command for it. When it lands, replace the
-> `windows status` filter in step 1 with that command; the rest of this file does not change. Until then the
-> reads above are the whole contract.
+### The read command — the one step that is replaced when line C merges
+
+**Today** (`windows status` exists on every base):
+
+```bash
+gsd_run windows status --raw    # { ok, ledger: { entries: [{ id, kind, phase, file, line, description, status, milestone, … }] } }
+```
+
+filter the entries yourself by the rule above. Entries carry no severity, so only REVIEW-DISPOSITION rows can be
+Critical.
+
+**After the register format of line C is merged** (not on this base — do not call it before): one read replaces the
+command and the hand filter —
+
+```bash
+gsd_run windows list --status open,deferred --raw   # { ok, count, entries: [{ id, phase, kind, severity, fingerprint, file, line, description, status, outcome, reason, milestone }] }
+```
+
+(`--status all` to include resolved; unresolved are the default). Then keep the milestone and `kind != lint-warning`
+filters, which `windows list` does not apply for you, and read **Critical from the entry's own `severity`** as well as
+from disposition rows. A `deferred` entry carries a `reason`; the fingerprint `wr:<10hex>` is how a plan row names
+it. Nothing else in this file changes.
 
 ## How a plan answers
 
@@ -45,7 +66,16 @@ not handled — silence is the failure this reference exists to end.
 
 ## How the checker holds it
 
-`gsd-plan-checker` reads the same two sources and checks the plans' tables: a finding with no row is a WARNING
-(`dimension: review_incorporation`), a **Critical** finding with no row is a BLOCKER. A deferral with no reason,
-or a "fixed by" row whose task does not touch the finding's file, is a WARNING. The checker never decides whether
-a deferral is right — the owner does; it only requires that the choice be written down.
+`gsd-plan-checker` reads the same two sources and checks the plans' tables:
+
+| Finding without a row | Checker severity |
+|---|---|
+| A **Critical** REVIEW-DISPOSITION row of this phase (or, with line C, a register entry whose `severity` is `critical` and whose `phase` is this phase) | BLOCKER |
+| Any other open entry or row of this phase | WARNING (`dimension: review_incorporation`) |
+| An entry of **another phase** or window, or a `deferred` entry that already carries its `reason` | INFO |
+| A `deferred` entry with **no** reason | INFO, naming the register line to fix |
+
+Only a finding of *this* phase can force a revision: a WARNING for something the planner of this phase never saw
+would loop the revision cycle (up to 3 iterations) on a row it cannot honestly answer. The checker also
+flags a deferral row with no reason, or a "fixed by" row whose task does not touch the finding's file, as WARNING. It never decides whether a
+deferral is right — the owner does; it only requires that the choice be written down.

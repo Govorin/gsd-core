@@ -4,12 +4,14 @@ The one definition of the pass that verifies every existing symbol and path a pl
 project source, before approval — catching a hallucinated symbol at review time instead of execution time.
 Read by `gsd-plan-checker` (Dimension 13, on every `plan-phase` check) and by
 `workflows/plan-review-convergence.md` (the cross-AI loop). Gate: `plan_review.source_grounding`
-(default on); when it is `false`, skip the pass.
+(default on, absent = on): read it with
+`gsd_run query config-get plan_review.source_grounding --raw 2>/dev/null || echo true` — the key is absent in most
+projects and a bare `config-get` exits 1 then, which must never read as "off". When it is `false`, skip the pass.
 
 ## The pass
 
 1. **Enumerate cited symbols.** List every referenced symbol by kind, quoting the plan line for each (coverage must be auditable): decorators (`@name`), classes/methods (`Class.method`), functions (`module.function`), CLI flags (`--name`), file paths, dataclass/struct fields.
-2. **Exclude new artifacts.** Do NOT verify symbols the plan declares under its "Artifacts this phase produces" section — those are created by this phase, not references to existing code.
+2. **Exclude new artifacts.** Do NOT verify symbols the plan declares under its "Artifacts this phase produces" section — those are created by this phase, not references to existing code. A bullet there of the form `- dynamic: <symbol> — <how it resolves>` declares an existing symbol the grep rung cannot see (dispatch, re-export, generated code); it is excluded the same way.
 3. **Resolve each remaining symbol** using the effective authority adapter (resolved deterministically — see step 4a):
    - `grep` — ripgrep / Read the source; confirm the name appears as a real declaration.
    - `intel` — consult `.planning/intel/API-SURFACE.md` / `api-map.json` (only when `intel.enabled`).
@@ -18,25 +20,42 @@ Read by `gsd-plan-checker` (Dimension 13, on every `plan-phase` check) and by
    ```bash
    EFFECTIVE_AUTHORITY=$(gsd_run drift-guard authority --raw)
    ```
-4. **Severity & gating** — classify each symbol's verdict using the seam (do not apply the table manually):
+4. **Severity & gating** — classify with the seam (do not apply the table manually), and call it **only for MISSING and
+   AMBIGUOUS** — VERIFIED is `none` and UNCHECKABLE is INFO by definition, so a call for them is wasted:
    ```bash
-   # For each symbol, e.g.:
+   # For each MISSING / AMBIGUOUS symbol, e.g.:
    RESULT=$(gsd_run drift-guard severity --status <verdict> --authority "$EFFECTIVE_AUTHORITY")
    # $RESULT is JSON: {"severity":"…","hardBlock":true|false}
    ```
    - `hardBlock: true` (HIGH at authority `lsp`/`scip`) — stops the review cycle immediately; do not proceed until the plan author resolves the missing symbol.
-   - `hardBlock: false`, severity `needs-acknowledgement` — plan proceeds only if the author confirms the symbol is genuinely new or dynamically resolved, and that acknowledgement is recorded.
+   - `hardBlock: false`, severity `needs-acknowledgement` — the plan proceeds. The author's acknowledgement (the symbol is genuinely new, or dynamically resolved) is recorded **in the plan**: under "Artifacts this phase produces" as the new symbol, or as a `- dynamic: …` bullet (step 2). A symbol recorded there is excluded on the next pass, so the advisory does not repeat; until then it stays an advisory.
    - `AMBIGUOUS` → MEDIUM. `UNCHECKABLE` → INFO.
    - Signature mismatches cannot be asserted under `grep`/`intel`; report the signature as UNCHECKABLE.
 5. **Coverage block.** List every UNCHECKABLE/skipped symbol and why — a clean review must never silently mean "nothing was checked." In `plan-review-convergence` it is a "Verification coverage" section appended to `REVIEWS.md`; in `gsd-plan-checker` it closes the returned verdict.
+
+## Scope of one pass
+
+- **Which symbols.** On a first check, every symbol the plan relies on (below). On a re-check after a revision — the
+  prompt says the planner re-ran — only those on tasks the revision touched (the planner's reported changes, or
+  the diff of the PLAN files since the previous check); verdicts for untouched tasks stand. Resolve each unique
+  symbol once per pass.
+- **Cap.** At most 60 symbols per pass, taken in this order: `<read_first>` paths, **Import** symbols from PATTERNS.md,
+  `<interfaces>` signatures, files a task modifies, the rest. Symbols beyond the cap are listed in the coverage
+  block as UNCHECKABLE ("over cap") — never silently dropped and never reported VERIFIED.
 
 ## What the grep rung can and cannot close
 
 At authority `grep` the pass proves that a **name** appears as a declaration. It does not prove a signature, a
 field's type, or the shape of a port (PG-L02 — the checker cannot see that a plan's mock of a port has the
-wrong shape). Those are UNCHECKABLE and must be listed as such, never reported VERIFIED. At `grep`/`intel`
-authority a MISSING symbol is `needs-acknowledgement`, not a mandatory revision: the author states that the
-symbol is new (and adds it under "Artifacts this phase produces") or dynamically resolved.
+wrong shape). Those are UNCHECKABLE and must be listed as such, never reported VERIFIED.
+
+At `grep`/`intel` authority a MISSING symbol is `needs-acknowledgement`, which ADR-22 fixes as an acknowledgement and
+not a block (the rung produces false positives on dispatch, re-exports and generated code). So **at the default
+authority nothing in this pass blocks a plan or forces a revision**; it surfaces the symbol so the author states
+that it is new or dynamic, and a missing `<read_first>` path is visible, not enforced. The tiers that do block
+(HIGH, `hardBlock`) exist only for authority `lsp`/`scip`, which this release does not ship. Tightening that
+(for example making a missing `<read_first>` file a WARNING) would change a locked ADR-22 sub-decision and is
+not done here.
 
 ## Reporting from `gsd-plan-checker` (Dimension 13)
 

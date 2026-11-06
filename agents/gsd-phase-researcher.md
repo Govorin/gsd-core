@@ -423,11 +423,14 @@ Verified patterns from official sources:
 ## Assumptions Log
 
 > List all claims tagged `[ASSUMED]` in this research. The planner and plan-checker use this
-> section: a risky row needs a probe task or owner acceptance before any task stands on it.
+> section: a medium/high row needs a spike or recorded acceptance before any task stands on it.
 
-| # | Claim | Section | Risk if Wrong |
+> Risk scale — write exactly one: **low** (cosmetic, trivially reversed), **medium** (rework of one task),
+> **high** (rework of a plan or the phase goal). Anything not `low` must be probed before a task stands on it.
+
+| # | Claim | Section | Risk if Wrong (low/medium/high) |
 |---|-------|---------|---------------|
-| A1 | [assumed claim] | [which section] | [impact] |
+| A1 | [assumed claim] | [which section] | [low/medium/high — impact] |
 
 **If this table is empty:** All claims in this research were verified or cited — no user confirmation needed.
 

@@ -37,7 +37,22 @@ describe('plan-checker Dimension 13 runs the shared ADR-22 pass', () => {
 
   test('the dimension follows the shared reference and honours the config gate', () => {
     assert.match(dim, /@~\/\.claude\/gsd-core\/references\/plan-source-grounding\.md/);
-    assert.match(dim, /config-get plan_review\.source_grounding --raw` is `false`/);
+    assert.match(dim, /config-get plan_review\.source_grounding --raw/);
+  });
+
+  test('an absent key reads as ON: the command carries the fallback a bare config-get lacks (WR-02)', () => {
+    assert.match(dim, /config-get plan_review\.source_grounding --raw 2>\/dev\/null \|\| echo true` prints `false` \(absent = on\)/);
+    assert.match(REFERENCE, /config-get plan_review\.source_grounding --raw 2>\/dev\/null \|\| echo true/);
+    assert.match(REFERENCE, /absent = on/);
+  });
+
+  test('the seam is called only for MISSING and AMBIGUOUS, over a bounded, revision-scoped list (WR-04)', () => {
+    assert.match(dim, /`drift-guard severity` only for MISSING\/AMBIGUOUS/);
+    assert.match(REFERENCE, /\*\*only for MISSING and\s+AMBIGUOUS\*\*/);
+    const scope = section(REFERENCE, '## Scope of one pass', '## What the grep rung');
+    assert.match(scope, /only those on tasks the revision touched/);
+    assert.match(scope, /At most 60 symbols per pass/);
+    assert.match(scope, /UNCHECKABLE \("over cap"\) — never silently dropped and never reported VERIFIED/);
   });
 
   test('it grounds what the plan relies on and excludes what it creates', () => {
@@ -81,7 +96,21 @@ describe('the severity mapping in the reference agrees with the drift-guard seam
   });
 
   test('MISSING at grep or intel is an acknowledgement, not a mandatory revision', () => {
-    assert.match(REFERENCE, /MISSING symbol is `needs-acknowledgement`, not a mandatory revision/);
+    assert.match(REFERENCE, /MISSING symbol is `needs-acknowledgement`, which ADR-22 fixes as an acknowledgement and\s+not a block/);
+    assert.match(REFERENCE, /at the default\s+authority nothing in this pass blocks a plan or forces a revision/);
+  });
+
+  test('where the acknowledgement is recorded is stated once, in the plan, and the two statements agree (WR-03)', () => {
+    const pass = section(REFERENCE, '## The pass', '## Scope of one pass');
+    assert.match(pass, /recorded \*\*in the plan\*\*: under "Artifacts this phase produces"/);
+    assert.match(pass, /`- dynamic: <symbol> — <how it resolves>`/);
+    assert.doesNotMatch(pass, /plan proceeds only if the author confirms/);
+    assert.match(REFERENCE, /A symbol recorded there is excluded on the next pass/);
+  });
+
+  test('the ADR-22 text the reference leans on says the same (needs-acknowledgement, not a block, for rung 0-1)', () => {
+    const adr = fs.readFileSync(path.join(ROOT, 'docs', 'adr', '22-plan-drift-guard.md'), 'utf8');
+    assert.match(adr, /`MISSING` from rung 0–1 -> `needs-acknowledgement`[^\n]*not a hard block/);
   });
 
   test('the reference states what the grep rung cannot close', () => {
