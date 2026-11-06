@@ -1337,7 +1337,7 @@ The CLI handles:
 - Updating REQUIREMENTS.md traceability
 - Scanning for verification debt (returns `warnings` array)
 
-Extract from result: `next_phase`, `next_phase_name`, `is_last_phase`, `warnings`, `has_warnings`, `review_findings.files` (as `review_files`, if present).
+Extract from result: `next_phase`, `next_phase_name`, `is_last_phase`, `warnings`, `has_warnings`, `review_findings.files` (as `review_files`; absent means empty — drop the placeholder).
 
 **If has_warnings is true**:
 ```

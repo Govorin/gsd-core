@@ -535,7 +535,10 @@ default, so `--auto` and autonomous never wait for a person to type a status. No
 ```bash
 # `--raw` prints the files the settle changed (the registry, the rewritten ledger), one per line.
 SETTLED_FILES=()
-while IFS= read -r _f; do [ -n "$_f" ] && SETTLED_FILES+=("$_f"); done < <(
+# Only regular files inside .planning/ are staged: no symlink, no path that climbs out.
+while IFS= read -r _f; do
+  case "$_f" in *..*) continue ;; .planning/*) [ -f "$_f" ] && [ ! -L "$_f" ] && SETTLED_FILES+=("$_f") ;; esac
+done < <(
   gsd_run review settle --phase-dir "${PHASE_DIR}" --phase "${PHASE_NUMBER}" --raw 2>/dev/null \
     || echo "Review settle skipped (non-blocking)." >&2)
 if [ "$COMMIT_DOCS" = "true" ] && [ ${#SETTLED_FILES[@]} -gt 0 ]; then
