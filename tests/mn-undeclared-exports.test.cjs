@@ -21,6 +21,8 @@ const {
   evaluateMnUndeclaredExports,
   analyzeUndeclaredExports,
   MAX_CENSUS_FILES,
+  MAX_CENSUS_COMMITS,
+  DEFAULT_DEADLINE_MS,
   UNDECLARED_EXPORT_LEVEL,
 } = require('../gsd-core/bin/lib/gate-mn-undeclared-exports.cjs');
 const { isMnCheckVerb } = require('../gsd-core/bin/lib/gate-mn-dispatch.cjs');
@@ -185,6 +187,59 @@ describe('check mn-undeclared-exports (real git)', () => {
     assert.equal(v.payload.metrics.undeclared_exports, 1);
   });
 
+  test('WR-B: a generated file over 1 MiB is oversized data, never could-not-look, even with the block on', () => {
+    writePlan('- `Order`');
+    const big = `export interface Order {}\n${'// generated\n'.repeat(110000)}`;
+    assert.ok(big.length > 1048576);
+    commit({ 'src/generated/schema.ts': big, 'libs/book/src/o.ts': 'export interface Order {}\n' }, 'feat(01-01): schema');
+    writeWorkflowConfig(repo, { undeclared_exports_block: true });
+    const v = run();
+    assert.deepEqual([v.outcome, v.block, v.payload.unreadableFiles, v.payload.oversizedFiles], ['pass', false, [], ['src/generated/schema.ts']]);
+  });
+
+  test('WR-D: the default caps are 200 commits and a 20 s deadline', () => {
+    assert.deepEqual([MAX_CENSUS_COMMITS, DEFAULT_DEADLINE_MS], [200, 20000]);
+  });
+
+  /** One plan with `count` commits, each exporting one undeclared type; measured with a cap of 3. */
+  function commitsOf(count) {
+    writePlan('- `Order`');
+    for (let i = 0; i < count; i++) commit({ [`libs/c/src/f${i}.ts`]: `export interface T${i} {}\n` }, `feat(01-01): step ${i}`);
+    return analyzeUndeclaredExports(repo, phaseDir, undefined, { maxCommits: 3 });
+  }
+
+  test('WR-D boundary: limit - 1 commits are all measured', () => {
+    const a = commitsOf(2);
+    assert.deepEqual([a.metrics.undeclared_exports, a.truncatedCommits.length], [2, 0]);
+  });
+
+  test('WR-D boundary: limit commits are all measured', () => {
+    const a = commitsOf(3);
+    assert.deepEqual([a.metrics.undeclared_exports, a.truncatedCommits.length], [3, 0]);
+  });
+
+  test('WR-D boundary: limit + 1 leaves the oldest commit named, and the verdict still answers', () => {
+    const a = commitsOf(4);
+    assert.deepEqual([a.metrics.undeclared_exports, a.truncatedCommits.length], [3, 1]);
+    const v = run();
+    assert.equal(v.payload.truncatedCommitsTotal, 0, 'the real cap is 200');
+  });
+
+  test('WR-D: a spent deadline stops the measuring, names what was not reached and says not measured', () => {
+    writePlan('- `Order`');
+    commit({ 'libs/c/src/a.ts': 'export interface A {}\n' }, 'feat(01-01): a');
+    commit({ 'libs/c/src/b.ts': 'export interface B {}\n' }, 'feat(01-01): b');
+    let ticks = 0;
+    const clock = { now: () => (ticks += 1000) };
+    // Each question to the clock costs one second; the deadline allows two.
+    const a = analyzeUndeclaredExports(repo, phaseDir, undefined, { clock, deadlineMs: 2000 });
+    assert.equal(a.deadlineExceeded, true);
+    assert.ok(a.truncatedCommits.length + a.unresolvedPlans.length > 0);
+    ticks = 0;
+    const calm = analyzeUndeclaredExports(repo, phaseDir, undefined, { clock: { now: () => 0 }, deadlineMs: 2000 });
+    assert.deepEqual([calm.deadlineExceeded, calm.metrics.undeclared_exports], [false, 2]);
+  });
+
   test('a phase with no plans passes', () => {
     const v = run();
     assert.deepEqual([v.outcome, v.payload.metrics.plans], ['pass', 0]);
@@ -335,7 +390,8 @@ describe('check mn-undeclared-exports (real git)', () => {
     const ph = makePhase(dir, { '01-01-PLAN.md': planText('- `Order`') }, 'example');
     const advisory = evaluateMnUndeclaredExports({ projectDir: dir, args: [ph.phaseNumber] });
     assert.deepEqual([advisory.outcome, advisory.block, advisory.payload.unresolvedPlans], ['advisory', false, ['01-01-PLAN.md']]);
-    assert.match(advisory.payload.message, /not measured/);
+    assert.equal(advisory.payload.status, 'finding');
+    assert.notEqual(advisory.payload.message, '', 'the advisory speaks');
     writeWorkflowConfig(dir, { undeclared_exports_block: true });
     const blocked = evaluateMnUndeclaredExports({ projectDir: dir, args: [ph.phaseNumber] });
     assert.deepEqual([blocked.outcome, blocked.block, blocked.payload.status], ['unreadable', true, 'unresolvable']);

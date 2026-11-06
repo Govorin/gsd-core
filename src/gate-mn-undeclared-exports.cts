@@ -70,6 +70,10 @@ export const UNDECLARED_EXPORT_LEVEL = 'needs-acknowledgement';
 
 /** Files read at both ends per plan; one more is left unread and named (`truncatedFiles`). */
 export const MAX_CENSUS_FILES = 200;
+/** Commits of one plan measured; the rest are named in `truncatedCommits`, never silently dropped. */
+export const MAX_CENSUS_COMMITS = 200;
+/** Wall time the whole gate may spend (the clock is injected, so a test drives it with a fake). */
+export const DEFAULT_DEADLINE_MS = 20000;
 /** A file larger than this is not read (a generated bundle is not a type somebody invented). */
 const MAX_FILE_BYTES = 1048576;
 
@@ -117,8 +121,14 @@ export interface UndeclaredExportsAnalysis {
   skippedFiles: string[];
   /** Files left unread beyond `MAX_CENSUS_FILES`, by name. */
   truncatedFiles: string[];
-  /** Files git could not hand over (too large, a failed read), by name: not counted new, not counted clean. */
+  /** Files git could not hand over (a failed read), by name: not counted new, not counted clean. */
   unreadableFiles: string[];
+  /** Files over `MAX_FILE_BYTES` (a generated schema, a bundle): data only, never a finding and never a failure. */
+  oversizedFiles: string[];
+  /** Commits of a plan beyond `MAX_CENSUS_COMMITS` or the deadline, by sha: part of the plan went unmeasured. */
+  truncatedCommits: string[];
+  /** The deadline ran out: plans (and commits) after that point were not measured. */
+  deadlineExceeded: boolean;
   /** Plans whose commits could not be resolved, by name: not measured, which is not clean. */
   unresolvedPlans: string[];
 }
@@ -143,12 +153,17 @@ function gitText(git: Git, args: string[]): string | null {
   return r.kind === 'ok' ? r.out : null;
 }
 
-type Shown = { kind: 'text'; text: string } | { kind: 'missing' } | { kind: 'error' };
+type Shown = { kind: 'text'; text: string } | { kind: 'missing' } | { kind: 'error' } | { kind: 'oversized' };
 
+/** The size is asked first: a 1.3 MiB generated file is `oversized` (data), not a failed read. */
 function showAt(git: Git, rev: string, file: string): Shown {
+  const size = git(['cat-file', '-s', `${rev}:${file}`]);
+  if (size.kind === 'fail') return { kind: 'missing' };
+  if (size.kind === 'error') return { kind: 'error' };
+  if (Number.parseInt(size.out, 10) > MAX_FILE_BYTES) return { kind: 'oversized' };
   const r = git(['show', `${rev}:${file}`]);
   if (r.kind === 'fail') return { kind: 'missing' };
-  if (r.kind === 'error' || r.out.length > MAX_FILE_BYTES) return { kind: 'error' };
+  if (r.kind === 'error') return { kind: 'error' };
   return { kind: 'text', text: r.out };
 }
 
@@ -160,6 +175,8 @@ export interface PlanCommit {
 export interface PlanCensusInput {
   git: Git;
   commits: readonly PlanCommit[];
+  /** Asked before each commit; true stops the census there (the deadline). */
+  expired?: () => boolean;
 }
 
 export interface PlanCensus {
@@ -167,6 +184,9 @@ export interface PlanCensus {
   skippedFiles: string[];
   truncatedFiles: string[];
   unreadableFiles: string[];
+  oversizedFiles: string[];
+  /** Commits not reached because `expired` said stop. */
+  unreachedCommits: string[];
 }
 
 /** `new path -> old path` for the renames of one commit, or null when git could not say. */
@@ -187,8 +207,10 @@ function renamesOf(git: Git, base: string, sha: string): Map<string, string> | n
  * foreign commit or a later hotfix in the same file adds nothing to this plan.
  */
 export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
-  const { git, commits } = input;
+  const { git, commits, expired } = input;
   const skipped = new Set<string>();
+  const oversized = new Set<string>();
+  const unreached: string[] = [];
   const readable = new Set<string>();
   for (const c of commits) {
     for (const file of c.files) {
@@ -202,6 +224,10 @@ export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
   const added = new Map<string, AddedExport>();
 
   for (const c of commits) {
+    if (expired !== undefined && expired()) {
+      unreached.push(c.sha);
+      continue;
+    }
     const files = [...c.files].filter((f) => allowed.has(f)).sort();
     if (files.length === 0) continue;
     const parent = git(['rev-parse', '--verify', '--quiet', `${c.sha}^`]);
@@ -214,6 +240,10 @@ export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
     for (const file of files) {
       const tip = showAt(git, c.sha, file);
       if (tip.kind === 'missing') continue; // deleted by this commit: nothing it exports is still exported
+      if (tip.kind === 'oversized') {
+        oversized.add(file);
+        continue;
+      }
       if (tip.kind === 'error') {
         unreadable.add(file);
         continue;
@@ -222,6 +252,10 @@ export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
       if (base !== null) {
         const before = showAt(git, base, renames?.get(file) ?? file);
         // A failed read, or an unknown rename history behind an absent path, must not read as "new".
+        if (before.kind === 'oversized') {
+          oversized.add(file);
+          continue;
+        }
         if (before.kind === 'error' || (before.kind === 'missing' && renames === null)) {
           unreadable.add(file);
           continue;
@@ -236,6 +270,8 @@ export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
     skippedFiles: [...skipped].sort(),
     truncatedFiles: ordered.slice(MAX_CENSUS_FILES),
     unreadableFiles: [...unreadable].sort(),
+    oversizedFiles: [...oversized].sort(),
+    unreachedCommits: unreached,
   };
 }
 
@@ -243,11 +279,25 @@ export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
  * Judge every plan of a phase. `{ unreadable }` when a plan cannot be listed or read. `execGitSeam`
  * is the git runner (a test seam; the default is the bounded `execGit`).
  */
+export interface AnalyzeOptions {
+  /** The clock the deadline is read from. Default `Date`. */
+  clock?: { now(): number };
+  deadlineMs?: number;
+  maxCommits?: number;
+}
+
 export function analyzeUndeclaredExports(
   projectDir: string,
   phaseDir: string,
   execGitSeam: GitRunner = execGit,
+  options: AnalyzeOptions = {},
 ): UndeclaredExportsAnalysis | { unreadable: string } {
+  const clock = options.clock ?? Date;
+  const startedAt = clock.now();
+  const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
+  const maxCommits = options.maxCommits ?? MAX_CENSUS_COMMITS;
+  const expired = (): boolean => clock.now() - startedAt >= deadlineMs;
+  let deadlineExceeded = false;
   const scan = scanPhasePlans(phaseDir);
   if (scan.scope !== SCOPE.COMPLETE) return { unreadable: `could not list every plan in ${phaseDir} (scope: ${scan.scope})` };
 
@@ -256,6 +306,8 @@ export function analyzeUndeclaredExports(
   const skipped = new Set<string>();
   const truncated = new Set<string>();
   const unreadableFiles = new Set<string>();
+  const oversizedFiles = new Set<string>();
+  const truncatedCommits: string[] = [];
   const unresolvedPlans: string[] = [];
   let withoutSection = 0;
   let notExecuted = 0;
@@ -276,6 +328,11 @@ export function analyzeUndeclaredExports(
       withoutSection += 1;
       continue;
     }
+    if (expired()) {
+      deadlineExceeded = true;
+      unresolvedPlans.push(plan);
+      continue;
+    }
     const scope = resolveEvaluationScope(projectDir, { kind: 'plan', planId: plan.replace(/-PLAN\.md$/i, '') }, { includeFiles: true, execGit: execGitSeam });
     if (scope.status === 'unresolvable') {
       unresolvedPlans.push(plan);
@@ -285,7 +342,14 @@ export function analyzeUndeclaredExports(
       notExecuted += 1;
       continue;
     }
-    const census = censusPlanDiff({ git, commits: scope.commits.map((c) => ({ sha: c.sha, files: c.files ?? [] })) });
+    const all = scope.commits.map((c) => ({ sha: c.sha, files: c.files ?? [] }));
+    truncatedCommits.push(...all.slice(maxCommits).map((c) => c.sha));
+    const census = censusPlanDiff({ git, commits: all.slice(0, maxCommits), expired });
+    if (census.unreachedCommits.length > 0) {
+      deadlineExceeded = true;
+      truncatedCommits.push(...census.unreachedCommits);
+    }
+    census.oversizedFiles.forEach((f) => oversizedFiles.add(f));
     census.skippedFiles.forEach((f) => skipped.add(f));
     census.truncatedFiles.forEach((f) => truncated.add(f));
     census.unreadableFiles.forEach((f) => unreadableFiles.add(f));
@@ -319,6 +383,9 @@ export function analyzeUndeclaredExports(
     skippedFiles: [...skipped].sort(),
     truncatedFiles: [...truncated].sort(),
     unreadableFiles: [...unreadableFiles].sort(),
+    oversizedFiles: [...oversizedFiles].sort(),
+    truncatedCommits,
+    deadlineExceeded,
     unresolvedPlans,
     metrics: {
       plans: plans.length,
@@ -366,10 +433,17 @@ export function evaluateMnUndeclaredExports(input: MnGateInput): GateResult {
       truncatedFiles: analysis.truncatedFiles.slice(0, MAX_LISTED),
       unreadableFilesTotal: analysis.unreadableFiles.length,
       unreadableFiles: analysis.unreadableFiles.slice(0, MAX_LISTED),
+      oversizedFilesTotal: analysis.oversizedFiles.length,
+      oversizedFiles: analysis.oversizedFiles.slice(0, MAX_LISTED),
+      truncatedCommitsTotal: analysis.truncatedCommits.length,
+      truncatedCommits: analysis.truncatedCommits.slice(0, MAX_LISTED),
+      deadlineExceeded: analysis.deadlineExceeded,
       unresolvedPlans: analysis.unresolvedPlans.slice(0, MAX_LISTED),
     };
-    const notMeasured = analysis.unresolvedPlans.length > 0 || analysis.unreadableFiles.length > 0;
-    const notMeasuredText = `not measured: ${[...analysis.unresolvedPlans, ...analysis.unreadableFiles].slice(0, 5).join(', ')}`;
+    // Oversized files and commits past the cap are data: a plan with a 1.3 MiB generated schema must not
+    // fail every wave. A failed read, an unresolved plan and a spent deadline are could-not-look.
+    const notMeasured = analysis.unresolvedPlans.length > 0 || analysis.unreadableFiles.length > 0 || analysis.deadlineExceeded;
+    const notMeasuredText = `not measured: ${[...analysis.unresolvedPlans, ...analysis.unreadableFiles].slice(0, 5).join(', ')}${analysis.deadlineExceeded ? ' (deadline)' : ''}`;
     if (findings.length === 0) {
       // Could not look is not clean: with the block on it is an unreadable verdict (the gate's onError routes it).
       if (notMeasured && enforce) return mnUnreadable(`${VERB}: ${notMeasuredText}`, details);
