@@ -135,9 +135,12 @@ export interface UndeclaredExportsAnalysis {
 
 /** What a git call may ask of the seam beyond the argv. */
 interface GitExtra {
-  input?: string;
+  /** A Buffer is sent as its bytes; a string is encoded with `encoding`, which is for the ANSWER, so paths go as bytes. */
+  input?: string | Buffer;
   encoding?: BufferEncoding;
   maxBuffer?: number;
+  /** false: the answer is not trimmed (a blob's last byte may be whitespace to a trim). */
+  trim?: boolean;
 }
 
 /** The runner the gate drives: the evaluation-scope seam plus stdin, an output encoding and a buffer cap. */
@@ -156,7 +159,7 @@ interface Git {
 function makeGit(projectDir: string, run: GateGitRunner): Git {
   return (args, extra = {}) => {
     const r = run(args, { cwd: projectDir, ...extra });
-    if (r.error?.code === 'ENOBUFS') return { kind: 'overflow' };
+    if ((r.error as { code?: string } | null)?.code === 'ENOBUFS') return { kind: 'overflow' };
     if (r.error !== null || r.timedOut) return { kind: 'error' };
     return r.exitCode === 0 ? { kind: 'ok', out: r.stdout } : { kind: 'fail' };
   };
@@ -205,8 +208,18 @@ function parseBatch(out: string, count: number): Shown[] | null {
   return records;
 }
 
-/** One spec at a time, for when the batch is unusable: `git show` capped at the file limit (ENOBUFS = oversized). */
+/**
+ * One spec at a time, for when the batch is unusable. A parent probe (`<sha>^`) asks `rev-parse` —
+ * never `git show`, which would print the whole parent patch. A blob is `git show` capped at the file
+ * limit (ENOBUFS = oversized).
+ */
 function readSingly(git: Git, spec: string): Shown {
+  if (spec.endsWith('^')) {
+    const probe = git(['rev-parse', '--verify', '--quiet', spec]);
+    if (probe.kind === 'fail') return { kind: 'missing' };
+    if (probe.kind === 'ok') return { kind: 'text', text: '' };
+    return { kind: 'error' };
+  }
   const r = git(['show', spec], { maxBuffer: MAX_FILE_BYTES + 1 });
   if (r.kind === 'fail') return { kind: 'missing' };
   if (r.kind === 'overflow') return { kind: 'oversized' };
@@ -215,17 +228,28 @@ function readSingly(git: Git, spec: string): Shown {
 }
 
 /**
- * The text behind each `rev:path` spec, in order: one `git cat-file --batch` call; only if that cannot
- * be read (overflow, error, an unparsable answer) does it fall back to one capped `git show` per spec.
+ * The text behind each `rev:path` spec, in order: one `git cat-file --batch` call (the request goes as
+ * UTF-8 bytes, the answer is read as latin1 and untrimmed so the sizes in its headers index it); only
+ * if that cannot be read (overflow, error, an unparsable answer) does it fall back to one read per
+ * spec. A path with a newline cannot be one line of a batch: just that spec is read singly.
  */
 function readSpecs(git: Git, specs: readonly string[]): Shown[] {
-  if (specs.some((spec) => spec.includes('\n'))) return specs.map((spec) => (spec.includes('\n') ? { kind: 'error' as const } : readSingly(git, spec)));
-  const r = git(['cat-file', '--batch'], { input: `${specs.join('\n')}\n`, encoding: 'latin1', maxBuffer: BATCH_MAX_BUFFER });
-  if (r.kind === 'ok') {
-    const parsed = parseBatch(r.out, specs.length);
-    if (parsed !== null) return parsed;
+  const out: Shown[] = new Array<Shown>(specs.length);
+  const batched: number[] = [];
+  specs.forEach((spec, i) => {
+    if (spec.includes('\n')) out[i] = readSingly(git, spec);
+    else batched.push(i);
+  });
+  if (batched.length > 0) {
+    const asked = batched.map((i) => specs[i]);
+    const r = git(['cat-file', '--batch'], { input: Buffer.from(`${asked.join('\n')}\n`, 'utf8'), encoding: 'latin1', maxBuffer: BATCH_MAX_BUFFER, trim: false });
+    const parsed = r.kind === 'ok' ? parseBatch(r.out, asked.length) : null;
+    const results = parsed ?? asked.map((spec) => readSingly(git, spec));
+    batched.forEach((i, k) => {
+      out[i] = results[k];
+    });
   }
-  return specs.map((spec) => readSingly(git, spec));
+  return out;
 }
 
 export interface PlanCommit {

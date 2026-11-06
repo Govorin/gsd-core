@@ -478,3 +478,76 @@ describe('check mn-undeclared-exports (CLI and wiring)', () => {
     assert.equal(CAPABILITY.config['workflow.undeclared_exports_block'].default, false);
   });
 });
+
+describe('check mn-undeclared-exports (git reads)', () => {
+  let repo;
+  let phaseDir;
+
+  beforeEach(() => {
+    repo = createTempGitProject('gsd-mn-undeclared-reads-');
+    ({ phaseDir } = makePhase(repo, {}, 'example'));
+    fs.writeFileSync(path.join(phaseDir, '01-01-PLAN.md'), planText('- `Order`'));
+  });
+
+  afterEach(() => {
+    cleanup(repo);
+  });
+
+  function commit(files, message) {
+    for (const [rel, body] of Object.entries(files)) {
+      const full = path.join(repo, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, body);
+    }
+    runGit(['add', '-A'], { cwd: repo });
+    runGit(['commit', '--allow-empty', '-m', message, '--no-verify'], { cwd: repo });
+  }
+
+  const real = () => require('../gsd-core/bin/lib/shell-command-projection.cjs').execGit;
+  /** The batch is out of reach (overflow), so every read goes through the per-spec fallback. */
+  const noBatch = (args, opts) => (args[0] === 'cat-file' && args[1] === '--batch'
+    ? { exitCode: null, stdout: '', stderr: '', signal: null, error: Object.assign(new Error('maxBuffer'), { code: 'ENOBUFS' }), timedOut: false }
+    : real()(args, opts));
+  const names = (a) => a.findings.map((f) => f.name).sort();
+
+  test('WR-A: file names with non-ASCII letters, a space and a quote are read in the batch and in the fallback', () => {
+    const files = {};
+    ['src/ünï.ts', 'src/Р.ts', 'src/a b.ts', 'src/q"uote.ts'].forEach((f, i) => { files[f] = `export interface Z${i} {}\n`; });
+    commit(files, 'feat(01-01): odd names');
+    for (const runner of [undefined, noBatch]) {
+      const a = analyzeUndeclaredExports(repo, phaseDir, runner);
+      assert.deepEqual([names(a), a.unreadableFiles], [['Z0', 'Z1', 'Z2', 'Z3'], []]);
+    }
+  });
+
+  test('WR-B: the fallback asks for the parent with rev-parse, so a giant parent patch does not hide a small file', () => {
+    commit({ 'src/big.ts': `export interface Big {}\n${'// generated\n'.repeat(130000)}` }, 'feat(01-01): big');
+    commit({ 'src/small.ts': 'export interface Small {}\n' }, 'feat(01-01): small');
+    for (const runner of [undefined, noBatch]) {
+      const a = analyzeUndeclaredExports(repo, phaseDir, runner);
+      assert.deepEqual([names(a), a.unreadableFiles, a.oversizedFiles], [['Small'], [], ['src/big.ts']]);
+    }
+  });
+
+  test('IN-D: the batch answer is not trimmed: a blob ending in byte 0xA0 keeps every byte', () => {
+    const body = Buffer.from('export interface Order {}\n// \u0420', 'utf8'); // ends D0 A0, no newline
+    fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'src/last.ts'), body);
+    runGit(['add', '-A'], { cwd: repo });
+    runGit(['commit', '-m', 'x', '--no-verify'], { cwd: repo });
+    const blob = runGit(['rev-parse', 'HEAD:src/last.ts'], { cwd: repo }).stdout.trim();
+    const answer = real()(['cat-file', '--batch'], { cwd: repo, input: `${blob}\n`, encoding: 'latin1', trim: false });
+    assert.equal(answer.stdout.length, `${blob} blob ${body.length}\n`.length + body.length + 1);
+    assert.equal(Buffer.from(answer.stdout.slice(answer.stdout.indexOf('\n') + 1, -1), 'latin1').equals(body), true);
+  });
+
+  test('IN-E: a path with a newline is read singly, and only that path', () => {
+    commit({ 'src/ok.ts': 'export interface Ok {}\n', 'src/we\nird.ts': 'export interface Weird {}\n' }, 'feat(01-01): newline name');
+    const seen = [];
+    const spy = (args, opts) => { seen.push(args); return real()(args, opts); };
+    const a = analyzeUndeclaredExports(repo, phaseDir, spy);
+    assert.deepEqual([names(a), a.unreadableFiles], [['Ok', 'Weird'], []]);
+    assert.ok(seen.some((c) => c[0] === 'cat-file' && c[1] === '--batch'), 'the other paths still go through the batch');
+    assert.equal(seen.filter((c) => c[0] === 'show').length, 2, 'the two sides of the odd path');
+  });
+});

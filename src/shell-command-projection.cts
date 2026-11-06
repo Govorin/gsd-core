@@ -675,7 +675,7 @@ export function isSpawnTimeout(result: { error?: unknown }): boolean {
   return (result.error as NodeJS.ErrnoException | null | undefined)?.code === 'ETIMEDOUT';
 }
 
-function _spawnResult(result: { error?: NodeJS.ErrnoException | null; status?: number | null; stdout?: Buffer | string | null; stderr?: Buffer | string | null; signal?: NodeJS.Signals | null }, program: string): SpawnResultOutput {
+function _spawnResult(result: { error?: NodeJS.ErrnoException | null; status?: number | null; stdout?: Buffer | string | null; stderr?: Buffer | string | null; signal?: NodeJS.Signals | null }, program: string, trim = true): SpawnResultOutput {
   if (result.error && result.error.code === 'ENOENT') {
     return { exitCode: 127, stdout: '', stderr: `${program}: not found`, signal: null, error: result.error, timedOut: false };
   }
@@ -683,7 +683,7 @@ function _spawnResult(result: { error?: NodeJS.ErrnoException | null; status?: n
   const error = result.error ?? null;
   return {
     exitCode: result.status ?? 1,
-    stdout: (result.stdout ?? '').toString().trim(),
+    stdout: trim ? (result.stdout ?? '').toString().trim() : (result.stdout ?? '').toString(),
     stderr: (result.stderr ?? '').toString().trim(),
     signal,
     error,
@@ -722,7 +722,7 @@ export const GIT_STABLE_LOCALE_ENV: Readonly<Record<string, string>> = Object.fr
  * with the repository — a whole-window `git log --numstat`; an overflow kills git and arrives as
  * `error.code === 'ENOBUFS'`.
  */
-export function execGit(args: string[], opts: { cwd?: string; env?: Record<string, string>; timeout?: number; maxBuffer?: number; input?: string; encoding?: BufferEncoding } = {}): SpawnResultOutput {
+export function execGit(args: string[], opts: { cwd?: string; env?: Record<string, string>; timeout?: number; maxBuffer?: number; input?: string | Buffer; encoding?: BufferEncoding; trim?: boolean } = {}): SpawnResultOutput {
   // Non-interactive defaults: a hung credential prompt or terminal-input
   // probe must surface as a timeout, not block the tool forever. The locale
   // is pinned so the text callers match on is git's untranslated text.
@@ -756,7 +756,7 @@ export function execGit(args: string[], opts: { cwd?: string; env?: Record<strin
     ...(opts.input !== undefined ? { input: opts.input } : {}),
     windowsHide: true,
   });
-  return _spawnResult(result, 'git');
+  return _spawnResult(result, 'git', opts.trim ?? true);
 }
 
 export function execNpm(args: string[], opts: { cwd?: string; timeout?: number } = {}): SpawnResultOutput {
