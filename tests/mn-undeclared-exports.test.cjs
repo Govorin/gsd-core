@@ -75,8 +75,8 @@ describe('check mn-undeclared-exports (real git)', () => {
     // Visibility first: it speaks, it does not stop the wave.
     assert.deepEqual([v.outcome, v.block, v.payload.block, v.payload.status], ['advisory', false, false, 'finding']);
     assert.deepEqual(
-      [v.payload.metrics.added_exports, v.payload.metrics.undeclared_exports, v.payload.metrics.undeclared_types, v.payload.metrics.by_plan],
-      [2, 1, 1, { '01-01-PLAN.md': 1 }],
+      [v.payload.metrics.added_exports, v.payload.metrics.undeclared_exports, v.payload.metrics.undeclared_values, v.payload.metrics.by_plan],
+      [2, 1, 0, { '01-01-PLAN.md': 1 }],
     );
   });
 
@@ -107,6 +107,82 @@ describe('check mn-undeclared-exports (real git)', () => {
     writePlan('- `Order`');
     const v = run();
     assert.deepEqual([v.payload.metrics.plans_measured, v.payload.metrics.plans_not_executed, v.payload.message], [0, 1, '']);
+  });
+
+  test('WR-01: a foreign plan and a later hotfix in the same file are not this plan\'s exports', () => {
+    writePlan('- `Own`');
+    commit({ 'libs/book/src/shared.ts': 'export interface Own {}\n' }, 'feat(01-01): own');
+    commit({ 'libs/book/src/shared.ts': 'export interface Own {}\nexport interface Foreign {}\n' }, 'feat(02-01): foreign');
+    commit({ 'libs/book/src/shared.ts': 'export interface Own {}\nexport interface Foreign {}\nexport interface Later {}\n' }, 'fix: unrelated hotfix');
+    const v = run();
+    assert.deepEqual(found(v), []);
+    assert.equal(v.payload.metrics.added_exports, 1);
+    writeWorkflowConfig(repo, { undeclared_exports_block: true });
+    assert.equal(run().block, false, 'the wave must not stop over somebody else\'s export');
+  });
+
+  test('WR-01: two commits of one plan are united; a name added then kept counts once', () => {
+    writePlan('- `Order`');
+    commit({ 'libs/book/src/a.ts': 'export interface Order {}\n' }, 'feat(01-01): a');
+    commit({ 'libs/book/src/a.ts': 'export interface Order {}\nexport interface Extra {}\n' }, 'feat(01-01): more');
+    assert.deepEqual(found(run()).map((f) => f[2]), ['Extra']);
+  });
+
+  test('WR-01: a squash commit and a --no-ff merge of the plan\'s branch are measured like plain commits', () => {
+    writePlan('- `Order`');
+    commit({ 'libs/book/src/sq.ts': 'export interface Order {}\nexport interface Squashed {}\n' }, 'feat(01-01): squashed');
+    assert.deepEqual(found(run()).map((f) => f[2]), ['Squashed']);
+
+    runGit(['checkout', '-q', '-b', 'plan-branch'], { cwd: repo });
+    commit({ 'libs/book/src/br.ts': 'export interface OnBranch {}\n' }, 'feat(01-01): on branch');
+    runGit(['checkout', '-q', '-'], { cwd: repo });
+    commit({ 'libs/book/src/main.ts': 'export interface MainSide {}\n' }, 'chore: main moves on');
+    runGit(['merge', '--no-ff', '-q', '-m', 'Merge branch plan-branch', 'plan-branch'], { cwd: repo });
+    assert.deepEqual(found(run()).map((f) => f[2]).sort(), ['OnBranch', 'Squashed']);
+  });
+
+  test('WR-01: decimal phases and suffixed ids resolve their plan commits', () => {
+    for (const [dir, planId] of [['01.2-dec', '01.2-01'], ['999.9-dec', '999.9-01'], ['04b-suf', '04b-01'], ['W4b-suf', 'W4b-01']]) {
+      const phase = path.join(repo, '.planning', 'phases', dir);
+      fs.mkdirSync(phase, { recursive: true });
+      fs.writeFileSync(path.join(phase, `${planId}-PLAN.md`), planText('- `Declared`'));
+      commit({ [`libs/${dir}/x.ts`]: 'export interface Declared {}\nexport interface Extra {}\n' }, `feat(${planId}): work`);
+      const v = evaluateMnUndeclaredExports({ projectDir: repo, args: [phase] });
+      assert.deepEqual([dir, v.payload.findings.map((f) => f.name)], [dir, ['Extra']]);
+    }
+  });
+
+  test('WR-05: values never block and are not in the message; types do', () => {
+    writePlan('- `Order`');
+    commit({ 'libs/book/src/v.ts': 'export interface Order {}\nexport function helper() {}\nexport const LIMIT = 3;\n' }, 'feat(01-01): values');
+    writeWorkflowConfig(repo, { undeclared_exports_block: true });
+    const v = run();
+    assert.deepEqual([v.outcome, v.block, v.payload.message, v.payload.metrics.undeclared_exports, v.payload.metrics.undeclared_values], ['pass', false, '', 0, 2]);
+  });
+
+  test('WR-04: a plan that said to reuse Money and a commit that exports Money anew is a finding', () => {
+    writePlan('- Do NOT redefine `Money`; reuse the existing type\n- `Order`');
+    commit({ 'libs/book/src/m.ts': 'export interface Order {}\nexport interface Money {}\n' }, 'feat(01-01): money copy');
+    const v = run();
+    assert.deepEqual(found(v).map((f) => f[2]), ['Money']);
+    assert.equal(v.payload.findings[0].plannedReuse, true);
+  });
+
+  test('IN-02: skippedFiles names code the census cannot parse, not every md and json', () => {
+    writePlan('- `Order`');
+    commit({ 'libs/book/src/o.ts': 'export interface Order {}\n', 'README.md': 'x', 'cfg.json': '{}', 's.css': 'a{}', 'tools/seed.py': 'class S: pass\n' }, 'feat(01-01): mixed');
+    assert.deepEqual(run().payload.skippedFiles, ['tools/seed.py']);
+  });
+
+  test('IN-01: a file git cannot hand over is unreadable, not new; a missing base path is new', () => {
+    writePlan('- `Order`');
+    commit({ 'libs/book/src/o.ts': 'export interface Order {}\nexport interface Big {}\n' }, 'feat(01-01): o');
+    const real = require('../gsd-core/bin/lib/shell-command-projection.cjs').execGit;
+    const overflow = (args, opts) => (args[0] === 'show' ? { exitCode: null, stdout: '', stderr: '', signal: null, error: new Error('ENOBUFS'), timedOut: false } : real(args, opts));
+    const a = analyzeUndeclaredExports(repo, phaseDir, overflow);
+    assert.deepEqual([a.metrics.undeclared_exports, a.unreadableFiles], [0, ['libs/book/src/o.ts']]);
+    const v = run();
+    assert.equal(v.payload.metrics.undeclared_exports, 1);
   });
 
   test('a phase with no plans passes', () => {
@@ -159,7 +235,11 @@ describe('check mn-undeclared-exports (real git)', () => {
     commit({
       'crates/core/src/fill.rs': 'pub struct Fill;\npub struct FillCopy;\npub enum Side { Buy }\npub trait Venue {}\npub fn route() {}\nimpl Fill { pub fn new() -> Self { Fill } }\npub(crate) struct Hidden;\n',
     }, 'feat(01-01): fill');
-    assert.deepEqual(found(run()).map((f) => f[2]), ['FillCopy', 'Side', 'Venue', 'route']);
+    const v = run();
+    assert.deepEqual(found(v).map((f) => f[2]), ['FillCopy', 'Side', 'Venue']);
+    // WR-05: the function is data, not a finding, and not in the number.
+    assert.deepEqual(v.payload.undeclared_values.map((f) => f.name), ['route']);
+    assert.deepEqual([v.payload.metrics.undeclared_exports, v.payload.metrics.undeclared_values], [3, 1]);
   });
 
   // ── attribution ───────────────────────────────────────────────────────────
@@ -239,13 +319,26 @@ describe('check mn-undeclared-exports (real git)', () => {
 
   // ── could not look ────────────────────────────────────────────────────────
 
-  test('a git failure while resolving a plan is "not measured", named, never a pass over findings', () => {
+  test('WR-06: git cannot be asked: not measured is said, never a silent pass; with the block on it is unreadable', () => {
     writePlan('- `Order`');
     commit({ 'libs/book/src/order.ts': 'export interface Order {}\nexport interface Extra {}\n' }, 'feat(01-01): order');
     const failing = () => ({ exitCode: 128, stdout: '', stderr: 'fatal', signal: null, error: null, timedOut: false });
     const a = analyzeUndeclaredExports(repo, phaseDir, failing);
     assert.equal(a.metrics.plans_measured, 0);
-    assert.equal(a.unresolvedPlans.length + a.metrics.plans_not_executed, 1);
+    assert.deepEqual(a.unresolvedPlans, ['01-01-PLAN.md']);
+  });
+
+  test('WR-06: a directory that is not a git repository: advisory says not measured; block says unreadable', (t) => {
+    const { createTempProject } = require('./helpers.cjs');
+    const dir = createTempProject('gsd-mn-undeclared-nogit-');
+    t.after(() => cleanup(dir));
+    const ph = makePhase(dir, { '01-01-PLAN.md': planText('- `Order`') }, 'example');
+    const advisory = evaluateMnUndeclaredExports({ projectDir: dir, args: [ph.phaseNumber] });
+    assert.deepEqual([advisory.outcome, advisory.block, advisory.payload.unresolvedPlans], ['advisory', false, ['01-01-PLAN.md']]);
+    assert.match(advisory.payload.message, /not measured/);
+    writeWorkflowConfig(dir, { undeclared_exports_block: true });
+    const blocked = evaluateMnUndeclaredExports({ projectDir: dir, args: [ph.phaseNumber] });
+    assert.deepEqual([blocked.outcome, blocked.block, blocked.payload.status], ['unreadable', true, 'unresolvable']);
   });
 
   test('an unreadable PLAN.md (a directory) is could-not-look: unreadable, blocking', () => {

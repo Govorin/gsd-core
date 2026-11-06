@@ -12,9 +12,10 @@
  * ── How ──────────────────────────────────────────────────────────────────
  *
  * For each plan of the phase that HAS the section and has commits (`check evaluation-scope`'s plan
- * unit — commits by subject, never a range): the exports its files gained between the parent of its
- * first commit and HEAD (`addedExports`, src/export-census.cts — TS/JS through the import graph's
- * own parser, Rust through its own recognizer), minus the names the section spells. What is left is
+ * unit — commits by subject, never a range): the exports each of its commits added (`sha^` against
+ * `sha`, united by name — `addedExports`, src/export-census.cts: TS/JS through the import graph's
+ * own parser, Rust through its own scanner), minus the names the section declares. A foreign or a
+ * later commit in the same file is not this plan's change. What is left is
  * a finding of level `needs-acknowledgement` (the level ADR-22 gives a symbol it cannot ground):
  * the plan's author either adds the name to the section or replaces the type with the existing one.
  *
@@ -24,8 +25,9 @@
  *
  * ── The metric ───────────────────────────────────────────────────────────
  *
- * `metrics.undeclared_exports` — distinct (file, name) pairs no plan of the phase declared — is the
- * number to compare before and after (target 0–2 per phase). Re-run the verb on any phase to read it:
+ * `metrics.undeclared_exports` — distinct exported TYPES (file, name) no plan of the phase declared —
+ * is the number to compare before and after (target 0–2 per phase). Functions and constants are data
+ * (`undeclared_values`), never counted and never blocking. Re-run the verb on any phase to read it:
  * the answer is a function of git and the plans, so nothing is stored. `by_plan` splits it.
  *
  * ── Blocking ─────────────────────────────────────────────────────────────
@@ -49,7 +51,7 @@ import { readWorkflowConfigValue } from './gate-config.cjs';
 import { resolveEvaluationScope } from './gate-evaluation-scope.cjs';
 import type { GitRunner } from './gate-evaluation-scope.cjs';
 import { execGit } from './shell-command-projection.cjs';
-import { addedExports, declaredArtifacts, exportLangOf, isCensusPath, undeclaredExports } from './export-census.cjs';
+import { addedExports, declaredArtifacts, isCensusPath, isUnparsedCode, undeclaredExports } from './export-census.cjs';
 import type { AddedExport, UndeclaredExport } from './export-census.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- verify-command-grounding.cjs is an export= CommonJS module
 import verifyCommandGroundingMod = require('./verify-command-grounding.cjs');
@@ -98,52 +100,80 @@ export interface UndeclaredExportsMetrics {
   plans_without_section: number;
   plans_not_executed: number;
   added_exports: number;
+  /** New exported TYPES no plan declared — the number to compare before and after, and what blocks. */
   undeclared_exports: number;
-  undeclared_types: number;
+  /** New exported functions and constants no plan declared: data, never a finding or a block. */
+  undeclared_values: number;
   by_plan: Record<string, number>;
 }
 
 export interface UndeclaredExportsAnalysis {
+  /** Types. */
   findings: UndeclaredFinding[];
+  /** Values (functions, constants): carried as data, not counted in the metric. */
+  values: UndeclaredFinding[];
   metrics: UndeclaredExportsMetrics;
-  /** Changed files the census cannot read at all (a language it does not parse), by name. */
+  /** Changed files in a code language the census has no parser for, by name: not measured. */
   skippedFiles: string[];
   /** Files left unread beyond `MAX_CENSUS_FILES`, by name. */
   truncatedFiles: string[];
+  /** Files git could not hand over (too large, a failed read), by name: not counted new, not counted clean. */
+  unreadableFiles: string[];
   /** Plans whose commits could not be resolved, by name: not measured, which is not clean. */
   unresolvedPlans: string[];
 }
 
-interface GitText {
-  (args: string[]): string | null;
+type GitOut = { kind: 'ok'; out: string } | { kind: 'fail' } | { kind: 'error' };
+
+interface Git {
+  (args: string[]): GitOut;
 }
 
-function makeGit(projectDir: string, run: GitRunner): GitText {
+/** `fail`: git answered no (an absent path). `error`: it could not answer (timeout, buffer, spawn). */
+function makeGit(projectDir: string, run: GitRunner): Git {
   return (args) => {
     const r = run(args, { cwd: projectDir });
-    return r.exitCode === 0 && r.error === null && !r.timedOut ? r.stdout : null;
+    if (r.error !== null || r.timedOut) return { kind: 'error' };
+    return r.exitCode === 0 ? { kind: 'ok', out: r.stdout } : { kind: 'fail' };
   };
 }
 
-/** The commit every commit of the plan descends from: the parent of its first commit. null: a root commit. */
-function planBase(git: GitText, shas: readonly string[]): string | null {
-  const parents: string[] = [];
-  for (const sha of shas) {
-    const parent = git(['rev-parse', '--verify', '--quiet', `${sha}^`]);
-    if (parent === null || parent.trim() === '') return null;
-    parents.push(parent.trim());
-  }
-  const unique = [...new Set(parents)];
-  if (unique.length === 1) return unique[0];
-  const common = git(['merge-base', '--octopus', ...unique]);
-  return common === null || common.trim() === '' ? null : common.trim();
+function gitText(git: Git, args: string[]): string | null {
+  const r = git(args);
+  return r.kind === 'ok' ? r.out : null;
 }
 
-/** `new path -> old path` for the renames between `base` and `tip` (-z: names are never quoted). */
-function renamesBetween(git: GitText, base: string, tip: string): Map<string, string> {
-  const out = git(['-c', 'core.quotepath=off', 'diff', '-M', '--name-status', '-z', '--diff-filter=R', `${base}..${tip}`]);
+type Shown = { kind: 'text'; text: string } | { kind: 'missing' } | { kind: 'error' };
+
+function showAt(git: Git, rev: string, file: string): Shown {
+  const r = git(['show', `${rev}:${file}`]);
+  if (r.kind === 'fail') return { kind: 'missing' };
+  if (r.kind === 'error' || r.out.length > MAX_FILE_BYTES) return { kind: 'error' };
+  return { kind: 'text', text: r.out };
+}
+
+export interface PlanCommit {
+  sha: string;
+  files: readonly string[];
+}
+
+export interface PlanCensusInput {
+  git: Git;
+  commits: readonly PlanCommit[];
+}
+
+export interface PlanCensus {
+  added: AddedExport[];
+  skippedFiles: string[];
+  truncatedFiles: string[];
+  unreadableFiles: string[];
+}
+
+/** `new path -> old path` for the renames of one commit, or null when git could not say. */
+function renamesOf(git: Git, base: string, sha: string): Map<string, string> | null {
+  const out = gitText(git, ['-c', 'core.quotepath=off', 'diff', '-M', '--name-status', '-z', '--diff-filter=R', base, sha]);
+  if (out === null) return null;
   const renames = new Map<string, string>();
-  if (out === null) return renames;
   const parts = out.split('\0');
   for (let i = 0; i + 2 < parts.length; i += 3) {
     if (parts[i]?.startsWith('R') && parts[i + 1] && parts[i + 2]) renames.set(parts[i + 2], parts[i + 1]);
@@ -151,36 +181,62 @@ function renamesBetween(git: GitText, base: string, tip: string): Map<string, st
   return renames;
 }
 
-function showAt(git: GitText, rev: string, file: string): string | null {
-  const text = git(['show', `${rev}:${file}`]);
-  return text === null || text.length > MAX_FILE_BYTES ? null : text;
-}
-
-export interface PlanCensusInput {
-  git: GitText;
-  tip: string;
-  base: string | null;
-  files: readonly string[];
-}
-
-/** The exports the plan's files gained between `base` and `tip`, plus what could not be read. */
-export function censusPlanDiff(input: PlanCensusInput): { added: AddedExport[]; skippedFiles: string[]; truncatedFiles: string[] } {
-  const { git, tip, base, files } = input;
-  const skippedFiles: string[] = [];
-  const readable: string[] = [];
-  for (const file of [...files].sort()) {
-    if (exportLangOf(file) === null) skippedFiles.push(file);
-    else if (isCensusPath(file)) readable.push(file);
+/**
+ * The exports the plan's own commits added, commit by commit (`sha^` against `sha`) and united by
+ * name: the union of each commit's own change, never the range from the first commit to HEAD — a
+ * foreign commit or a later hotfix in the same file adds nothing to this plan.
+ */
+export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
+  const { git, commits } = input;
+  const skipped = new Set<string>();
+  const readable = new Set<string>();
+  for (const c of commits) {
+    for (const file of c.files) {
+      if (isCensusPath(file)) readable.add(file);
+      else if (isUnparsedCode(file)) skipped.add(file);
+    }
   }
-  const renames = base === null ? new Map<string, string>() : renamesBetween(git, base, tip);
-  const added: AddedExport[] = [];
-  for (const file of readable.slice(0, MAX_CENSUS_FILES)) {
-    const tipText = showAt(git, tip, file);
-    if (tipText === null) continue; // deleted at the tip: nothing it exports is still exported
-    const baseText = base === null ? null : showAt(git, base, renames.get(file) ?? file);
-    added.push(...addedExports(file, baseText, tipText));
+  const ordered = [...readable].sort();
+  const allowed = new Set(ordered.slice(0, MAX_CENSUS_FILES));
+  const unreadable = new Set<string>();
+  const added = new Map<string, AddedExport>();
+
+  for (const c of commits) {
+    const files = [...c.files].filter((f) => allowed.has(f)).sort();
+    if (files.length === 0) continue;
+    const parent = git(['rev-parse', '--verify', '--quiet', `${c.sha}^`]);
+    if (parent.kind === 'error') {
+      files.forEach((f) => unreadable.add(f));
+      continue;
+    }
+    const base = parent.kind === 'ok' && parent.out.trim() !== '' ? parent.out.trim() : null;
+    const renames = base === null ? new Map<string, string>() : renamesOf(git, base, c.sha);
+    for (const file of files) {
+      const tip = showAt(git, c.sha, file);
+      if (tip.kind === 'missing') continue; // deleted by this commit: nothing it exports is still exported
+      if (tip.kind === 'error') {
+        unreadable.add(file);
+        continue;
+      }
+      let baseText: string | null = null;
+      if (base !== null) {
+        const before = showAt(git, base, renames?.get(file) ?? file);
+        // A failed read, or an unknown rename history behind an absent path, must not read as "new".
+        if (before.kind === 'error' || (before.kind === 'missing' && renames === null)) {
+          unreadable.add(file);
+          continue;
+        }
+        baseText = before.kind === 'text' ? before.text : null;
+      }
+      for (const a of addedExports(file, baseText, tip.text)) added.set(`${a.file}\0${a.name}`, a);
+    }
   }
-  return { added, skippedFiles, truncatedFiles: readable.slice(MAX_CENSUS_FILES) };
+  return {
+    added: [...added.values()],
+    skippedFiles: [...skipped].sort(),
+    truncatedFiles: ordered.slice(MAX_CENSUS_FILES),
+    unreadableFiles: [...unreadable].sort(),
+  };
 }
 
 /**
@@ -199,6 +255,7 @@ export function analyzeUndeclaredExports(
   const perPlan: Array<{ plan: string; declared: ReturnType<typeof declaredArtifacts>; items: UndeclaredExport[]; added: number }> = [];
   const skipped = new Set<string>();
   const truncated = new Set<string>();
+  const unreadableFiles = new Set<string>();
   const unresolvedPlans: string[] = [];
   let withoutSection = 0;
   let notExecuted = 0;
@@ -228,14 +285,10 @@ export function analyzeUndeclaredExports(
       notExecuted += 1;
       continue;
     }
-    const tip = git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}'])?.trim();
-    if (!tip) {
-      unresolvedPlans.push(plan);
-      continue;
-    }
-    const census = censusPlanDiff({ git, tip, base: planBase(git, scope.commits.map((c) => c.sha)), files: scope.changedFiles });
+    const census = censusPlanDiff({ git, commits: scope.commits.map((c) => ({ sha: c.sha, files: c.files ?? [] })) });
     census.skippedFiles.forEach((f) => skipped.add(f));
     census.truncatedFiles.forEach((f) => truncated.add(f));
+    census.unreadableFiles.forEach((f) => unreadableFiles.add(f));
     const declared = declaredArtifacts(section);
     perPlan.push({ plan, declared, items: undeclaredExports(census.added, declared), added: census.added.length });
   }
@@ -244,6 +297,7 @@ export function analyzeUndeclaredExports(
   // and the export belongs to whichever plan wrote the line.
   const phaseIdentifiers = new Set(perPlan.flatMap((p) => [...p.declared.identifiers]));
   const findings: UndeclaredFinding[] = [];
+  const values: UndeclaredFinding[] = [];
   const seen = new Set<string>();
   const byPlan: Record<string, number> = {};
   for (const p of perPlan) {
@@ -252,14 +306,19 @@ export function analyzeUndeclaredExports(
       const key = `${item.file}\0${item.name}`;
       if (phaseIdentifiers.has(item.name) || seen.has(key)) continue;
       seen.add(key);
-      byPlan[p.plan] += 1;
-      findings.push({ ...item, plan: p.plan, level: UNDECLARED_EXPORT_LEVEL });
+      const finding: UndeclaredFinding = { ...item, plan: p.plan, level: UNDECLARED_EXPORT_LEVEL };
+      if (item.kind === 'type') {
+        byPlan[p.plan] += 1;
+        findings.push(finding);
+      } else values.push(finding);
     }
   }
   return {
     findings,
+    values,
     skippedFiles: [...skipped].sort(),
     truncatedFiles: [...truncated].sort(),
+    unreadableFiles: [...unreadableFiles].sort(),
     unresolvedPlans,
     metrics: {
       plans: plans.length,
@@ -268,7 +327,7 @@ export function analyzeUndeclaredExports(
       plans_not_executed: notExecuted,
       added_exports: perPlan.reduce((n, p) => n + p.added, 0),
       undeclared_exports: findings.length,
-      undeclared_types: findings.filter((f) => f.kind === 'type').length,
+      undeclared_values: values.length,
       by_plan: byPlan,
     },
   };
@@ -281,7 +340,8 @@ function enforcing(projectDir: string): boolean {
 
 function describeFinding(f: UndeclaredFinding): string {
   const copies = f.duplicateIn.length > 0 ? `, also added in ${f.duplicateIn.join(', ')}` : '';
-  return `${f.name} (${f.file}, plan ${f.plan}${copies})`;
+  const reuse = f.plannedReuse ? ', the plan said to reuse it' : '';
+  return `${f.name} (${f.file}, plan ${f.plan}${copies}${reuse})`;
 }
 
 /** `gsd_run check mn-undeclared-exports <phase>` */
@@ -291,28 +351,38 @@ export function evaluateMnUndeclaredExports(input: MnGateInput): GateResult {
     if ('unreadable' in analysis) return mnUnreadable(`${VERB}: ${analysis.unreadable}`, { phaseDir });
 
     const { findings, metrics } = analysis;
+    const enforce = enforcing(input.projectDir);
     const details = {
       phaseDir,
       level: UNDECLARED_EXPORT_LEVEL,
-      summary: `undeclared exports: ${metrics.undeclared_exports} of ${metrics.added_exports} added in ${metrics.plans_measured} plan(s)`,
+      summary: `undeclared exported types: ${metrics.undeclared_exports} of ${metrics.added_exports} exports added in ${metrics.plans_measured} plan(s)`,
       metrics,
       findingsTotal: findings.length,
       findings: findings.slice(0, MAX_LISTED),
+      undeclared_values: analysis.values.slice(0, MAX_LISTED),
       skippedFilesTotal: analysis.skippedFiles.length,
       skippedFiles: analysis.skippedFiles.slice(0, MAX_LISTED),
       truncatedFilesTotal: analysis.truncatedFiles.length,
       truncatedFiles: analysis.truncatedFiles.slice(0, MAX_LISTED),
+      unreadableFilesTotal: analysis.unreadableFiles.length,
+      unreadableFiles: analysis.unreadableFiles.slice(0, MAX_LISTED),
       unresolvedPlans: analysis.unresolvedPlans.slice(0, MAX_LISTED),
     };
+    const notMeasured = analysis.unresolvedPlans.length > 0 || analysis.unreadableFiles.length > 0;
+    const notMeasuredText = `not measured: ${[...analysis.unresolvedPlans, ...analysis.unreadableFiles].slice(0, 5).join(', ')}`;
     if (findings.length === 0) {
+      // Could not look is not clean: with the block on it is an unreadable verdict (the gate's onError routes it).
+      if (notMeasured && enforce) return mnUnreadable(`${VERB}: ${notMeasuredText}`, details);
+      if (notMeasured) return mnFinding(false, `${VERB}: ${notMeasuredText}`, details);
       // Nothing to say stays unsaid: the dispatcher prints a non-empty message even on a pass.
       return mnPass('', details);
     }
     const listed = findings.slice(0, 10).map(describeFinding).join('; ');
     const more = findings.length > 10 ? `; and ${findings.length - 10} more` : '';
+    const unmeasured = notMeasured ? ` (${notMeasuredText})` : '';
     return mnFinding(
-      enforcing(input.projectDir),
-      `${VERB}: ${findings.length} new export(s) no plan declared under "Artifacts this phase produces" (${UNDECLARED_EXPORT_LEVEL}): ${listed}${more}. ` +
+      enforce,
+      `${VERB}: ${findings.length} new exported type(s) no plan declared under "Artifacts this phase produces" (${UNDECLARED_EXPORT_LEVEL}): ${listed}${more}${unmeasured}. ` +
         'Add each to its plan\'s section, or import the type the project already has.',
       details,
     );
