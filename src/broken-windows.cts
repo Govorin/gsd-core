@@ -388,7 +388,7 @@ export function appendWindow(
   const entry: WindowEntry = {
     id,
     kind: input.kind,
-    phase: normalizePhaseLabel(String(input.phase ?? '')),
+    phase: String(input.phase ?? ''),
     file,
     line,
     description,
@@ -1396,7 +1396,8 @@ export function readLedgerEntries(cwd: string): WindowEntry[] {
 /**
  * One spelling of a phase number in the registry: integer part without leading zeros (`03` and `3`
  * are phase 3, `03.1` is `3.1`). Anything that is not a phase number (a window directory name) is
- * left alone. Entries are written and compared through this.
+ * left alone. The review pipeline writes entries through this (other writers, e.g. the refactor
+ * trigger, key their entries by their own padded phase) and `windows list --phase` compares through it.
  */
 export function normalizePhaseLabel(phase: string): string {
   const m = /^(\d+)([A-Z]?(?:\.\d+)*)$/.exec(phase.trim());

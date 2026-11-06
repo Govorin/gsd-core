@@ -354,7 +354,8 @@ function strictNotEnforcingWarning(
 // ─── Broken-windows integration (strict mode; OPTIONAL) ─────────────────────
 
 function windowsLedgerPath(cwd: string, windows: WindowsModule): string {
-  return path.join(cwd, '.planning', windows.LEDGER_FILE_NAME);
+  // The ledger's own directory (workstream-aware), the one its lock and its commands use.
+  return path.join(planningDir(cwd), windows.LEDGER_FILE_NAME);
 }
 
 function readLedgerOrEmpty(cwd: string, windows: WindowsModule): Ledger | null {
