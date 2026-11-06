@@ -16,6 +16,11 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { classifyDriftSeverity } = require('../gsd-core/bin/lib/plan-drift-guard.cjs');
+const { planGroundingPass, runGroundingQueue } = require('../gsd-core/bin/lib/grounding-queue.cjs');
+const os = require('os');
+const processSeam = require('./helpers/process-seam.cjs');
+const { TOOLS_PATH, TEST_ENV_BASE, cleanup } = require('./helpers.cjs');
+const { PROBE_TIMEOUT_MS } = require('./helpers/timeouts.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8').replace(/\r\n/g, '\n');
@@ -52,7 +57,6 @@ describe('plan-checker Dimension 13 runs the shared ADR-22 pass', () => {
     const scope = section(REFERENCE, '## Scope of one pass', '## What the grep rung');
     assert.match(scope, /only those on tasks the revision touched/);
     assert.match(scope, /At most 60 symbols per pass/);
-    assert.match(scope, /UNCHECKABLE \("over cap"\) — never silently dropped and never reported VERIFIED/);
   });
 
   test('it grounds what the plan relies on and excludes what it creates', () => {
@@ -106,12 +110,14 @@ describe('the severity mapping in the reference agrees with the drift-guard seam
     assert.match(pass, /a bare exclusion would be a bypass with none/);
   });
 
-  test('a symbol past the cap is delayed to the next pass, not exempt, and the unchecked count is reported (WR-N6b)', () => {
+  test('the remainder is carried by a file through one command, not by the agent\'s memory (WR-R5)', () => {
     const scope = section(REFERENCE, '## Scope of one pass', '## What the grep rung');
-    assert.match(scope, /except symbols an\s+earlier pass left unchecked over the cap/);
-    assert.match(scope, /carried to the\s+next pass, which checks unchecked symbols first/);
-    assert.match(scope, /delayed, not exempt/);
-    assert.match(scope, /states how many symbols remain unchecked/);
+    assert.match(scope, /remembers\s+nothing, so the remainder is carried by a \*\*file\*\*, `\$\{PHASE_DIR\}\/\.grounding-unchecked`/);
+    assert.match(scope, /gsd_run drift-guard queue --file "\$\{PHASE_DIR\}\/\.grounding-unchecked" --raw/);
+    assert.match(scope, /puts what earlier passes left over \*\*first\*\*/);
+    assert.match(scope, /delayed to a later pass, not exempt/);
+    assert.match(scope, /state\s+`unchecked` in the verdict/);
+    assert.match(CHECKER, /carry-over file \(`drift-guard queue`\)/);
     assert.match(CHECKER, /coverage list and the count still unchecked/);
   });
 
@@ -139,5 +145,69 @@ describe('plan-phase hands the declared artifacts to the pass', () => {
   test('plan-phase step 10 still spawns the checker that runs the pass', () => {
     assert.match(PLAN_PHASE, /## 10\. Spawn gsd-plan-checker Agent/);
     assert.match(PLAN_PHASE, /subagent_type="gsd-plan-checker"/);
+  });
+});
+
+describe('the carry-over queue: symbol 61 and beyond are checked by a later pass (WR-R5)', () => {
+  const symbols = (n, prefix = 's') => Array.from({ length: n }, (_, i) => `${prefix}${i + 1}`);
+
+  test('pure: 130 wanted, cap 60 -> 60 now, 70 carried; the carried come first next time and the count falls', () => {
+    const pass1 = planGroundingPass({ carried: [], wanted: symbols(130), cap: 60 });
+    assert.equal(pass1.check.length, 60);
+    assert.equal(pass1.unchecked, 70);
+    assert.deepEqual(pass1.check.slice(0, 2), ['s1', 's2']);
+    // A fresh checker, nothing new to look at: it still drains the carry-over, starting at s61.
+    const pass2 = planGroundingPass({ carried: pass1.remaining, wanted: [], cap: 60 });
+    assert.deepEqual(pass2.check.slice(0, 2), ['s61', 's62']);
+    assert.equal(pass2.unchecked, 10);
+    const pass3 = planGroundingPass({ carried: pass2.remaining, wanted: [], cap: 60 });
+    assert.equal(pass3.check.length, 10);
+    assert.equal(pass3.unchecked, 0);
+  });
+
+  test('boundary: cap-1, cap and cap+1 symbols leave 0, 0 and 1 unchecked; carried symbols outrank new ones', () => {
+    for (const [n, left] of [[59, 0], [60, 0], [61, 1]]) {
+      assert.equal(planGroundingPass({ carried: [], wanted: symbols(n), cap: 60 }).unchecked, left, `n=${n}`);
+    }
+    const mixed = planGroundingPass({ carried: ['old1'], wanted: ['new1', 'old1'], cap: 2 });
+    assert.deepEqual(mixed.check, ['old1', 'new1']);
+    assert.equal(mixed.unchecked, 0);
+  });
+
+  test('file wrapper: two separate calls (two fresh checkers) share only the file; it is removed when drained', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grounding-'));
+    const file = path.join(dir, '.grounding-unchecked');
+    const first = runGroundingQueue({ file, wanted: symbols(75), cap: 60 });
+    assert.equal(first.unchecked, 15);
+    assert.ok(fs.existsSync(file), 'the remainder is persisted');
+    const second = runGroundingQueue({ file, wanted: [], cap: 60 });
+    assert.deepEqual(second.check, symbols(75).slice(60));
+    assert.equal(second.unchecked, 0);
+    assert.equal(fs.existsSync(file), false, 'a drained queue leaves no file behind');
+    cleanup(dir);
+  });
+
+  test('CLI: gsd_run drift-guard queue persists the remainder between invocations and reports the count', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'grounding-cli-'));
+    fs.mkdirSync(path.join(dir, '.planning'), { recursive: true });
+    const file = path.join(dir, '.planning', '.grounding-unchecked');
+    const invoke = (input) => {
+      const result = processSeam.runNode([TOOLS_PATH, 'drift-guard', 'queue', '--file', file, '--cap', '60', '--raw'], {
+        cwd: dir,
+        env: { ...process.env, ...TEST_ENV_BASE },
+        timeoutMs: PROBE_TIMEOUT_MS,
+        input,
+      });
+      assert.equal(result.outcome, 'exited', `drift-guard queue did not exit: ${result.outcome}`);
+      assert.equal(result.exitCode, 0, `drift-guard queue failed: ${result.stderr}`);
+      return JSON.parse(result.stdout);
+    };
+    const one = invoke(symbols(65).join('\n'));
+    assert.equal(one.check.length, 60);
+    assert.equal(one.unchecked, 5);
+    const two = invoke('');
+    assert.deepEqual(two.check, symbols(65).slice(60));
+    assert.equal(two.unchecked, 0);
+    cleanup(dir);
   });
 });

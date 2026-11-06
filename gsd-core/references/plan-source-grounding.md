@@ -40,11 +40,21 @@ projects and a bare `config-get` exits 1 then, which must never read as "off". W
   the diff of the PLAN files since the previous check); verdicts for untouched tasks stand, except symbols an
   earlier pass left unchecked over the cap (next bullet). Resolve each unique
   symbol once per pass.
-- **Cap.** At most 60 symbols per pass, taken in this order: `<read_first>` paths, **Import** symbols from PATTERNS.md,
-  `<interfaces>` signatures, files a task modifies, the rest. Symbols beyond the cap are listed in the coverage
-  block as UNCHECKABLE ("over cap") — never silently dropped and never reported VERIFIED — and are **carried to the
-  next pass, which checks unchecked symbols first** (including those on untouched tasks) before anything new, so a
-  symbol past the cap is delayed, not exempt. The verdict states how many symbols remain unchecked.
+- **Cap and carry-over.** At most 60 symbols per pass. The checker is a fresh agent every iteration and remembers
+  nothing, so the remainder is carried by a **file**, `${PHASE_DIR}/.grounding-unchecked`, through one command:
+
+  ```bash
+  printf '%s\n' "${SYMBOLS[@]}" | gsd_run drift-guard queue --file "${PHASE_DIR}/.grounding-unchecked" --raw
+  # → { "check": [≤60 symbols to resolve now], "remaining": [...], "unchecked": N }
+  ```
+
+  Pipe in the symbols this pass wants (order of priority: `<read_first>` paths, **Import** symbols from PATTERNS.md,
+  `<interfaces>` signatures, files a task modifies, the rest — only those of the touched tasks on a re-check). The
+  command puts what earlier passes left over **first**, then these, resolves the first 60 into `check`, and writes
+  the rest back to the file (removing the file when nothing is left). Resolve exactly `check`; list the `remaining`
+  symbols in the coverage block as UNCHECKABLE ("over cap" — never silently dropped, never reported VERIFIED) and state
+  `unchecked` in the verdict. A symbol past the cap is therefore delayed to a later pass, not exempt; the count falls
+  by up to 60 each pass until it is zero.
 
 ## What the grep rung can and cannot close
 

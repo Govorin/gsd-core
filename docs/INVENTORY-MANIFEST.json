@@ -516,6 +516,7 @@
       "git-info-exclude.cjs",
       "graphify-command-router.cjs",
       "graphify.cjs",
+      "grounding-queue.cjs",
       "gsd-run-dir.cjs",
       "gsd-tools-invocation.cjs",
       "gsd2-import.cjs",
