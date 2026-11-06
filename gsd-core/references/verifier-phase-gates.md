@@ -178,7 +178,7 @@ N/A — Infrastructure/foundation phase with no user-facing elements.
 All acceptance criteria are verifiable programmatically.
 ```
 
-**If the phase IS user-facing:** only flag items that genuinely require a human — per the Step 8 always/uncertain lists already in the agent. Do not invent steps.
+**If the phase IS user-facing:** only flag items that genuinely require a human — the agent's Step 8 classes: `device` and `owner-decision` go to the owner, an `automatable` check is a gap. Do not invent steps.
 
 ## Backstop abstention — reporting contract (#3206, companion to agent Step 3 item 5b)
 

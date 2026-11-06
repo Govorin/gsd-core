@@ -120,3 +120,43 @@ describe('the agent stays inside its byte budget by cutting text, not by raising
     assert.ok(LARGE_CAP - bytes >= 43, `headroom ${LARGE_CAP - bytes} is below the 43 bytes it had before; cut text, do not spend the margin`);
   });
 });
+
+describe('WR-03: the defaults that keep the classification from looping or dropping items', () => {
+  const step8 = section(verifier, '## Step 8:', '## Step 9:');
+
+  test('a visual check with no startable server is device; behavior-unverified without a test stays human_needed; a bad class is owner-decision', () => {
+    assert.match(step8, /a visual check with no startable server is `device`/);
+    assert.match(step8, /a behavior-unverified truth with no test stays `human_needed`/);
+    assert.match(step8, /a missing or invalid `class` reads `owner-decision`/);
+    // consistent with the Step 9 rule it must not contradict
+    assert.match(verifier, /On its own it routes to human_needed/);
+  });
+
+  test('the verifier stamps its report, and the owner judges stamped reports', () => {
+    assert.match(verifier, /^verifier_schema: 2 {3}# verifier stamp$/m);
+    const { VERIFIER_SCHEMA_KEY, CURRENT_VERIFIER_SCHEMA } = require('../gsd-core/bin/lib/verification.cjs');
+    assert.equal(`${VERIFIER_SCHEMA_KEY}: ${CURRENT_VERIFIER_SCHEMA}`, 'verifier_schema: 2');
+  });
+
+  test('Step 5b says when to skip', () => {
+    assert.match(section(verifier, '## Step 5b:', '## Step 6:'), /Skip when the phase emits or consumes no such literal/);
+  });
+
+  test('an item with a missing or invalid class is still listed for the owner (audit-uat), never dropped', () => {
+    const { parseVerificationItems } = require('../gsd-core/bin/lib/uat.cjs');
+    const report = (entries) => ['---', 'status: human_needed', 'human_verification:', ...entries, '---', ''].join('\n');
+    const items = parseVerificationItems(report([
+      '  - class: device', '    test: "has a class"',
+      '  - test: "has none"',
+      '  - class: bogus', '    test: "has an invalid one"',
+    ]), 'human_needed', 'x.md');
+    assert.equal(items.length, 3);
+    assert.deepEqual(items.map((i) => i.test), [1, 2, 3]);
+  });
+
+  test('the reference no longer points at the deleted always/uncertain lists', () => {
+    const gates = fs.readFileSync(path.join(ROOT, 'gsd-core', 'references', 'verifier-phase-gates.md'), 'utf-8');
+    assert.doesNotMatch(gates, /always\/uncertain lists/);
+    assert.match(gates, /`device` and `owner-decision` go to the owner, an `automatable` check is a gap/);
+  });
+});

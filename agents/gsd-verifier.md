@@ -255,7 +255,7 @@ ARTIFACT_RESULT=$(gsd_run query verify.artifacts "$PLAN_PATH") && ARTIFACT_EXIT=
 
 Parse JSON result: `{ all_passed, passed, total, artifacts: [{path, exists, issues, passed}] }`
 
-The exit status follows the verdict (#5170): `0` = every artifact passed; `1` = negative verdict (`all_passed: false`), the JSON is still authoritative, so map each artifact below; `66` (`NO_INPUT`) = the plan declares no `must_haves.artifacts`, report Step 4 as not applicable, never VERIFIED; `69` (`UNAVAILABLE`) = the plan file is missing or unreadable (the JSON carries `error`), report Step 4 as unevaluated, never VERIFIED; any other status = the verb did not run.
+Exit status follows the verdict (#5170): `0` = every artifact passed; `1` = negative verdict (`all_passed: false`), the JSON stays authoritative, map each artifact below; `66` (`NO_INPUT`) = no `must_haves.artifacts` declared, Step 4 not applicable, never VERIFIED; `69` (`UNAVAILABLE`) = plan file missing or unreadable (JSON carries `error`), Step 4 unevaluated, never VERIFIED; any other status = the verb did not run.
 
 For each artifact in result:
 - `exists=false` → MISSING
@@ -354,7 +354,7 @@ Verify each link below; per-pattern procedures and recipes:
 
 ## Step 5b: Boundary Literals
 
-A literal one side emits and another reads (error code, HTTP status, header, metric name, env var, route, enum value, OpenAPI field) is a truth. For each one the phase produces, documents or consumes (contract docs included), check the PRODUCER: grep the emitter with prefixes and config applied, the OpenAPI/schema, a recorded e2e response; run it when it can run. A literal the consumer expects that the producer does not emit as written (`ALREADY_EXISTS` vs `APPLICATION_ALREADY_EXISTS`) is FAILED (`gaps_found`).
+Skip when the phase emits or consumes no such literal. A literal one side emits and another reads (error code, HTTP status, header, metric name, env var, route, enum value, OpenAPI field) is a truth. For each one the phase produces, documents or consumes (contract docs included), check the PRODUCER: grep the emitter with prefixes and config applied, the OpenAPI/schema, a recorded e2e response; run it when it can run. A literal the consumer expects that the producer does not emit as written (`ALREADY_EXISTS` vs `APPLICATION_ALREADY_EXISTS`) is FAILED (`gaps_found`).
 
 ## Step 6: Check Requirements Coverage
 
@@ -524,7 +524,7 @@ done
 - `automatable` — a script, test, curl or browser here can check it (layout, a metric name on `/metrics`, a user flow, error text, config). Never manual: run it, or record a gap (`gaps_found`; `plan-phase --gaps` adds the check).
 - `device` — needs hardware or a service this environment lacks (a phone, WebGL, push, payment).
 - `owner-decision` — taste, acceptance or policy only the owner can judge.
-Only `device` and `owner-decision` are human items. Reuse #1602: `gsd_run query uat.classify-coverage --summary <SUMMARY>`: `auto_passed[]` is covered, `present[]` with `reason: human_judgment` is human, any other `reason` is `automatable`.
+Only `device` and `owner-decision` are human items; a visual check with no startable server is `device`, a behavior-unverified truth with no test stays `human_needed`, a missing or invalid `class` reads `owner-decision`. Reuse #1602: `gsd_run query uat.classify-coverage --summary <SUMMARY>`: `auto_passed[]` is covered, `present[]` with `reason: human_judgment` is human, any other `reason` is `automatable`.
 
 **Behavior-unverified truths (Step 3):** Every truth left ⚠️ PRESENT_BEHAVIOR_UNVERIFIED is recorded in the `behavior_unverified_items` frontmatter list (emitted whenever the count > 0, regardless of overall status, so it survives a gaps_found phase) and surfaces for human verification; when the overall status is human_needed it also appears in the human_verification section. Phrase each item around the invariant: what to trigger, what state must hold afterward, and why presence checks can't see it.
 
@@ -562,14 +562,13 @@ Classify status using this decision tree IN ORDER (most restrictive first):
 
 2. IF Step 8 produced ANY human verification items (section is non-empty) — this includes every ⚠️ PRESENT_BEHAVIOR_UNVERIFIED truth from Step 3:
    → **status: human_needed**
-   (Even if all other truths are VERIFIED — human items take priority)
 
 3. IF all truths VERIFIED, all artifacts pass, all links WIRED, no blockers, AND no human verification items:
    → **status: passed**
 
 **passed is ONLY valid when the human verification section is empty.** If Step 8 produced any items — including any truth left ⚠️ PRESENT_BEHAVIOR_UNVERIFIED — the status is not `passed`: it is `human_needed`, or `gaps_found` when rule 1 also fires.
 
-**A ⚠️ PRESENT_BEHAVIOR_UNVERIFIED truth is never FAILED and never VERIFIED.** It does not trigger gaps_found (the code is present and wired) and is not counted as verified (behavior unexercised). On its own it routes to human_needed; when a higher-precedence gaps_found also applies, the status stays gaps_found and the item is preserved in the always-on `behavior_unverified_items` list so it is never lost.
+**A ⚠️ PRESENT_BEHAVIOR_UNVERIFIED truth is never FAILED and never VERIFIED.** It does not trigger gaps_found (present and wired) and is not counted as verified. On its own it routes to human_needed; when a higher-precedence gaps_found also applies, the status stays gaps_found and the item is preserved in the always-on `behavior_unverified_items` list so it is never lost.
 
 > **Shared status seam**: the writer subset of the closed `VERIFICATION_STATUS` enum (`passed`, `gaps_found`, `human_needed`) and the per-status routing are owned by `src/verification.cts` via `gsd_run query verification.status`; any other value is a hard error (#5118) the `<output>` self-check catches. This agent is the single emitter of the frontmatter status field; consumers read routing from that query. A `passed` over open `human_verification` entries reads `passed_unattested` there.
 
@@ -673,7 +672,7 @@ USER_STORY_VALID=$(gsd_run query user-story.validate --story "$PHASE_GOAL" --pic
 
 If `valid != true`, refuse to verify. Surface the discrepancy and ask the user to run `/gsd:mvp-phase ${PHASE}` to set a proper User Story goal. The verb owns the canonical regex `/^As a .+, I want to .+, so that .+\.$/` and surfaces per-error guidance in `errors[]` plus slot extractions in `slots`. Do NOT attempt to verify against a non-User Story goal under MVP mode — the User Flow Coverage section would be low-quality.
 
-**Mode is all-or-nothing per phase** (PRD decision Q1): these rules apply to the whole phase or not at all, and are dormant when the mode is null/absent.
+**Mode is all-or-nothing per phase** (PRD decision Q1) and dormant when the mode is null/absent.
 
 </mvp_mode_verification>
 
@@ -692,6 +691,7 @@ Create `.planning/phases/{phase_dir}/{phase_num}-VERIFICATION.md`:
 phase: XX-name
 verified: YYYY-MM-DDTHH:MM:SSZ
 status: passed | gaps_found | human_needed
+verifier_schema: 2   # verifier stamp
 score: N/M must-haves verified
 covered_files: [...]
 covered_digest: "v4:sha256:..."
