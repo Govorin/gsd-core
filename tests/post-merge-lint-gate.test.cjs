@@ -20,6 +20,7 @@ const REPO_ROOT = path.join(__dirname, '..');
 const TOOLS = path.join(REPO_ROOT, 'gsd-core', 'bin', 'gsd-tools.cjs');
 const { resolveLintCommand, LINT_COMMAND_REASON } = require('../gsd-core/bin/lib/verify-gates.cjs');
 const { exitCodeFor } = require('../gsd-core/bin/lib/exit-code-registry.cjs');
+const { splitLines } = require('../gsd-core/bin/lib/text-lines.cjs');
 
 function project(dir, workflow) {
   fs.mkdirSync(path.join(dir, '.planning'), { recursive: true });
@@ -199,7 +200,7 @@ describe('post-merge lint gate: the real Step C block, executed', () => {
     const r = runNode([runner, script, work, lint, timeout, String(rc), calls], { cwd: work });
     assert.equal(r.outcome, OUTCOME.EXITED);
     const out = JSON.parse(r.stdout);
-    const ran = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [];
+    const ran = fs.existsSync(calls) ? splitLines(fs.readFileSync(calls, 'utf8').trim()) : [];
     const exit = Number(/LINT_EXIT=(\d+)/.exec(out.stdout)[1]);
     return { status: out.status, stdout: out.stdout, ran, exit };
   }
