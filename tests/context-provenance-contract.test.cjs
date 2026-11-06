@@ -70,7 +70,8 @@ describe('plan-checker Dimension 7 keeps defaults out of LOCKED (I3)', () => {
 
   test('the upstream_input table carries the same exception next to LOCKED', () => {
     const table = section(CHECKER, '<upstream_input>', '**REVIEWS.md**');
-    assert.match(table, /`## Decisions` \| LOCKED[^\n]*Exception: an entry labelled `\[auto\] … \(recommended default\)` is a default nobody confirmed/);
+    assert.match(table, /`## Decisions` \| LOCKED[^\n]*Exception: an entry whose own bullet ends `\[auto\] \(recommended default\)` is a default nobody confirmed\b/);
+    assert.doesNotMatch(table, /labelled `\[auto\]/);
   });
 });
 

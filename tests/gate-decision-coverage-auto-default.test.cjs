@@ -116,6 +116,31 @@ describe('decision-coverage-plan and the [auto] default label', () => {
     assert.deepEqual(r.payload.uncovered, []);
   });
 
+  test('a label in the middle of the decision text is prose, not the marker, and weakens nothing (IN-R1)', () => {
+    write(dir, CTX, context(['- **D-01:** Owner chose X [auto] (recommended default) because the card layout reads well']));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it.'));
+    const r = run();
+    assert.equal(r.block, true);
+    assert.deepEqual(r.payload.uncovered.map((d) => d.id), ['D-01']);
+    assert.equal('advisory' in r.payload, false);
+  });
+
+  test('a label on a continuation line is not the decision bullet and weakens nothing (IN-R1)', () => {
+    write(dir, CTX, context(['- **D-01:** Owner chose the card layout', '  and the dark theme [auto] (recommended default)']));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it.'));
+    const r = run();
+    assert.equal(r.block, true);
+    assert.deepEqual(r.payload.uncovered.map((d) => d.id), ['D-01']);
+  });
+
+  test('trailing whitespace after the label still counts, and an em-dash titled bullet is read too (IN-R1)', () => {
+    write(dir, CTX, context(['- **D-01:** Staging stand [auto] (recommended default)   ', '- **D-02 — Theme** Dark [auto] (recommended default)']));
+    write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it.'));
+    const r = run();
+    assert.equal(r.block, false);
+    assert.deepEqual(r.payload.advisory.map((d) => d.id), ['D-01', 'D-02']);
+  });
+
   test('an unlabelled decision nobody cites still blocks next to a labelled one', () => {
     write(dir, CTX, context(['- **D-01:** Card layout', '- **D-02:** Staging [auto] (recommended default)']));
     write(dir, `${PHASE}/01-01-PLAN.md`, PLAN('Build it.'));
