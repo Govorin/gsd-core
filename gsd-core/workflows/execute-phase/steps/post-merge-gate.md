@@ -168,7 +168,8 @@ fi
 failures across waves (a shell counter cannot: every fenced block is its own shell, #4915). Subsequent waves should report:
 `⚠ Note: ${WAVE_FAILURE_COUNT} prior wave(s) had test failures` (`WAVE_FAILURE_COUNT` is read from the handoff file, as in step 5.8 of `execute-phase.md`)
 
-**Step C — Lint gate:** runs on the merged tip (CR-5: what no plan's own self-check lints, e.g. a repo-wide rule or a workspace outside a plan's scope). The command is the project's own `workflow.verify_gates.lint`, never guessed; with none configured the step is skipped and says so.
+
+**Step C — Lint gate:** runs on the merged tip (CR-5: what no plan's own self-check lints, e.g. a repo-wide rule or a workspace outside a plan's scope). The command is the project's own `workflow.verify_gates.lint`, never guessed; with none configured the step is skipped and says so. The budget is `workflow.lint_gate_timeout` (seconds, default 300).
 
 ```bash
 LINT_CMD=$(gsd_run verify lint-command --raw 2>/dev/null || true)
@@ -176,20 +177,18 @@ LINT_EXIT=0
 if [ -z "$LINT_CMD" ]; then
   echo "⚠ No lint command configured — skipping the post-merge lint gate. $(gsd_run verify lint-command 2>/dev/null | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{process.stdout.write(JSON.parse(s).message||'')}catch{}})")"
 else
-  gsd_run run-with-timeout 300 -- bash -c "$LINT_CMD" 2>&1
+  LINT_GATE_TIMEOUT=$(gsd_run query config-get workflow.lint_gate_timeout --default 300 --raw 2>/dev/null || echo "300")
+  [ -n "$LINT_GATE_TIMEOUT" ] || LINT_GATE_TIMEOUT=300
+  gsd_run run-with-timeout "$LINT_GATE_TIMEOUT" -- bash -c "$LINT_CMD" 2>&1
   LINT_EXIT=$?
   if [ "${LINT_EXIT}" -eq 0 ]; then
     echo "✓ Post-merge lint gate passed"
   elif [ "${LINT_EXIT}" -eq 124 ]; then
-    echo "⚠ Post-merge lint gate timed out after 5 minutes"
+    echo "⚠ POST-MERGE LINT GATE TIMED OUT after ${LINT_GATE_TIMEOUT}s — lint did not finish; raise workflow.lint_gate_timeout or narrow workflow.verify_gates.lint"
   else
-    echo "✗ Post-merge lint gate failed (exit code ${LINT_EXIT})"
-    # gsd-handoff:begin wave-failure-record
-    _GSD_HANDOFF="$( { git rev-parse --absolute-git-dir 2>/dev/null || echo "${TMPDIR:-/tmp}/gsd-$(pwd | cksum | cut -d' ' -f1)"; } )/gsd-handoff"; mkdir -p "$_GSD_HANDOFF"
-    printf '.\n' >> "$_GSD_HANDOFF/wave-failures"  # one line per failed gate; a variable would not survive the next block (#4915)
-    # gsd-handoff:end wave-failure-record
+    echo "✗ Post-merge LINT gate failed (exit code ${LINT_EXIT}) — a lint finding on the merged tip, not a test failure"
   fi
 fi
 ```
 
-**If `LINT_EXIT` is non-zero and not 124 (lint failure):** recorded in the wave-failure handoff file like a build or test failure; present the output and offer "Fix now" or "Continue" (same as step 5.8). **124 (timeout):** non-blocking, never silent. An empty `LINT_CMD` is a visible skip, not a pass.
+**If `LINT_EXIT` is non-zero and not 124 (lint failure):** present the lint output and offer "Fix now" (fix the lint findings, re-run `$LINT_CMD`, commit) or "Continue". It is deliberately NOT written to the wave-failure handoff file: `WAVE_FAILURE_COUNT` drives the step 5.8 test-failure escalation (a lint-red wave is not a compounding test failure), and tracking (5.7) is not held back — executed plans stay complete; lint debt is reported here, visibly, not hidden behind it. **124 (timeout):** a visible warning, non-blocking. An empty `LINT_CMD` is a visible skip, not a pass.

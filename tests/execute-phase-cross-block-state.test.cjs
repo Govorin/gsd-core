@@ -74,12 +74,14 @@ describe('#4915: WAVE_FAILURE_COUNT accumulates across separately dispatched blo
   const reset = () => runBlock(one(FILES.executePhase, 'wave-failure-reset'));
   const read = () => runBlock(`${one(FILES.executePhase, 'wave-failure-read')}`).trim();
 
-  test('the build, test and lint gates each record a failure; step 5.8 reads 3, not 1', () => {
+  test('the build gate and the test gate each record a failure; step 5.8 reads 2, not 1', () => {
     reset();
     const records = snippets(FILES.postMerge, 'wave-failure-record');
-    assert.equal(records.length, 3, 'the build gate, the test gate and the lint gate (CR-5) each record');
-    for (const record of records) runBlock(record); // three independent shells
-    assert.equal(read(), 'WAVE_FAILURE_COUNT=3');
+    // The lint gate (CR-5, Step C) deliberately records nothing here: a lint-red wave is not a
+    // compounding TEST failure for the step 5.8 escalation (post-merge-lint-gate.test.cjs pins it).
+    assert.equal(records.length, 2, 'the build gate and the test gate each record');
+    for (const record of records) runBlock(record); // two independent shells
+    assert.equal(read(), 'WAVE_FAILURE_COUNT=2');
   });
 
   test('the count keeps accumulating across waves, so the > 1 escalation can fire', () => {

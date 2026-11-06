@@ -135,30 +135,101 @@ describe('gsd_run verify lint-command', () => {
   });
 });
 
-describe('post-merge gate runs the configured lint and guesses none', () => {
-  const step = fs.readFileSync(
-    path.join(REPO_ROOT, 'gsd-core', 'workflows', 'execute-phase', 'steps', 'post-merge-gate.md'),
-    'utf8',
-  );
-  const stepC = step.slice(step.indexOf('**Step C'));
+const STEP_FILE = path.join(REPO_ROOT, 'gsd-core', 'workflows', 'execute-phase', 'steps', 'post-merge-gate.md');
+const step = fs.readFileSync(STEP_FILE, 'utf8');
+const stepC = step.slice(step.indexOf('**Step C'));
 
-  test('Step C resolves the command through the CLI and runs it on the merged tip', () => {
+describe('post-merge gate text: runs the configured lint and guesses none', () => {
+  test('Step C resolves the command through the CLI and bounds the run by workflow.lint_gate_timeout', () => {
     assert.ok(step.includes('**Step C'), 'lint gate step exists');
     assert.ok(stepC.includes('gsd_run verify lint-command --raw'), 'asks the resolver');
-    assert.ok(/run-with-timeout \d+ -- bash -c "\$LINT_CMD"/.test(stepC), 'runs the resolved command, bounded');
-  });
-
-  test('an empty command is a visible skip: a warning is printed and nothing runs', () => {
-    assert.ok(/if \[ -z "\$LINT_CMD" \]; then\s+echo "⚠ No lint command configured/.test(stepC));
-  });
-
-  test('a lint failure is recorded as a wave failure, like a build or test failure', () => {
-    assert.ok(stepC.includes('gsd-handoff:begin wave-failure-record'));
+    assert.ok(stepC.includes('workflow.lint_gate_timeout'), 'budget comes from config');
+    assert.ok(/run-with-timeout "\$LINT_GATE_TIMEOUT" -- bash -c "\$LINT_CMD"/.test(stepC), 'runs the resolved command, bounded');
   });
 
   test('no lint command is guessed anywhere in the step', () => {
     for (const guess of ['npm run lint', 'make lint', 'eslint .', 'cargo clippy', 'ruff check', 'golangci-lint']) {
       assert.ok(!step.includes(guess), `the step must not guess "${guess}"`);
     }
+  });
+
+  test('a lint failure is not recorded in the wave-failure handoff (step 5.8 counts test failures)', () => {
+    assert.ok(!stepC.slice(0, stepC.indexOf('**If `LINT_EXIT`')).includes('gsd-handoff'), 'the Step C block writes no handoff file');
+  });
+});
+
+/**
+ * Run Step C's real bash block under a fake `gsd_run`, in a fresh bash process (the workflow dispatch
+ * model). The fake answers `verify lint-command`, `query config-get` and `run-with-timeout`, and
+ * records what the block asked of it; the observed LINT_EXIT and the recorded calls are the typed
+ * surface asserted on.
+ */
+describe('post-merge lint gate: the real Step C block, executed', () => {
+  let work;
+  beforeEach(() => {
+    work = fs.realpathSync(createTempDir('gsd-lint-step-'));
+    fs.mkdirSync(path.join(work, '.git'));
+  });
+  afterEach(() => cleanup(work));
+
+  const block = stepC.slice(stepC.indexOf('```bash') + 7, stepC.indexOf('```', stepC.indexOf('```bash') + 7));
+
+  function runStep({ lint = '', timeout = '', rc = 0 }) {
+    const calls = path.join(work, 'calls.log');
+    const runner = path.join(work, 'run-bash.cjs');
+    fs.writeFileSync(
+      runner,
+      "const{spawnSync}=require('node:child_process');" +
+        "const r=spawnSync('bash',['-c',process.argv[2]],{cwd:process.argv[3],encoding:'utf8',env:{...process.env,FAKE_LINT:process.argv[4],FAKE_TIMEOUT:process.argv[5],FAKE_RC:process.argv[6],CALLS:process.argv[7]}});" +
+        'process.stdout.write(JSON.stringify({status:r.status,stdout:r.stdout}));',
+    );
+    const script = [
+      'gsd_run() {',
+      '  case "$1 $2" in',
+      '    "verify lint-command")',
+      '      case "$*" in *--raw*) printf "%s" "$FAKE_LINT";; *) echo \'{"message":"none"}\';; esac',
+      '      [ -n "$FAKE_LINT" ] || return 66;;',
+      '    "query config-get") printf "%s" "$FAKE_TIMEOUT";;',
+      '    "run-with-timeout "*) echo "run $2" >> "$CALLS"; return "$FAKE_RC";;',
+      '  esac',
+      '}',
+      block,
+      'echo "LINT_EXIT=${LINT_EXIT}"',
+    ].join('\n');
+    const r = runNode([runner, script, work, lint, timeout, String(rc), calls], { cwd: work });
+    assert.equal(r.outcome, OUTCOME.EXITED);
+    const out = JSON.parse(r.stdout);
+    const ran = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [];
+    const exit = Number(/LINT_EXIT=(\d+)/.exec(out.stdout)[1]);
+    return { status: out.status, stdout: out.stdout, ran, exit };
+  }
+
+  test('not configured (66): nothing runs, a warning is printed, LINT_EXIT stays 0 — a skip, not a pass', () => {
+    const r = runStep({ lint: '' });
+    assert.deepEqual(r.ran, []);
+    assert.equal(r.exit, 0);
+    assert.ok(r.stdout.replace(/LINT_EXIT=\d+\s*$/, '').trim().length > 0, 'a visible warning was printed');
+  });
+
+  test('success (0): runs once with the default 300 s budget', () => {
+    const r = runStep({ lint: 'nx run-many -t lint', rc: 0 });
+    assert.deepEqual(r.ran, ['run 300']);
+    assert.equal(r.exit, 0);
+  });
+
+  test('workflow.lint_gate_timeout is honoured', () => {
+    assert.deepEqual(runStep({ lint: 'x', timeout: '45', rc: 0 }).ran, ['run 45']);
+  });
+
+  test('timeout (124): LINT_EXIT is 124 and the block still completes', () => {
+    const r = runStep({ lint: 'x', rc: 124 });
+    assert.equal(r.exit, 124);
+    assert.equal(r.status, 0);
+  });
+
+  test('a non-zero lint exit is reported as LINT_EXIT and writes no wave-failure handoff', () => {
+    const r = runStep({ lint: 'x', rc: 3 });
+    assert.equal(r.exit, 3);
+    assert.equal(fs.existsSync(path.join(work, '.git', 'gsd-handoff', 'wave-failures')), false);
   });
 });
