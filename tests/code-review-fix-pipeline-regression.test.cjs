@@ -323,9 +323,42 @@ describe('code-review-fix.md and autonomous: a Critical the fix left is a blocke
     assert.match(step, /gsd_run review settle --phase-dir "\$\{PHASE_DIR\}" --phase "\$\{PHASE_NUMBER\}"/);
   });
 
-  test('autonomous reads the same count and goes to handle_blocker', () => {
-    assert.match(AUTONOMOUS, /review critical-left --phase-dir "\$\{PHASE_DIR\}" --raw` is above 0 .*stop and print that command/);
-    assert.doesNotMatch(AUTONOMOUS, /critical-left[^\n]*handle_blocker/, 'a retry cannot clear a Critical the fix left');
+  test('autonomous reads the same count and routes through the critical-left step into handle_blocker', () => {
+    assert.match(AUTONOMOUS, /review critical-left --phase-dir "\$\{PHASE_DIR\}" --raw` is above 0, read and execute `gsd-core\/workflows\/autonomous\/steps\/critical-left\.md`/);
+    assert.doesNotMatch(AUTONOMOUS, /stop and print that command/, 'stopping on its own skips the signal file, the STATE record and the hold release');
+    const step = read('gsd-core', 'workflows', 'autonomous', 'steps', 'critical-left.md');
+    assert.match(step, /goes through `handle_blocker`/);
+    assert.match(step, /Never offer "Fix and retry"/);
+  });
+
+  test('handle_blocker keeps the whole release cycle and the critical-left variant drops only the retry', () => {
+    const blocker = AUTONOMOUS.slice(AUTONOMOUS.indexOf('<step name="handle_blocker">'));
+    assert.match(blocker, /state signal-waiting --type blocker/);
+    assert.match(blocker, /A `critical-left` blocker drops option 1 \(see `steps\/critical-left\.md`\)/);
+    assert.match(blocker, /state signal-resume/);
+    assert.match(blocker, /auto-chain clear --owner autonomous/);
+    assert.match(blocker, /## Deferred Items/);
+  });
+
+  test('the path, run for real: the options the step passes are written to WAITING.json, then the signal and the hold are released', (t) => {
+    const { createTempProject, cleanup, runGsdTools } = require('./helpers.cjs');
+    const project = createTempProject('cl-blocker-');
+    t.after(() => cleanup(project));
+    const step = read('gsd-core', 'workflows', 'autonomous', 'steps', 'critical-left.md');
+    const options = /--options "([^"]+)"/.exec(step)[1];
+    assert.equal(options, 'Skip this phase|Stop');
+    assert.equal(runGsdTools(['query', 'auto-chain', 'set', '--owner', 'autonomous'], project).success, true);
+    // handle_blocker: record the blocker, then (either option) clear the signal and, on Stop, the hold.
+    const signalled = runGsdTools(['state', 'signal-waiting', '--type', 'blocker', '--question', '2 Critical left; run: gsd_run review critical-left --phase-dir .planning/phases/03-x', '--options', options, '--phase', '3'], project);
+    assert.equal(signalled.success, true);
+    const waitingPath = JSON.parse(signalled.output).path;
+    const waiting = JSON.parse(fs.readFileSync(waitingPath, 'utf8'));
+    assert.deepEqual(waiting.options, ['Skip this phase', 'Stop']);
+    assert.ok(!waiting.options.includes('Fix and retry'));
+    assert.equal(runGsdTools(['state', 'signal-resume'], project).success, true);
+    assert.equal(fs.existsSync(waitingPath), false);
+    const cleared = JSON.parse(runGsdTools(['query', 'auto-chain', 'clear', '--owner', 'autonomous'], project).output);
+    assert.equal(cleared.active, false);
   });
 });
 

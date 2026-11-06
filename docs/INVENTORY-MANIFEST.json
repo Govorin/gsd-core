@@ -810,6 +810,7 @@
       "autonomous/steps/converge-dispatch-inline.md",
       "autonomous/steps/converge-fail-fast.md",
       "autonomous/steps/converge-loop.md",
+      "autonomous/steps/critical-left.md",
       "autonomous/steps/gaps-found.md",
       "autonomous/steps/human-needed.md",
       "autonomous/steps/phase-bookends.md",

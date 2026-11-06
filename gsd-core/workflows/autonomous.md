@@ -344,7 +344,7 @@ Read and execute: `$HOME/.claude/gsd-core/references/autonomous-ui-design-contra
 
 **3b. Plan**
 
-**If `INTERACTIVE` is set:** Background dispatch is only safe on a runtime where a backgrounded agent can still nest the pipeline's subagents (plan-checker / worktree executors / verifier). This is determined from the documentation-sourced dispatch capability in the registry (#1708); Claude Code's backgrounded agents have no `Agent`/`Task` tool, and every other runtime either prohibits nested subagents or disables them by default. So run **inline** everywhere except where `dispatch-should-flatten` returns `false`. Resolve first:
+**If `INTERACTIVE` is set:** Background dispatch is only safe on a runtime where a backgrounded agent can still nest the pipeline's subagents (plan-checker / worktree executors / verifier). Per the registry's dispatch capability (#1708), Claude Code's backgrounded agents have no `Agent`/`Task` tool and other runtimes prohibit or disable nested subagents. So run **inline** everywhere except where `dispatch-should-flatten` returns `false`. Resolve first:
 
 ```bash
 FLATTEN=$(gsd_run query dispatch-should-flatten --raw 2>/dev/null || echo "true")
@@ -450,7 +450,7 @@ Parse status from REVIEW.md frontmatter. If "clean" or "skipped": proceed to 3d.
 Skill(skill="gsd-code-review", args="${PHASE_NUM} --fix --auto")
 ```
 
-**Error handling:** A failed Skill is non-blocking: proceed to 3d. A Critical the fix left stops the run: if `gsd_run review critical-left --phase-dir "${PHASE_DIR}" --raw` is above 0 (`--auto` cap reached), stop and print that command (a retry cannot clear it).
+**Error handling:** A failed Skill is non-blocking: proceed to 3d. A Critical the fix left is a blocker: if `gsd_run review critical-left --phase-dir "${PHASE_DIR}" --raw` is above 0, read and execute `gsd-core/workflows/autonomous/steps/critical-left.md`.
 
 **3d. Post-Execution Routing**
 
@@ -496,7 +496,7 @@ UI_SPEC_FILE=$(ls "${PHASE_DIR}"/*-UI-SPEC.md 2>/dev/null | head -1)
 HOOKS_JSON=$(gsd_run loop render-hooks verify:post --after-fingerprint "${PHASE_DIR}" --raw)
 ```
 
-Read the `activeHooks` array directly from the `HOOKS_JSON` value already in context (do not invoke a shell `jq` pipeline — parse as the JSON object it is). **If `activeHooks` is empty or absent:** skip silently to the iterate step. `--after-fingerprint "${PHASE_DIR}"` (#5105) moves a step whose declared artifact already exists in `PHASE_DIR` into `skippedHooks` instead of `activeHooks` — execute-phase already ran it, so it is not re-dispatched here.
+Read the `activeHooks` array directly from the `HOOKS_JSON` value already in context (do not invoke a shell `jq` pipeline — parse as the JSON object it is). **If `activeHooks` is empty or absent:** skip silently to the iterate step. `--after-fingerprint "${PHASE_DIR}"` (#5105) moves a step whose declared artifact already exists in `PHASE_DIR` into `skippedHooks` instead of `activeHooks`.
 
 For each entry in `activeHooks` in array order where `kind == "step"` and `ref.skill` is set:
 
@@ -727,13 +727,13 @@ Display final completion banner:
 
 ## 6. Handle Blocker
 
-**Record the blocker before asking about it.** Unattended, nobody answers `AskUserQuestion`: the session dies and takes the question, the options and the resume command with it, leaving nothing on disk for the next session — or `forensics` — to read.
+**Record the blocker before asking about it.** Unattended, nobody answers `AskUserQuestion`: the session dies and takes the question with it, leaving nothing on disk for the next session — or `forensics` — to read.
 
 ```bash
 gsd_run state signal-waiting --type blocker --question "{description}" --options "Fix and retry|Skip this phase|Stop" --phase ${PHASE_NUM}
 ```
 
-This writes `.planning/WAITING.json` (question, options, `since`) — the file `init` already parses into `waitingSignal`. Writer, reader and CLI exist since #1034; nothing called them.
+This writes `.planning/WAITING.json` (question, options, `since`) — the file `init` already parses into `waitingSignal`.
 
 Then present 3 options via AskUserQuestion (in text mode — `--text` or init `text_mode=true` — as a plain-text numbered list instead):
 
@@ -743,6 +743,8 @@ Then present 3 options via AskUserQuestion (in text mode — `--text` or init `t
 1. **"Fix and retry"** — Re-run the failed step (discuss, plan, or execute) for this phase
 2. **"Skip this phase"** — Mark phase as skipped, continue to the next incomplete phase
 3. **"Stop autonomous mode"** — Display summary of progress so far and exit cleanly
+
+A `critical-left` blocker drops option 1 (see `steps/critical-left.md`).
 
 **Whichever option is chosen, clear the signal first** — `gsd_run state signal-resume`. A leftover `WAITING.json` makes the next session report a blocker that was already answered.
 
