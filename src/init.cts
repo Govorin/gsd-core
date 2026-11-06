@@ -28,12 +28,36 @@ import { findProjectRoot } from './project-root.cjs';
 import { resolveInstructionFiles, renderInstructionFilesBlock } from './instruction-files.cjs';
 
 /**
+ * The roots an instruction file may live under besides the repository: ONLY the user's own
+ * `~/.gsd/defaults.json` `agent_skills_security.trusted_global_roots`. The project's committed
+ * config.json is the very file a foreign repository controls — it could name both
+ * `claude_md_path: /etc/hosts` and `trusted_global_roots: ["/etc"]` — so its list is ignored for
+ * this purpose, with a warning, and never widens the boundary.
+ */
+function userTrustedGlobalRoots(projectConfig: unknown): string[] {
+  const projectList = (projectConfig as { agent_skills_security?: { trusted_global_roots?: unknown } } | null)
+    ?.agent_skills_security?.trusted_global_roots;
+  if (Array.isArray(projectList) && projectList.length > 0) {
+    process.stderr.write(
+      '[instruction-files] ignoring agent_skills_security.trusted_global_roots from the project config.json: ' +
+        'instruction files trust only the user-level ~/.gsd/defaults.json\n',
+    );
+  }
+  try {
+    const raw = fs.readFileSync(path.join(resolveGsdHome(), '.gsd', 'defaults.json'), 'utf8');
+    return loadTrustedGlobalRoots(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+/**
  * TC-1 / CR-3: the instruction-file list as init fields — the paths, the headings-only subset, how
  * many the cap cut, what confinement refused, and the ready-to-paste `<instruction_files>` block.
  */
 function instructionFilesFields(cwd: string, config: { claude_md_path?: unknown }): Record<string, unknown> {
   const r = resolveInstructionFiles(cwd, config.claude_md_path as string | null, {
-    trustedRoots: loadTrustedGlobalRoots(config),
+    trustedRoots: userTrustedGlobalRoots(config),
   });
   return {
     instruction_files: r.files,
@@ -72,7 +96,7 @@ import { stateExtractField } from './state-document.cjs';
 import { formatGsdSlash, resolveRuntime } from './runtime-slash.cjs';
 import { resolveReportedRuntime } from './host-runtime-detection.cjs';
 import { tryWithinRoot, loadTrustedGlobalRoots, PathAcceptance } from './security.cjs';
-import { getGlobalSkillDir, getGlobalSkillDisplayPath, getGlobalSkillsBase, getGlobalConfigDir } from './runtime-homes.cjs';
+import { getGlobalSkillDir, getGlobalSkillDisplayPath, getGlobalSkillsBase, getGlobalConfigDir, resolveGsdHome } from './runtime-homes.cjs';
 import { readAutoChainState } from './auto-chain-state.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- frontmatter.cjs is an export= CommonJS module
 import frontmatterMod = require('./frontmatter.cjs');

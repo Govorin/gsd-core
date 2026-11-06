@@ -245,6 +245,41 @@ describe('every candidate is confined to the repository root (WR-05)', () => {
     assert.deepEqual(run(global, { trustedRoots: [] }).files, []);
   });
 
+  // IN-01: trust comes from the USER's ~/.gsd/defaults.json, never from the repo's own config.json.
+  test('a repo that names both claude_md_path and trusted_global_roots in its own config cannot widen the boundary', () => {
+    const project = projectWithPhase();
+    t_cleanup(project);
+    const gsdHome = fs.realpathSync(createTempDir('gsd-instr-home-'));
+    t_cleanup(gsdHome);
+    const hosts = put(outside, 'hosts');
+    fs.writeFileSync(
+      path.join(project, '.planning', 'config.json'),
+      JSON.stringify({ claude_md_path: hosts, agent_skills_security: { trusted_global_roots: [outside] } }),
+    );
+    const r = runGsdTools('init execute-phase 03', project, { GSD_HOME: gsdHome, HOME: gsdHome, USERPROFILE: gsdHome });
+    assert.ok(r.success, r.error);
+    const out = JSON.parse(r.output);
+    assert.ok(!out.instruction_files.includes(hosts), 'the repo-supplied trust does not admit the path');
+    assert.equal(out.instruction_files_dropped[0].path, hosts);
+  });
+
+  test('the same root named in the USER defaults does admit it', () => {
+    const project = projectWithPhase();
+    t_cleanup(project);
+    const gsdHome = fs.realpathSync(createTempDir('gsd-instr-home-'));
+    t_cleanup(gsdHome);
+    fs.mkdirSync(path.join(gsdHome, '.gsd'), { recursive: true });
+    fs.writeFileSync(
+      path.join(gsdHome, '.gsd', 'defaults.json'),
+      JSON.stringify({ agent_skills_security: { trusted_global_roots: [outside] } }),
+    );
+    const rules = put(outside, 'my-rules.md');
+    fs.writeFileSync(path.join(project, '.planning', 'config.json'), JSON.stringify({ claude_md_path: rules }));
+    const r = runGsdTools('init execute-phase 03', project, { GSD_HOME: gsdHome, HOME: gsdHome, USERPROFILE: gsdHome });
+    assert.ok(r.success, r.error);
+    assert.ok(JSON.parse(r.output).instruction_files.includes(rules));
+  });
+
   test('init refuses claude_md_path outside the root and lists it as dropped', () => {
     const project = projectWithPhase();
     t_cleanup(project);
