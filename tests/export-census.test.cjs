@@ -320,3 +320,71 @@ describe('WR-08: where the Artifacts section ends', () => {
     assert.equal(extractArtifactsSection('# Plan\n\n## Other\n- `X`\n'), null);
   });
 });
+
+describe('WR-A / WR-C: a marker speaks about the name it stands next to', () => {
+  const declares = (line, name) => declaredArtifacts(line).identifiers.has(name);
+  const reuses = (line, name) => declaredArtifacts(line).reuse.has(name);
+
+  test('a creation with a remark, a "new" type, a table row or a name like Existing still declares', () => {
+    assert.equal(declares('- Create `Money` (do not duplicate in billing)', 'Money'), true);
+    assert.equal(declares('- `Order` — new type (not exported by the old module)', 'Order'), true);
+    assert.equal(declares('| `Quote` | new; does not exist yet |', 'Quote'), true);
+    assert.equal(declares('- `Existing` interface', 'Existing'), true);
+    for (const line of ['- Create `Money` (do not duplicate in billing)', '- `Existing` interface']) {
+      assert.equal(declaredArtifacts(line).reuse.size, 0, line);
+    }
+  });
+
+  test('a marker before the name still makes it a reuse note, not a declaration', () => {
+    const line = 'Do NOT redefine `Money`; reuse the existing type';
+    assert.deepEqual([declares(line, 'Money'), reuses(line, 'Money')], [false, true]);
+    for (const text of ['- reuse `Money`', '- import `Money` from the core', '- instead of `Money`, keep `Cash`']) {
+      assert.equal(declares(text, 'Money'), false, text);
+    }
+    assert.deepEqual([declares('| `Money` | reuse | core |', 'Money'), reuses('| `Money` | reuse | core |', 'Money')], [false, true]);
+  });
+
+  test('Russian plans: reuse and creation are told apart', () => {
+    const reuse = [
+      '- Не переопределять `Money`, переиспользовать существующий тип',
+      '- `Money` уже существует, использовать его',
+      '- Не дублировать `Money`',
+      '- Использовать `Money`',
+      '- Вместо `Money` взять `Cash`',
+    ];
+    for (const line of reuse) assert.deepEqual([line, declares(line, 'Money'), reuses(line, 'Money')], [line, false, true]);
+    const create = [
+      '- `Order` — новый тип (не экспортируется старым модулем)',
+      '- Order — новый',
+      '- **Order** — новый тип',
+      'Order | новый | src/o.ts',
+      '| Заказ | новый |',
+    ];
+    for (const line of create) {
+      const id = line.includes('Заказ') ? 'Заказ' : 'Order';
+      assert.equal(declares(line, id), true, line);
+    }
+  });
+});
+
+describe('IN-A: the declarator scan is linear', () => {
+  const { declaratorNames } = require('../gsd-core/bin/lib/export-census.cjs');
+  const stepsFor = (code) => {
+    const budget = { steps: 100 * code.length };
+    declaratorNames(code, budget);
+    return 100 * code.length - budget.steps;
+  };
+
+  test('thousands of unclosed declarations and a very long multi-line expression stay within a linear step budget', () => {
+    const unclosed = 'export const a = (\n'.repeat(20000);
+    const long = `export const big = [\n${'  1,\n'.repeat(50000)}];\nexport const after = 1, second = 2;\n`;
+    for (const code of [unclosed, long]) assert.ok(stepsFor(code) <= 2 * code.length, `steps ${stepsFor(code)} for ${code.length} chars`);
+    assert.deepEqual(declaratorNames(long).sort(), ['after', 'big', 'second']);
+  });
+
+  test('an exhausted budget stops the scan and keeps what it found', () => {
+    const code = 'export const a = 1, b = 2;\nexport const c = 3, d = 4;\n';
+    assert.deepEqual(declaratorNames(code, { steps: 0 }), []);
+    assert.deepEqual(declaratorNames(code).sort(), ['a', 'b', 'c', 'd']);
+  });
+});

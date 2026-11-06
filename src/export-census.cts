@@ -118,28 +118,51 @@ function dropObjectExports(code: string): string {
   return out;
 }
 
-/** The second and later names of `export const a = 1, b = 2` (the first is `exportedNames`'s). */
-function extraDeclarators(code: string): string[] {
+/** Work left for a scan, in characters stepped over. A scan that runs out stops and keeps what it found. */
+export interface ScanBudget {
+  steps: number;
+}
+
+/**
+ * The names of `export const a = 1, b = 2` (the first declarator is `exportedNames`'s too). One pass:
+ * a declaration is followed to its end in a single sweep, and the next search starts after it, so a
+ * text with thousands of unclosed `export const x = (` lines costs its length, not its length squared.
+ * `budget` bounds the work (default: eight steps per character); an exhausted budget returns the
+ * names found so far.
+ */
+export function declaratorNames(code: string, budget: ScanBudget = { steps: 8 * code.length + 1000 }): string[] {
   const names: string[] = [];
-  for (const m of code.matchAll(VAR_EXPORT_RE)) {
+  const re = new RegExp(VAR_EXPORT_RE.source, 'g');
+  for (let m = re.exec(code); m !== null; m = re.exec(code)) {
+    let partStart = m.index + m[0].length;
     let depth = 0;
-    let start = m.index + m[0].length;
+    let content = false;
+    let last = '';
     const take = (end: number): void => {
-      const d = /^\s*([A-Za-z_$][\w$]*)\s*(?:[:=]|$)/.exec(code.slice(start, end));
+      const d = /^\s*([A-Za-z_$][\w$]*)\s*(?:[:=]|$)/.exec(code.slice(partStart, end));
       if (d !== null) names.push(d[1]);
     };
-    let i = start;
+    let i = partStart;
     for (; i < code.length; i++) {
+      if (--budget.steps < 0) return names;
       const c = code[i];
       if (c === '(' || c === '[' || c === '{') depth++;
       else if (c === ')' || c === ']' || c === '}') depth--;
       else if (depth === 0 && c === ',') {
         take(i);
-        start = i + 1;
-      } else if (depth === 0 && (c === ';' || (c === '\n' && code.slice(start, i).trim() !== '' && !/[,=(+\-*/&|?:]\s*$/.test(code.slice(start, i))))) break;
+        partStart = i + 1;
+        content = false;
+        last = '';
+        continue;
+      } else if (depth === 0 && (c === ';' || (c === '\n' && content && !/[,=(+\-*/&|?:]/.test(last)))) break;
       if (depth < 0) break;
+      if (c !== ' ' && c !== '\t' && c !== '\n' && c !== '\r') {
+        content = true;
+        last = c;
+      }
     }
     take(i);
+    re.lastIndex = Math.max(i, re.lastIndex);
   }
   return names;
 }
@@ -156,7 +179,7 @@ function tsSymbols(text: string): ExportedSymbol[] {
     }
   }
   // `default` is an export with no name of its own: there is nothing to declare it under.
-  const names = new Set([...exportedNames(code), ...extraDeclarators(code)]);
+  const names = new Set([...exportedNames(code), ...declaratorNames(code)]);
   names.delete('default');
   return [...names].sort().map((name) => ({ name, kind: typeNames.has(name) ? 'type' : 'value' }));
 }
@@ -271,38 +294,77 @@ export function addedExports(file: string, base: string | null, tip: string): Ad
 
 // ─── Declared set ────────────────────────────────────────────────────────────
 
-const IDENTIFIER_RE = /[A-Za-z_$][\w$]*/g;
+const IDENTIFIER_RE = /[\p{L}_$][\p{L}\p{N}_$]*/gu;
 const PATH_TOKEN_RE = /(?:[\w@.-]+\/)+[\w@.-]+/g;
 const FILE_EXT_RE = /\.(?:[cm]?[jt]sx?|rs|md|json|py|go|sql|ya?ml|toml|css|html)$/i;
-/** A line that says what NOT to create: its names are reuse notes, never declarations. */
-const REUSE_LINE_RE = /\b(?:not|reuse[ds]?|reusing|existing|don't|dont|never|instead|already)\b/i;
+const NOT_LETTER = '(?<![\\p{L}\\p{N}_])';
+/** A marker standing right BEFORE a name and speaking about it: "reuse `X`", "do not redefine `X`", "вместо `X`". */
+const REUSE_BEFORE_RE = new RegExp(
+  `${NOT_LETTER}(?:reuse|reusing|use|import|keep|instead\\s+of|вместо|переиспользу\\p{L}*|использовать|использу\\p{L}*|импортировать|` +
+    '(?:do\\s+not|don\'t|dont|never|не)\\s+(?:re|пере)?(?:define|declare|duplicate|create|copy|определять|дублировать|создавать|копировать))' +
+    '\\s+(?:(?:the|an?|existing|существующ\\p{L}*|имеющ\\p{L}*)\\s+)*$',
+  'iu',
+);
+/** A marker right AFTER a name: "`X` already exists", "`X` уже существует". */
+const REUSE_AFTER_RE = new RegExp(`^\\s*[—–:,-]?\\s*(?:уже\\s+существует|already\\s+exists|exists\\s+already|is\\s+reused|переиспользуется)${'(?![\\p{L}\\p{N}_])'}`, 'iu');
+/** A table cell that names the action: the row reuses what it lists. */
+const REUSE_CELL_RE = /^(?:reuse[ds]?|existing|exists|переиспользу\p{L}*|существующ\p{L}*)$/iu;
 
 function isPathToken(token: string): boolean {
   return token.includes('/') || FILE_EXT_RE.test(token);
 }
 
-/** The declaring tokens of one line: backticked spans; else a table's first cell; else a bullet's first word. */
-function declaringTokens(line: string): string[] {
+interface DeclaringToken {
+  token: string;
+  /** The line says, about THIS name, to reuse it rather than create it. */
+  reusing: boolean;
+}
+
+/** `before` the way a marker sees it: parenthetical remarks do not stand between a marker and its name. */
+function withoutParentheses(before: string): string {
+  return before.replace(/\([^)]*\)/g, ' ');
+}
+
+function ticksIn(text: string): Array<{ token: string; index: number; end: number }> {
+  return [...text.matchAll(/`([^`]+)`/g)].map((m) => ({ token: m[1], index: m.index, end: m.index + m[0].length }));
+}
+
+/**
+ * The declaring tokens of one line: backticked spans; else a table's first cell (the table may have
+ * no leading pipe); else a bullet's first word (bold allowed). Each carries whether the line speaks
+ * of that very name as one to reuse — a marker before it, one right after it, or, in a table, one in
+ * its own cell or in an action cell. A word elsewhere in the line does not turn the name into a reuse.
+ */
+function declaringTokens(line: string): DeclaringToken[] {
   const trimmed = line.trim();
-  const ticks = (s: string): string[] => [...s.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-  if (trimmed.startsWith('|')) {
-    if (/^\|[\s:|-]+\|?$/.test(trimmed)) return [];
-    const first = trimmed.split('|').map((c) => c.trim()).filter((c) => c !== '')[0] ?? '';
-    const inTicks = ticks(first);
-    return inTicks.length > 0 ? inTicks : first.match(IDENTIFIER_RE) ?? [];
+  const named = (text: string, fromIndex: number, whole: string): DeclaringToken[] => {
+    const ticks = ticksIn(text);
+    const spans = ticks.length > 0 ? ticks : [...text.matchAll(IDENTIFIER_RE)].map((m) => ({ token: m[0], index: m.index, end: m.index + m[0].length }));
+    return spans.map((t) => ({
+      token: t.token,
+      reusing: REUSE_BEFORE_RE.test(withoutParentheses(whole.slice(0, fromIndex + t.index))) || REUSE_AFTER_RE.test(whole.slice(fromIndex + t.end)),
+    }));
+  };
+  if (!/^[-*+]\s/.test(trimmed) && trimmed.includes('|')) {
+    if (/^[\s:|-]+$/.test(trimmed) && trimmed.includes('-')) return [];
+    const cells = trimmed.split('|').map((c) => c.trim()).filter((c) => c !== '');
+    const first = cells[0] ?? '';
+    const actionCell = cells.slice(1).some((c) => REUSE_CELL_RE.test(c.replace(/[`*_]/g, '')));
+    return named(first, 0, first).map((t) => ({ ...t, reusing: t.reusing || actionCell }));
   }
-  const inTicks = ticks(trimmed);
-  if (inTicks.length > 0) return inTicks;
-  const bullet = /^[-*+]\s+([A-Za-z_$][\w$]*)/.exec(trimmed);
-  return bullet === null ? [] : [bullet[1]];
+  if (ticksIn(trimmed).length > 0) return named(trimmed, 0, trimmed);
+  const bullet = /^[-*+]\s+(?:\*\*|__)?([\p{L}_$][\p{L}\p{N}_$]*)/u.exec(trimmed);
+  return bullet === null ? [] : [{ token: bullet[1], reusing: false }];
 }
 
 /**
  * The names and paths an `## Artifacts this phase produces` section declares. The section is free
  * text, so only its declaring positions count — backticked tokens, a table's first column, a plain
  * bullet's first word — and prose never declares: a `Config` or `Result` in a sentence does not
- * silence an export of that name. A line that tells the executor to reuse something (not / reuse /
- * existing / do not …) declares nothing; the names on it are kept as `reuse`.
+ * silence an export of that name. A name the line tells the executor to reuse (a marker before it,
+ * English or Russian: reuse / do not redefine / переиспользовать / не дублировать / вместо; or right
+ * after it: already exists / уже существует) declares nothing and is kept as `reuse`. A remark in
+ * parentheses, or a marker word elsewhere in the line, does not cancel a creation.
  */
 export function declaredArtifacts(section: string): DeclaredArtifacts {
   const identifiers = new Set<string>();
@@ -310,15 +372,15 @@ export function declaredArtifacts(section: string): DeclaredArtifacts {
   const paths = new Set<string>();
   for (const line of section.split('\n')) {
     if (line.trim() === '') continue;
-    const reusing = REUSE_LINE_RE.test(line);
-    for (const token of declaringTokens(line)) {
+    const tokens = declaringTokens(line);
+    for (const { token, reusing } of tokens) {
       if (isPathToken(token)) {
         if (!reusing) paths.add(token.replace(/^\.\//, ''));
         continue;
       }
       for (const id of token.match(IDENTIFIER_RE) ?? []) (reusing ? reuse : identifiers).add(id);
     }
-    if (!reusing) for (const p of line.match(PATH_TOKEN_RE) ?? []) paths.add(p.replace(/^\.\//, ''));
+    if (!tokens.some((t) => t.reusing)) for (const p of line.match(PATH_TOKEN_RE) ?? []) paths.add(p.replace(/^\.\//, ''));
   }
   return { identifiers, reuse, paths: [...paths] };
 }
