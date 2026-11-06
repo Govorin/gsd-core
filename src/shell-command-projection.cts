@@ -722,7 +722,7 @@ export const GIT_STABLE_LOCALE_ENV: Readonly<Record<string, string>> = Object.fr
  * with the repository — a whole-window `git log --numstat`; an overflow kills git and arrives as
  * `error.code === 'ENOBUFS'`.
  */
-export function execGit(args: string[], opts: { cwd?: string; env?: Record<string, string>; timeout?: number; maxBuffer?: number } = {}): SpawnResultOutput {
+export function execGit(args: string[], opts: { cwd?: string; env?: Record<string, string>; timeout?: number; maxBuffer?: number; input?: string; encoding?: BufferEncoding } = {}): SpawnResultOutput {
   // Non-interactive defaults: a hung credential prompt or terminal-input
   // probe must surface as a timeout, not block the tool forever. The locale
   // is pinned so the text callers match on is git's untranslated text.
@@ -749,10 +749,11 @@ export function execGit(args: string[], opts: { cwd?: string; env?: Record<strin
   const result = childProcess.spawnSync('git', args, {
     cwd: opts.cwd,
     env,
-    encoding: 'utf-8',
+    encoding: opts.encoding ?? 'utf-8',
     stdio: 'pipe',
     timeout: opts.timeout ?? 10_000,
     ...(opts.maxBuffer !== undefined ? { maxBuffer: opts.maxBuffer } : {}),
+    ...(opts.input !== undefined ? { input: opts.input } : {}),
     windowsHide: true,
   });
   return _spawnResult(result, 'git');

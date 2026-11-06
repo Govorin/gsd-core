@@ -133,16 +133,30 @@ export interface UndeclaredExportsAnalysis {
   unresolvedPlans: string[];
 }
 
-type GitOut = { kind: 'ok'; out: string } | { kind: 'fail' } | { kind: 'error' };
-
-interface Git {
-  (args: string[]): GitOut;
+/** What a git call may ask of the seam beyond the argv. */
+interface GitExtra {
+  input?: string;
+  encoding?: BufferEncoding;
+  maxBuffer?: number;
 }
 
-/** `fail`: git answered no (an absent path). `error`: it could not answer (timeout, buffer, spawn). */
-function makeGit(projectDir: string, run: GitRunner): Git {
-  return (args) => {
-    const r = run(args, { cwd: projectDir });
+/** The runner the gate drives: the evaluation-scope seam plus stdin, an output encoding and a buffer cap. */
+export type GateGitRunner = (args: string[], opts?: { cwd?: string } & GitExtra) => ReturnType<GitRunner>;
+
+type GitOut = { kind: 'ok'; out: string } | { kind: 'fail' } | { kind: 'overflow' } | { kind: 'error' };
+
+interface Git {
+  (args: string[], extra?: GitExtra): GitOut;
+}
+
+/**
+ * `fail`: git answered no (an absent path). `overflow`: the output outgrew `maxBuffer` (ENOBUFS).
+ * `error`: it could not answer (timeout, spawn).
+ */
+function makeGit(projectDir: string, run: GateGitRunner): Git {
+  return (args, extra = {}) => {
+    const r = run(args, { cwd: projectDir, ...extra });
+    if (r.error?.code === 'ENOBUFS') return { kind: 'overflow' };
     if (r.error !== null || r.timedOut) return { kind: 'error' };
     return r.exitCode === 0 ? { kind: 'ok', out: r.stdout } : { kind: 'fail' };
   };
@@ -155,16 +169,63 @@ function gitText(git: Git, args: string[]): string | null {
 
 type Shown = { kind: 'text'; text: string } | { kind: 'missing' } | { kind: 'error' } | { kind: 'oversized' };
 
-/** The size is asked first: a 1.3 MiB generated file is `oversized` (data), not a failed read. */
-function showAt(git: Git, rev: string, file: string): Shown {
-  const size = git(['cat-file', '-s', `${rev}:${file}`]);
-  if (size.kind === 'fail') return { kind: 'missing' };
-  if (size.kind === 'error') return { kind: 'error' };
-  if (Number.parseInt(size.out, 10) > MAX_FILE_BYTES) return { kind: 'oversized' };
-  const r = git(['show', `${rev}:${file}`]);
+/** One `git cat-file --batch` answers a whole commit; its output (every blob of it) may be this large. */
+const BATCH_MAX_BUFFER = 64 * 1024 * 1024;
+const BATCH_HEADER_RE = /^\S+ (\w+) (\d+)$/;
+
+/**
+ * The records of a `cat-file --batch` answer read as latin1 (one char per byte, so the sizes in the
+ * headers index it): `<oid> <type> <size>` plus the content, or `<spec> missing`. A blob over
+ * `MAX_FILE_BYTES` is `oversized` without being decoded; a record that is not a blob is `missing`
+ * (a submodule, a directory). null: the answer did not parse.
+ */
+function parseBatch(out: string, count: number): Shown[] | null {
+  const records: Shown[] = [];
+  let pos = 0;
+  for (let k = 0; k < count; k++) {
+    // The seam trims the answer, so the last record may end without its newline.
+    const found = out.indexOf('\n', pos);
+    if (found < 0 && k < count - 1) return null;
+    const nl = found < 0 ? out.length : found;
+    const header = out.slice(pos, nl);
+    pos = nl + 1;
+    if (header.endsWith(' missing')) {
+      records.push({ kind: 'missing' });
+      continue;
+    }
+    const m = BATCH_HEADER_RE.exec(header);
+    if (m === null) return null;
+    const size = Number.parseInt(m[2], 10);
+    const content = out.slice(pos, pos + size);
+    pos += size + 1;
+    if (m[1] !== 'blob' && m[1] !== 'commit') records.push({ kind: 'missing' });
+    else if (size > MAX_FILE_BYTES) records.push({ kind: 'oversized' });
+    else records.push({ kind: 'text', text: Buffer.from(content, 'latin1').toString('utf8') });
+  }
+  return records;
+}
+
+/** One spec at a time, for when the batch is unusable: `git show` capped at the file limit (ENOBUFS = oversized). */
+function readSingly(git: Git, spec: string): Shown {
+  const r = git(['show', spec], { maxBuffer: MAX_FILE_BYTES + 1 });
   if (r.kind === 'fail') return { kind: 'missing' };
+  if (r.kind === 'overflow') return { kind: 'oversized' };
   if (r.kind === 'error') return { kind: 'error' };
   return { kind: 'text', text: r.out };
+}
+
+/**
+ * The text behind each `rev:path` spec, in order: one `git cat-file --batch` call; only if that cannot
+ * be read (overflow, error, an unparsable answer) does it fall back to one capped `git show` per spec.
+ */
+function readSpecs(git: Git, specs: readonly string[]): Shown[] {
+  if (specs.some((spec) => spec.includes('\n'))) return specs.map((spec) => (spec.includes('\n') ? { kind: 'error' as const } : readSingly(git, spec)));
+  const r = git(['cat-file', '--batch'], { input: `${specs.join('\n')}\n`, encoding: 'latin1', maxBuffer: BATCH_MAX_BUFFER });
+  if (r.kind === 'ok') {
+    const parsed = parseBatch(r.out, specs.length);
+    if (parsed !== null) return parsed;
+  }
+  return specs.map((spec) => readSingly(git, spec));
 }
 
 export interface PlanCommit {
@@ -190,8 +251,8 @@ export interface PlanCensus {
 }
 
 /** `new path -> old path` for the renames of one commit, or null when git could not say. */
-function renamesOf(git: Git, base: string, sha: string): Map<string, string> | null {
-  const out = gitText(git, ['-c', 'core.quotepath=off', 'diff', '-M', '--name-status', '-z', '--diff-filter=R', base, sha]);
+function renamesOf(git: Git, sha: string): Map<string, string> | null {
+  const out = gitText(git, ['-c', 'core.quotepath=off', 'diff', '-M', '--name-status', '-z', '--diff-filter=R', `${sha}^`, sha]);
   if (out === null) return null;
   const renames = new Map<string, string>();
   const parts = out.split('\0');
@@ -204,7 +265,9 @@ function renamesOf(git: Git, base: string, sha: string): Map<string, string> | n
 /**
  * The exports the plan's own commits added, commit by commit (`sha^` against `sha`) and united by
  * name: the union of each commit's own change, never the range from the first commit to HEAD — a
- * foreign commit or a later hotfix in the same file adds nothing to this plan.
+ * foreign commit or a later hotfix in the same file adds nothing to this plan. One git call reads a
+ * commit's parent probe and both sides of every file; the rename list (a second call) is asked only
+ * when a file is absent at the parent.
  */
 export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
   const { git, commits, expired } = input;
@@ -230,40 +293,47 @@ export function censusPlanDiff(input: PlanCensusInput): PlanCensus {
     }
     const files = [...c.files].filter((f) => allowed.has(f)).sort();
     if (files.length === 0) continue;
-    const parent = git(['rev-parse', '--verify', '--quiet', `${c.sha}^`]);
-    if (parent.kind === 'error') {
+    const records = readSpecs(git, [`${c.sha}^`, ...files.flatMap((f) => [`${c.sha}:${f}`, `${c.sha}^:${f}`])]);
+    const parent = records[0];
+    if (parent.kind === 'error' || parent.kind === 'oversized') {
       files.forEach((f) => unreadable.add(f));
       continue;
     }
-    const base = parent.kind === 'ok' && parent.out.trim() !== '' ? parent.out.trim() : null;
-    const renames = base === null ? new Map<string, string>() : renamesOf(git, base, c.sha);
-    for (const file of files) {
-      const tip = showAt(git, c.sha, file);
-      if (tip.kind === 'missing') continue; // deleted by this commit: nothing it exports is still exported
+    const hasParent = parent.kind === 'text';
+    let renames: Map<string, string> | null | undefined;
+    files.forEach((file, i) => {
+      const tip = records[1 + 2 * i];
+      let before = records[2 + 2 * i];
+      if (tip.kind === 'missing') return; // deleted by this commit: nothing it exports is still exported
       if (tip.kind === 'oversized') {
         oversized.add(file);
-        continue;
+        return;
       }
       if (tip.kind === 'error') {
         unreadable.add(file);
-        continue;
+        return;
       }
-      let baseText: string | null = null;
-      if (base !== null) {
-        const before = showAt(git, base, renames?.get(file) ?? file);
-        // A failed read, or an unknown rename history behind an absent path, must not read as "new".
-        if (before.kind === 'oversized') {
-          oversized.add(file);
-          continue;
-        }
-        if (before.kind === 'error' || (before.kind === 'missing' && renames === null)) {
+      if (hasParent && before.kind === 'missing') {
+        renames ??= renamesOf(git, c.sha);
+        // An unknown rename history behind an absent path must not read as "new".
+        if (renames === null) {
           unreadable.add(file);
-          continue;
+          return;
         }
-        baseText = before.kind === 'text' ? before.text : null;
+        const old = renames.get(file);
+        if (old !== undefined) before = readSpecs(git, [`${c.sha}^:${old}`])[0];
       }
+      if (before.kind === 'oversized') {
+        oversized.add(file);
+        return;
+      }
+      if (before.kind === 'error') {
+        unreadable.add(file);
+        return;
+      }
+      const baseText = hasParent && before.kind === 'text' ? before.text : null;
       for (const a of addedExports(file, baseText, tip.text)) added.set(`${a.file}\0${a.name}`, a);
-    }
+    });
   }
   return {
     added: [...added.values()],
@@ -289,7 +359,7 @@ export interface AnalyzeOptions {
 export function analyzeUndeclaredExports(
   projectDir: string,
   phaseDir: string,
-  execGitSeam: GitRunner = execGit,
+  execGitSeam: GateGitRunner = execGit,
   options: AnalyzeOptions = {},
 ): UndeclaredExportsAnalysis | { unreadable: string } {
   const clock = options.clock ?? Date;
@@ -443,7 +513,7 @@ export function evaluateMnUndeclaredExports(input: MnGateInput): GateResult {
     // Oversized files and commits past the cap are data: a plan with a 1.3 MiB generated schema must not
     // fail every wave. A failed read, an unresolved plan and a spent deadline are could-not-look.
     const notMeasured = analysis.unresolvedPlans.length > 0 || analysis.unreadableFiles.length > 0 || analysis.deadlineExceeded;
-    const notMeasuredText = `not measured: ${[...analysis.unresolvedPlans, ...analysis.unreadableFiles].slice(0, 5).join(', ')}${analysis.deadlineExceeded ? ' (deadline)' : ''}`;
+    const notMeasuredText = ['not measured:', [...analysis.unresolvedPlans, ...analysis.unreadableFiles].slice(0, 5).join(', '), analysis.deadlineExceeded ? '(deadline)' : ''].filter((part) => part !== '').join(' ');
     if (findings.length === 0) {
       // Could not look is not clean: with the block on it is an unreadable verdict (the gate's onError routes it).
       if (notMeasured && enforce) return mnUnreadable(`${VERB}: ${notMeasuredText}`, details);

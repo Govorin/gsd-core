@@ -180,7 +180,7 @@ describe('check mn-undeclared-exports (real git)', () => {
     writePlan('- `Order`');
     commit({ 'libs/book/src/o.ts': 'export interface Order {}\nexport interface Big {}\n' }, 'feat(01-01): o');
     const real = require('../gsd-core/bin/lib/shell-command-projection.cjs').execGit;
-    const overflow = (args, opts) => (args[0] === 'show' ? { exitCode: null, stdout: '', stderr: '', signal: null, error: new Error('ENOBUFS'), timedOut: false } : real(args, opts));
+    const overflow = (args, opts) => (args[0] === 'show' || args[0] === 'cat-file' ? { exitCode: null, stdout: '', stderr: '', signal: null, error: new Error('spawn failed'), timedOut: false } : real(args, opts));
     const a = analyzeUndeclaredExports(repo, phaseDir, overflow);
     assert.deepEqual([a.metrics.undeclared_exports, a.unreadableFiles], [0, ['libs/book/src/o.ts']]);
     const v = run();
@@ -221,6 +221,9 @@ describe('check mn-undeclared-exports (real git)', () => {
   test('WR-D boundary: limit + 1 leaves the oldest commit named, and the verdict still answers', () => {
     const a = commitsOf(4);
     assert.deepEqual([a.metrics.undeclared_exports, a.truncatedCommits.length], [3, 1]);
+    // The cut falls on the OLDEST commit: the three newest are measured (steps 3, 2, 1), step 0 is not.
+    const subject = (sha) => runGit(['log', '-1', '--format=%s', sha], { cwd: repo }).stdout.trim();
+    assert.deepEqual(a.truncatedCommits.map(subject), ['feat(01-01): step 0']);
     const v = run();
     assert.equal(v.payload.truncatedCommitsTotal, 0, 'the real cap is 200');
   });
@@ -238,6 +241,55 @@ describe('check mn-undeclared-exports (real git)', () => {
     ticks = 0;
     const calm = analyzeUndeclaredExports(repo, phaseDir, undefined, { clock: { now: () => 0 }, deadlineMs: 2000 });
     assert.deepEqual([calm.deadlineExceeded, calm.metrics.undeclared_exports], [false, 2]);
+  });
+
+  /** The default runner, counting every git call it is asked for. */
+  function countingRunner() {
+    const real = require('../gsd-core/bin/lib/shell-command-projection.cjs').execGit;
+    const calls = [];
+    const runner = (args, opts) => {
+      calls.push(args);
+      return real(args, opts);
+    };
+    return { runner, calls };
+  }
+
+  test('WR-2: a commit of three modified files costs at most 4 git calls on average (one batch read each)', () => {
+    writePlan('- `Order`');
+    commit({ 'libs/s/a.ts': 'export interface A0 {}\n', 'libs/s/b.ts': 'export interface B0 {}\n', 'libs/s/c.ts': 'export interface C0 {}\n' }, 'feat(01-01): seed');
+    for (let i = 1; i <= 5; i++) {
+      commit({ 'libs/s/a.ts': `export interface A${i} {}\n`, 'libs/s/b.ts': `export interface B${i} {}\n`, 'libs/s/c.ts': `export interface C${i} {}\n` }, `feat(01-01): edit ${i}`);
+    }
+    const { runner, calls } = countingRunner();
+    const a = analyzeUndeclaredExports(repo, phaseDir, runner);
+    assert.equal(a.metrics.undeclared_exports, 18);
+    // The scope lookup is a fixed cost; the census itself is the cat-file batches.
+    const batches = calls.filter((c) => c[0] === 'cat-file').length;
+    assert.equal(batches, 6, 'one batch read per commit');
+    assert.equal(calls.filter((c) => c[0] === 'show').length, 0, 'no per-file show on the normal path');
+    assert.ok(calls.length <= 4 * 6 + 20, `${calls.length} git calls for 6 commits`);
+  });
+
+  test('WR-2: a new file asks for the rename list once per commit, not per file', () => {
+    writePlan('- `Order`');
+    commit({ 'libs/n/a.ts': 'export interface A {}\n', 'libs/n/b.ts': 'export interface B {}\n', 'libs/n/c.ts': 'export interface C {}\n' }, 'feat(01-01): three new files');
+    const { runner, calls } = countingRunner();
+    analyzeUndeclaredExports(repo, phaseDir, runner);
+    assert.equal(calls.filter((c) => c[0] === '-c' && c.includes('--diff-filter=R')).length, 1);
+    assert.equal(calls.filter((c) => c[0] === 'cat-file').length, 1);
+  });
+
+  test('WR-2: a blob over the limit is oversized through the batch and through the per-file fallback; neither hangs', () => {
+    writePlan('- `Order`');
+    const big = `export interface Order {}\n${'// generated\n'.repeat(110000)}`;
+    commit({ 'src/generated/schema.ts': big }, 'feat(01-01): schema');
+    // The batch overflows its buffer (ENOBUFS): each spec is then read with `git show` capped at the file limit.
+    const real = require('../gsd-core/bin/lib/shell-command-projection.cjs').execGit;
+    const noBatch = (args, opts) => (args[0] === 'cat-file' ? { exitCode: null, stdout: '', stderr: '', signal: null, error: Object.assign(new Error('maxBuffer'), { code: 'ENOBUFS' }), timedOut: false } : real(args, opts));
+    for (const runner of [undefined, noBatch]) {
+      const a = analyzeUndeclaredExports(repo, phaseDir, runner);
+      assert.deepEqual([a.oversizedFiles, a.unreadableFiles, a.metrics.undeclared_exports], [['src/generated/schema.ts'], [], 0]);
+    }
   });
 
   test('a phase with no plans passes', () => {
@@ -391,7 +443,7 @@ describe('check mn-undeclared-exports (real git)', () => {
     const advisory = evaluateMnUndeclaredExports({ projectDir: dir, args: [ph.phaseNumber] });
     assert.deepEqual([advisory.outcome, advisory.block, advisory.payload.unresolvedPlans], ['advisory', false, ['01-01-PLAN.md']]);
     assert.equal(advisory.payload.status, 'finding');
-    assert.notEqual(advisory.payload.message, '', 'the advisory speaks');
+    assert.deepEqual([advisory.payload.deadlineExceeded, advisory.payload.unreadableFiles], [false, []]);
     writeWorkflowConfig(dir, { undeclared_exports_block: true });
     const blocked = evaluateMnUndeclaredExports({ projectDir: dir, args: [ph.phaseNumber] });
     assert.deepEqual([blocked.outcome, blocked.block, blocked.payload.status], ['unreadable', true, 'unresolvable']);
