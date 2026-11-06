@@ -23,7 +23,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { cleanup, createTempGitProject, runGsdTools } = require('./helpers.cjs');
-const { runNode, runGit } = require('./helpers/process-seam.cjs');
+const { runNode, runGit, runBash } = require('./helpers/process-seam.cjs');
 const { PROBE_TIMEOUT_MS } = require('./helpers/timeouts.cjs');
 
 const ROOT = path.join(__dirname, '..');
@@ -99,7 +99,7 @@ describe('autonomous reaches the points of the manual path', () => {
 
     /** One bash process per call, so no shell variable can carry from the before block to the after block. */
     function bash(script, cwd) {
-      const r = runNode(['-e', 'const {spawnSync}=require("node:child_process");const r=spawnSync("bash",["-c",process.argv[1]],{encoding:"utf8"});process.stdout.write(r.stdout);process.stderr.write(r.stderr);process.exit(r.status)', script], { cwd, timeoutMs: PROBE_TIMEOUT_MS });
+      const r = runBash(script, { cwd, timeoutMs: PROBE_TIMEOUT_MS });
       assert.equal(r.exitCode, 0, r.stderr);
       return r.stdout.trim();
     }
@@ -146,6 +146,42 @@ describe('autonomous reaches the points of the manual path', () => {
         assert.equal(f.after(), 'fix');
       });
     }
+
+    test('a sibling review (05-EVAL-REVIEW.md) changing alone is not a fresh phase review', (t) => {
+      const f = fixture(t, { commitDocs: false });
+      fs.writeFileSync(f.review, REVIEW);
+      f.before();
+      fs.writeFileSync(path.join(f.phaseDir, '01-EVAL-REVIEW.md'), 'other review\n');
+      assert.equal(f.after(), 'skip-unchanged');
+    });
+
+    test('without the before block there is no fingerprint: skip-unknown, said out loud, never fix', (t) => {
+      const f = fixture(t, { commitDocs: false });
+      fs.writeFileSync(f.review, REVIEW);
+      const r = runBash(`PHASE_DIR=${f.phaseDir}\n${snippet('wave-review-after')}`, { cwd: f.dir, timeoutMs: PROBE_TIMEOUT_MS });
+      assert.equal(r.exitCode, 0, r.stderr);
+      assert.match(r.stdout, /WAVE_FIX=skip-unknown/);
+      assert.match(r.stderr, /WARNING: no fingerprint/);
+    });
+
+    test('with no cksum, shasum or md5 in PATH both sides say so and nothing is fixed', (t) => {
+      const f = fixture(t, { commitDocs: false });
+      fs.writeFileSync(f.review, REVIEW);
+      const bin = path.join(f.dir, 'bin-only');
+      fs.mkdirSync(bin);
+      for (const tool of ['bash', 'cat', 'basename', 'sed', 'mkdir', 'git']) {
+        const dirs = (process.env.PATH ?? '').split(path.delimiter);
+        const found = dirs.map((d) => path.join(d, tool)).find((c) => fs.existsSync(c));
+        assert.ok(found, `${tool} is on PATH`);
+        fs.symlinkSync(found, path.join(bin, tool));
+      }
+      const run = (script) => runBash(`PHASE_DIR=${f.phaseDir}\n${script}`, { cwd: f.dir, timeoutMs: PROBE_TIMEOUT_MS, env: { ...process.env, PATH: bin } });
+      assert.equal(run(snippet('wave-review-before')).exitCode, 0);
+      fs.writeFileSync(f.review, REVIEW.replace('critical: 1', 'critical: 3'));
+      const after = run(snippet('wave-review-after'));
+      assert.match(after.stdout, /WAVE_FIX=skip-unknown/);
+      assert.match(after.stderr, /no cksum\/shasum\/md5 in PATH/);
+    });
 
     test('no REVIEW.md after the review is skipped', (t) => {
       const f = fixture(t, { commitDocs: false });
