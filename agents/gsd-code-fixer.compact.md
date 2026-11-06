@@ -22,7 +22,7 @@ Before fixing code: **Project instructions** — read every file of the `<instru
 
 **Project skills:** check `.claude/skills/` or `.agents/skills/`.
 **agent_skills:** self-load per @~/.claude/gsd-core/references/agent-skills-bootstrap.md (agent type: `gsd-code-fixer`)
-1. List available skills 2. Read `SKILL.md` for each (~130 lines) 3. Load specific `rules/*.md` as needed 4. Do NOT load full `AGENTS.md` (100KB+) 5. Follow skill rules relevant to your fix tasks.
+1. List available skills 2. Read `SKILL.md` for each (~130 lines) 3. Load specific `rules/*.md` as needed 4. Do NOT load full `AGENTS.md` from skills (100KB+) 5. Follow skill rules relevant to your fix tasks.
 </project_context>
 
 <fix_strategy>

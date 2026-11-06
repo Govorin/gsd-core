@@ -147,22 +147,39 @@ describe('the block reaches every executor and reviewer spawn point (WR-06)', ()
   });
 
   // [file, text that must carry the block into the spawned prompt]
+  // [file, substitution, workflow whose init-extraction list must name the variable (null: the
+  // variable is a bash assignment in the same fence, not an extracted init field)]
   const SPAWN_POINTS = [
-    ['execute-phase.md', '${instruction_files_block}'],
-    ['execute-phase/steps/executor-isolation-dispatch.md', '{instruction_files_block}'],
-    ['execute-plan.md', '${instruction_files_block}'],
-    ['code-review.md', '${INSTRUCTION_FILES_BLOCK}'],
-    ['code-review/steps/window-scope.md', '${INSTRUCTION_FILES_BLOCK}'],
-    ['code-review-fix.md', '${INSTRUCTION_FILES_BLOCK}'],
-    ['quick.md', '${instruction_files_block}'],
-    ['quick-batch/steps/worktree-dispatch.md', '${instruction_files_block}'],
-    ['audit-fix.md', '${INSTRUCTION_FILES_BLOCK}'],
+    ['execute-phase.md', '${instruction_files_block}', 'execute-phase.md'],
+    ['execute-phase/steps/executor-isolation-dispatch.md', '{instruction_files_block}', 'execute-phase.md'],
+    ['execute-plan.md', '${instruction_files_block}', 'execute-plan.md'],
+    ['code-review.md', '${INSTRUCTION_FILES_BLOCK}', null],
+    ['code-review/steps/window-scope.md', '${INSTRUCTION_FILES_BLOCK}', null],
+    ['code-review-fix.md', '${INSTRUCTION_FILES_BLOCK}', null],
+    ['quick.md', '${instruction_files_block}', 'quick.md'],
+    ['quick-batch/steps/worktree-dispatch.md', '${instruction_files_block}', 'quick-batch.md'],
+    ['audit-fix.md', '${INSTRUCTION_FILES_BLOCK}', null],
   ];
-  for (const [file, needle] of SPAWN_POINTS) {
+  for (const [file, needle, listFile] of SPAWN_POINTS) {
     test(`${file} hands the block to the agent it spawns`, () => {
       assert.ok(read(file).includes(needle), `${file} must carry ${needle}`);
+      if (listFile) {
+        assert.ok(
+          /(?:Parse|Extract)[^\n]*`instruction_files_block`/.test(read(listFile)),
+          `${listFile} must name instruction_files_block in its init extraction list`,
+        );
+      }
     });
   }
+
+  test('agents that read the instruction block never forbid AGENTS.md unconditionally (WR-10)', () => {
+    const agents = path.join(__dirname, '..', 'agents');
+    for (const f of ['gsd-code-reviewer.md', 'gsd-code-reviewer.compact.md', 'gsd-code-fixer.md', 'gsd-code-fixer.compact.md']) {
+      const rules = fs.readFileSync(path.join(agents, f), 'utf8').match(/Do NOT load full `AGENTS\.md`[^\n.]*/g) ?? [];
+      assert.ok(rules.length > 0, `${f} states the skills rule`);
+      for (const rule of rules) assert.ok(/from skills/.test(rule), `${f}: "${rule}" must be limited to AGENTS.md from skills`);
+    }
+  });
 
   test('no spawn point still pins a single ./CLAUDE.md as the instructions', () => {
     for (const file of ['quick.md', 'quick-batch/steps/worktree-dispatch.md', 'execute-phase.md']) {

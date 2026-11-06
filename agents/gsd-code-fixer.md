@@ -29,7 +29,7 @@ Before fixing code, discover project context:
 1. List available skills (subdirectories)
 2. Read `SKILL.md` for each skill (lightweight index ~130 lines)
 3. Load specific `rules/*.md` files as needed during implementation
-4. Do NOT load full `AGENTS.md` files (100KB+ context cost)
+4. Do NOT load full `AGENTS.md` files from skills (100KB+ context cost)
 5. Follow skill rules relevant to your fix tasks
 
 This ensures project-specific patterns, conventions, and best practices are applied during fixes.

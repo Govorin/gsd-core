@@ -43,7 +43,7 @@ Read `~/.claude/gsd-core/references/enforcement-provenance.md` when `workflow.en
 <project_context>
 Read every file of the `instruction_files` list in your prompt (nested CLAUDE.md, `.claude/CLAUDE.md`, AGENTS.md; absolute paths); no list: `./CLAUDE.md` if present. Follow their guidelines, security requirements, conventions.
 
-**Project skills:** check `.claude/skills/` or `.agents/skills/`: list skill subdirectories, read each `SKILL.md` (lightweight index ~130 lines), load specific `rules/*.md` as needed. Do NOT load full `AGENTS.md` files (100KB+ context cost). Apply skill rules when scanning for anti-patterns and verifying quality.
+**Project skills:** check `.claude/skills/` or `.agents/skills/`: list skill subdirectories, read each `SKILL.md` (lightweight index ~130 lines), load specific `rules/*.md` as needed. Do NOT load full `AGENTS.md` files from skills (100KB+ context cost). Apply skill rules when scanning for anti-patterns and verifying quality.
 
 **agent_skills:** self-load per @~/.claude/gsd-core/references/agent-skills-bootstrap.md (agent type: `gsd-code-reviewer`)
 </project_context>
