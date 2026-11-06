@@ -402,6 +402,8 @@ Full roster at `gsd-core/references/*.md`. References are shared knowledge docum
 
 | Reference | Role |
 |-----------|------|
+| `carried-findings.md` | What the planner and plan-checker read of earlier deferred findings (open WINDOWS.md entries, the phase's review disposition) and how a plan answers: the `## Carried Findings` table. Holds the one replaceable register-read step |
+| `plan-source-grounding.md` | The single definition of the ADR-22 source-grounding pass, shared by plan-checker Dimension 13 and `plan-review-convergence` (scope, 60-symbol cap, severity mapping, what the grep rung cannot prove) |
 | `agent-contracts.md` | Formal interface between orchestrators and agents. |
 | `context-budget.md` | Context window budget allocation rules. |
 | `execute-phase-context-guard.md` | Context exhaustion guard step for `execute-phase` wave loop — `workflow.context_guard_mode` dispatch table (warn/auto/off) and POOR-tier pause-work trigger (#1452). |
@@ -442,7 +444,7 @@ Full roster at `gsd-core/references/*.md`. References are shared knowledge docum
 | `api-coverage.md` | API-coverage gate reference (full-coverage-by-default) for the `ai-integration` capability's `verify:pre` blocking gate (#1562) — matrix format, trigger, tuning, detector CLI, and the seal-time outcome table naming every pass/block arm including `scope_unavailable` (#3909). |
 | `ai-frameworks.md` | AI framework decision-matrix reference for `gsd-framework-selector`. |
 | `executor-examples.md` | Worked examples for the gsd-executor agent. |
-| `plan-checker-examples.md` | Worked example for the gsd-plan-checker agent (Scope Exceeded), moved out of the inline `<examples>` block to keep worked examples structurally separate from the agent contract, matching the other agents' reference layout. `@`-inlined at load (eager), so this costs ~0.6 KB of runtime context versus keeping it inline — a readability trade, not a size-cap remedy (#3724). |
+| `plan-checker-examples.md` | Worked examples for the gsd-plan-checker agent (Scope Exceeded, deferred idea implemented, non-security tier mismatch, required CLAUDE.md step skipped), moved out of the inline `<examples>` block to keep worked examples structurally separate from the agent contract, matching the other agents' reference layout. `@`-inlined at load (eager), so this costs ~0.6 KB of runtime context versus keeping it inline — a readability trade, not a size-cap remedy (#3724). |
 | `doc-conflict-engine.md` | Shared conflict-detection contract for ingest/import workflows. |
 | `execute-mvp-tdd.md` | Runtime gate semantics for execute-phase under TDD mode — pre-task failing-test verification, end-of-phase blocking review. |
 | `mvp-concepts.md` | Cross-reference index for the six MVP-related reference files; maps each file to its purpose and which workflow loads it. |
@@ -750,6 +752,7 @@ Full listing: `gsd-core/bin/lib/*.cjs`.
 | `plan-dependency-graph.cjs` | Shared halt-propagation over a plan's `depends_on` DAG — the single topological-order + halt-propagation engine used by both `phase.cjs`'s wave-grouping and `phase-locator.cjs`'s phase-location primitive, so the two can never diverge on which plans a halted plan blocks (#2830) |
 | `plan-document.cjs` | Canonical parser for a `*-PLAN.md` document BODY (compiled from `src/plan-document.cts`, gitignored; #2790) — `parsePlanDocument(content, planPath?)` returns `<objective>`, the `<task>` block rows (with the legacy `## Task N` heading fallback), per-task `<files>`/`<acceptance_criteria>`/`<done>`, and the frontmatter scheduling metadata (`wave`, `depends_on`, `autonomous`, `agent_hint`, `files_modified`); frozen `TASK_KIND` (`AUTO`/`CHECKPOINT`) so a `checkpoint:*` block is reported as its own kind rather than a malformed auto task. Extracted from `cmdPhasePlanIndex`'s inline loop so `phase.plan-index` and `planning.inspect` cannot drift; the invariant `taskCount === tasks.length === (xmlTaskCount \|\| mdTaskCount)` is preserved byte-for-behaviour |
 | `plan-drift-guard.cjs` | Classifies symbol-verification severity against the ADR-22 authority ladder |
+| `discuss-bypass.cjs` | Detects a phase that reached planning without a discussion, from the files (inserted phase with no CONTEXT/DISCUSSION-LOG, or a hand-written CONTEXT.md); surfaced as `discuss_bypass` by `init plan-phase` / `init phase-op` |
 | `plan-graph.cjs` | A phase's plans as a mermaid flowchart built from `wave`/`depends_on` over `mermaid.cjs` (compiled from `src/plan-graph.cts`, gitignored) — defects drawn red (missing plan, wave not strictly later, cycle), node colour from SUMMARY/`status` via `plan-status.cjs`; ported from `capabilities/mn-verify-gate/scripts/plan-graph.mjs` |
 | `plan-scan.cjs` | Canonical phase-plan scanner for detecting plan and summary files in flat and nested layouts (k014) |
 | `plan-status.cjs` | Single definition of the plan lifecycle: the `in_progress\|done\|blocked\|superseded` vocabulary, the transition matrix as a code table, and the `blocked_reason` ceiling (leaf module, no `src/` imports) |
