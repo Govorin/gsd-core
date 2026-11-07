@@ -526,6 +526,13 @@ For each finding in sorted order:
 **Tier 3 (fallback):**
 - If no syntax checker available, accept Tier 1 result
 
+**e2. Sweep the same class (a fix is a class, not a point):**
+- Name the class: the symbol, call or code shape the defect rests on (not the line).
+- Search for it across the repo with `Grep`; keep the exact query.
+- Sites in the files of this review's scope: fix them the same way and add them to this commit's `--files`.
+- Sites in other files: do NOT edit; list them as deferred (`gsd_run review settle` records each in WINDOWS.md).
+- No class exists (a one-off value): say so and why. Silence is not an answer — an unreported sweep is flagged.
+
 **f. Commit fix atomically:**
 
 **If verification passed:**
@@ -570,6 +577,7 @@ For each finding, track:
   status: "fixed" | "skipped",
   files_modified: ["path/to/file1", "path/to/file2"],  // if fixed
   commit_hash: "abc1234",  // if fixed
+  class_sweep: { query: "rg -n 'JSON.parse\\(' src", found: 3, fixed: 1, deferred_sites: ["src/b.js:12"] },  // if fixed
   skip_reason: "code context differs from review"  // if skipped
 }
 ```
@@ -632,6 +640,8 @@ Status values:
 **Files modified:** `file1`, `file2`
 **Commit:** {hash}
 **Applied fix:** {brief description of what was changed}
+**Class:** `{search query}` — {N} found, {M} fixed, {K} deferred   (or `none — {why there is no class}`)
+**Deferred sites:** `path:line`, `path:line`   (only when K > 0; one backticked site each)
 
 ## Skipped Issues
 
@@ -759,6 +769,7 @@ Fixes are committed **per-finding**. This has operational implications:
 - [ ] Each fix committed atomically with `fix({padded_phase}): {id} {description}` format
 - [ ] All modified files listed after each commit message (multi-file fix support)
 - [ ] REVIEW-FIX.md created with accurate counts, status, and iteration number
+- [ ] Every fixed finding reports its same-class sweep: the search, N found / M fixed / K deferred (or `none` and why)
 - [ ] No source files left in broken state (failed fixes rolled back via git checkout)
 - [ ] No partial or uncommitted changes remain after execution
 - [ ] Verification performed for each fix (minimum: re-read, preferred: syntax check)

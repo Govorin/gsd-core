@@ -114,6 +114,16 @@ export interface OpenCriticalFinding {
   key: string;
 }
 
+/** A Warning or Info finding of a covering review that no fix fixed and WINDOWS.md does not hold: it has no status. */
+export interface UnsettledFinding {
+  review: string;
+  id: string;
+  severity: 'warning' | 'info';
+  title: string;
+  /** The composed finding's `wr:` fingerprint. */
+  key: string;
+}
+
 export interface MilestoneAcceptRecord {
   version: 1;
   milestone: string;
@@ -149,6 +159,12 @@ export interface MilestoneReviewState {
   ignored: IgnoredReview[];
   openCritical: OpenCriticalFinding[];
   openWarnings: number;
+  /**
+   * Warning/Info findings with no status: not fixed, not refuted, and no WINDOWS.md entry (any
+   * status) for their fingerprint. `review settle-windows` (the capability's `milestone:pre` step,
+   * run before the gate) gives each a default one; what is left here means that step did not run.
+   */
+  unsettled: UnsettledFinding[];
   /** The `--since` a review of what is left starts from (`milestoneWindowStart`); null when git cannot express one. */
   reviewSince: string | null;
   accept: MilestoneAcceptState | null;
@@ -629,10 +645,14 @@ function assess(projectDir: string, milestone: string, runner: GitRunner): Miles
   const ledger = ledgerStatuses(projectDir);
   const openCritical: OpenCriticalFinding[] = [];
   let openWarnings = 0;
+  const unsettled: UnsettledFinding[] = [];
   for (const w of coveringTexts) {
     for (const f of openWindowFindings(w.text, w.fixReport).findings) {
       const ledgerStatus = f.fingerprint === null ? undefined : ledger.get(f.fingerprint);
       if (ledgerStatus === 'fixed' || ledgerStatus === 'waived') continue;
+      if (ledgerStatus === undefined && f.fingerprint !== null && f.severity !== 'critical') {
+        unsettled.push({ review: w.review, id: f.id, severity: f.severity, title: f.title, key: f.fingerprint });
+      }
       if (f.severity === 'warning') openWarnings++;
       if (f.severity !== 'critical') continue;
       openCritical.push({ review: w.review, id: f.id, title: f.title, file: f.file, line: f.line, key: f.fingerprint ?? `${w.review}#${f.id}` });
@@ -654,6 +674,7 @@ function assess(projectDir: string, milestone: string, runner: GitRunner): Miles
       ignored,
       openCritical,
       openWarnings,
+      unsettled,
       reviewSince: windowStart(projectDir, git, found),
       accept: readAccept(projectDir, milestone),
     },

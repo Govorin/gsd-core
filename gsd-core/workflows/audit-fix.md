@@ -211,21 +211,11 @@ report as `not-attempted`.
 
 <step name="window-bookkeeping">
 For `window-review` source only, and only when at least one finding was fixed — the same
-bookkeeping as the window-scope step of `code-review.md`. Surviving Critical/Warning findings that
-WINDOWS.md does not hold yet are recorded; entries of this window that the run fixed are closed.
+bookkeeping as the window-scope step of `code-review.md`. Surviving findings (Info as `deferred`)
+that WINDOWS.md does not hold yet are recorded; entries of this window that the run fixed are closed.
 Best-effort: it never fails the run.
 ```bash
-gsd_run review window-deferred --dir "$WINDOW_DIR" --raw | while IFS=$'\t' read -r W_ACTION W_A W_B W_C W_D; do
-  case "$W_ACTION" in
-    append)
-      W_ARGS=(--kind deviation --phase "$W_A" --description "$W_D")
-      if [ "$W_B" != "-" ]; then W_ARGS+=(--file "$W_B"); fi
-      if [ "$W_C" != "-" ]; then W_ARGS+=(--line "$W_C"); fi
-      gsd_run windows append "${W_ARGS[@]}" >/dev/null || true ;;
-    fixed)
-      gsd_run windows fixed "$W_A" >/dev/null || true ;;
-  esac
-done
+gsd_run review window-settle --dir "$WINDOW_DIR" >/dev/null || true
 COMMIT_DOCS=$(gsd_run query config-get commit_docs --raw 2>/dev/null || echo "true")
 if [ "$COMMIT_DOCS" = "true" ]; then
   gsd_run query commit "docs(review): audit-fix of window review ${WINDOW_DIR##*/}" --files "${WINDOW_DIR}/REVIEW-FIX.md"

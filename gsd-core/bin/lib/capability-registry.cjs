@@ -1131,6 +1131,16 @@ const capabilities = {
         "consumes": [],
         "when": "workflow.code_review",
         "onError": "skip"
+      },
+      {
+        "point": "milestone:pre",
+        "ref": {
+          "command": "review settle-windows"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.code_review",
+        "onError": "skip"
       }
     ],
     "contributions": [],
@@ -6739,6 +6749,17 @@ const byLoopPoint = {
         "point": "milestone:pre",
         "ref": {
           "command": "review stage"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.code_review",
+        "onError": "skip"
+      },
+      {
+        "capId": "code-review",
+        "point": "milestone:pre",
+        "ref": {
+          "command": "review settle-windows"
         },
         "produces": [],
         "consumes": [],

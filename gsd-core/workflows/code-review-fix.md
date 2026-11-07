@@ -427,6 +427,12 @@ ${AGENT_SKILLS_FIXER}")
     else
       echo ""
       echo "⚠ Reached maximum iterations (${MAX_ITERATIONS}). Remaining issues documented in REVIEW-FIX.md."
+      # A Critical still standing here is a BLOCKER, not a documented note (S12; gyl L63, GYL-12):
+      # autonomous reads the same count after this workflow and stops on it (`handle_blocker`).
+      CRITICAL_LEFT=$(gsd_run review critical-left --review "${REVIEW_PATH}" --raw 2>/dev/null || echo 0)
+      if [ "${CRITICAL_LEFT:-0}" -gt 0 ] 2>/dev/null; then
+        echo "⛔ BLOCKER: ${CRITICAL_LEFT} Critical finding(s) remain after ${MAX_ITERATIONS} iterations: gsd_run review critical-left --review ${REVIEW_PATH}"
+      fi
     fi
   fi
 
@@ -459,6 +465,11 @@ if [ -f "${FIX_REPORT_PATH}" ]; then
   
   if [ "$HAS_STATUS" = "valid" ]; then
     echo "REVIEW-FIX.md created at ${FIX_REPORT_PATH}"
+    # S12: every fixed finding reports its same-class sweep (`**Class:**`); one that does not is named.
+    FIX_CLASS_MISSING=$(gsd_run review fix-classes --review "${REVIEW_PATH}" --raw 2>/dev/null || echo 0)
+    if [ "${FIX_CLASS_MISSING:-0}" -gt 0 ] 2>/dev/null; then
+      echo "⚠ ${FIX_CLASS_MISSING} fixed finding(s) report no parseable same-class sweep (Class line): gsd_run review fix-classes --review ${REVIEW_PATH}"
+    fi
     
     if [ "$COMMIT_DOCS" = "true" ]; then
       # #3190: --auto's re-review loop overwrote REVIEW.md each iteration
@@ -514,6 +525,26 @@ the ledger claims anything about it, and the step's own reconciliation reads
 Safe to run twice. The step is idempotent — a re-render that changes nothing reports `unchanged` and
 rewrites no file — so a phase that reaches the gate and then a fix run ends with one ledger reflecting
 both, not two competing ones.
+
+**Then give every finding the fix did not take a status.** The default fix scope is Critical + Warning,
+so Info (and anything the fixer skipped) would otherwise end in no file at all. `review settle` records
+each such finding once in `.planning/WINDOWS.md` — Info as `deferred`, the rest `open`, reason `not
+selected by fix scope` — and sets its ledger row `deferred` with the registry id. It is the pipeline's
+default, so `--auto` and autonomous never wait for a person to type a status. Non-blocking.
+
+```bash
+# `--raw` prints the files the settle changed (the registry, the rewritten ledger), one per line.
+SETTLED_FILES=()
+# Only regular files inside .planning/ are staged: no symlink, no path that climbs out.
+while IFS= read -r _f; do
+  case "$_f" in *..*) continue ;; .planning/*) [ -f "$_f" ] && [ ! -L "$_f" ] && SETTLED_FILES+=("$_f") ;; esac
+done < <(
+  gsd_run review settle --phase-dir "${PHASE_DIR}" --phase "${PHASE_NUMBER}" --raw 2>/dev/null \
+    || echo "Review settle skipped (non-blocking)." >&2)
+if [ "$COMMIT_DOCS" = "true" ] && [ ${#SETTLED_FILES[@]} -gt 0 ]; then
+  gsd_run query commit "docs(${PADDED_PHASE}): settle unfixed review findings" --files "${SETTLED_FILES[@]}" || true
+fi
+```
 </step>
 
 <step name="cleanup_iteration_backups">

@@ -344,7 +344,7 @@ Read and execute: `$HOME/.claude/gsd-core/references/autonomous-ui-design-contra
 
 **3b. Plan**
 
-**If `INTERACTIVE` is set:** Background dispatch is only safe on a runtime where a backgrounded agent can still nest the pipeline's subagents (plan-checker / worktree executors / verifier). This is determined from the documentation-sourced dispatch capability in the registry (#1708); Claude Code's backgrounded agents have no `Agent`/`Task` tool, and every other runtime either prohibits nested subagents or disables them by default. So run **inline** everywhere except where `dispatch-should-flatten` returns `false`. Resolve first:
+**If `INTERACTIVE` is set:** Background dispatch is only safe on a runtime where a backgrounded agent can still nest the pipeline's subagents (plan-checker / worktree executors / verifier). Per the registry's dispatch capability (#1708), Claude Code's backgrounded agents have no `Agent`/`Task` tool and other runtimes prohibit or disable nested subagents. So run **inline** everywhere except where `dispatch-should-flatten` returns `false`. Resolve first:
 
 ```bash
 FLATTEN=$(gsd_run query dispatch-should-flatten --raw 2>/dev/null || echo "true")
@@ -428,7 +428,7 @@ Skill(skill="gsd-execute-phase", args="${PHASE_NUM} --no-transition --in-autonom
 
 **3c.5. Code Review and Fix**
 
-Auto-invoke code review and fix chain. Autonomous mode chains both review and fix (unlike execute-phase/quick which only suggest fix).
+Autonomous chains review and fix (execute-phase and quick only suggest fix).
 
 **Capability dispatch:**
 ```bash
@@ -437,7 +437,7 @@ EXECUTE_POST_HOOKS_JSON=$(gsd_run loop render-hooks execute:post --raw)
 
 Resolve active step hooks from `EXECUTE_POST_HOOKS_JSON` where `kind == "step"` and `ref.skill == "code-review"`.
 
-If no active code-review step hook exists: display "Code review skipped (code-review capability inactive)" and proceed to 3d. This covers `workflow.code_review=false` through the Capability Registry; do not query the code-review toggle directly here.
+If no active code-review step hook exists: display "Code review skipped (code-review capability inactive)" and proceed to 3d (covers `workflow.code_review=false`; do not query that toggle here).
 
 For each active code-review step hook, dispatch the skill using the registry-provided stem:
 
@@ -445,12 +445,12 @@ For each active code-review step hook, dispatch the skill using the registry-pro
 Skill(skill="gsd-${ref.skill}", args="${PHASE_NUM} --whole-phase")
 ```
 
-Parse status from REVIEW.md frontmatter. If "clean" or "skipped": proceed to 3d. If findings found after the capability-dispatched review, auto-invoke the consolidated fix entry point:
+Parse status from REVIEW.md frontmatter. If "clean" or "skipped": proceed to 3d. If findings remain, auto-invoke the consolidated fix entry point:
 ```
 Skill(skill="gsd-code-review", args="${PHASE_NUM} --fix --auto")
 ```
 
-**Error handling:** If either Skill fails, catch the error, display as non-blocking, and proceed to 3d.
+**Error handling:** A failed Skill is non-blocking: proceed to 3d. A Critical the fix left is a blocker: if `gsd_run review critical-left --phase-dir "${PHASE_DIR}" --raw` is above 0, read and execute `gsd-core/workflows/autonomous/steps/critical-left.md`.
 
 **3d. Post-Execution Routing**
 
@@ -496,7 +496,7 @@ UI_SPEC_FILE=$(ls "${PHASE_DIR}"/*-UI-SPEC.md 2>/dev/null | head -1)
 HOOKS_JSON=$(gsd_run loop render-hooks verify:post --after-fingerprint "${PHASE_DIR}" --raw)
 ```
 
-Read the `activeHooks` array directly from the `HOOKS_JSON` value already in context (do not invoke a shell `jq` pipeline — parse as the JSON object it is). **If `activeHooks` is empty or absent:** skip silently to the iterate step. `--after-fingerprint "${PHASE_DIR}"` (#5105) moves a step whose declared artifact already exists in `PHASE_DIR` into `skippedHooks` instead of `activeHooks` — execute-phase already ran it, so it is not re-dispatched here.
+Read the `activeHooks` array directly from the `HOOKS_JSON` value already in context (do not invoke a shell `jq` pipeline — parse as the JSON object it is). **If `activeHooks` is empty or absent:** skip silently to the iterate step. `--after-fingerprint "${PHASE_DIR}"` (#5105) moves a step whose declared artifact already exists in `PHASE_DIR` into `skippedHooks` instead of `activeHooks`.
 
 For each entry in `activeHooks` in array order where `kind == "step"` and `ref.skill` is set:
 
@@ -727,13 +727,13 @@ Display final completion banner:
 
 ## 6. Handle Blocker
 
-**Record the blocker before asking about it.** Unattended, nobody answers `AskUserQuestion`: the session dies and takes the question, the options and the resume command with it, leaving nothing on disk for the next session — or `forensics` — to read.
+**Record the blocker before asking about it.** Unattended, nobody answers `AskUserQuestion`: the session dies and takes the question with it, leaving nothing on disk for the next session — or `forensics` — to read.
 
 ```bash
 gsd_run state signal-waiting --type blocker --question "{description}" --options "Fix and retry|Skip this phase|Stop" --phase ${PHASE_NUM}
 ```
 
-This writes `.planning/WAITING.json` (question, options, `since`) — the file `init` already parses into `waitingSignal`. Writer, reader and CLI exist since #1034; nothing called them.
+This writes `.planning/WAITING.json` (question, options, `since`) — the file `init` already parses into `waitingSignal`.
 
 Then present 3 options via AskUserQuestion (in text mode — `--text` or init `text_mode=true` — as a plain-text numbered list instead):
 
@@ -743,6 +743,8 @@ Then present 3 options via AskUserQuestion (in text mode — `--text` or init `t
 1. **"Fix and retry"** — Re-run the failed step (discuss, plan, or execute) for this phase
 2. **"Skip this phase"** — Mark phase as skipped, continue to the next incomplete phase
 3. **"Stop autonomous mode"** — Display summary of progress so far and exit cleanly
+
+A `critical-left` blocker drops option 1 (see `steps/critical-left.md`).
 
 **Whichever option is chosen, clear the signal first** — `gsd_run state signal-resume`. A leftover `WAITING.json` makes the next session report a blocker that was already answered.
 

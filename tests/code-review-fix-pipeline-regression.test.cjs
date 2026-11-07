@@ -268,3 +268,115 @@ describe('#3190 — code-review-fix --auto REVIEW.md commit + FIX_REPORT_PATH en
     assert.strictEqual(unknown.review, true, 'an unparseable status must retain, never remove');
   });
 });
+
+// ─── S10 / S12 wiring: the same-class sweep, the Critical blocker, settled findings ───────────
+// The fixer prompt, the fix workflow, autonomous and the capability are asserted where a behaviour
+// lives only as shipped text (the exemption this file already carries).
+{
+const { parseFixClasses } = require('../gsd-core/bin/lib/window-review.cjs');
+const { scanFencedBlocks } = require('../gsd-core/bin/lib/markdown-sectionizer.cjs');
+const { splitLines } = require('../gsd-core/bin/lib/text-lines.cjs');
+
+const ROOT = path.resolve(__dirname, '..');
+const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
+const FIXER = read('agents', 'gsd-code-fixer.md');
+const FIX_WF = read('gsd-core', 'workflows', 'code-review-fix.md');
+const AUTONOMOUS = read('gsd-core', 'workflows', 'autonomous.md');
+
+describe('gsd-code-fixer: the class sweep', () => {
+  test('the sweep step comes before the atomic commit and names both the search and the deferred sites', () => {
+    const sweep = FIXER.indexOf('**e2. Sweep the same class');
+    assert.ok(sweep > 0, 'the fixer has a sweep step');
+    assert.ok(sweep < FIXER.indexOf('**f. Commit fix atomically:**'), 'the sweep precedes the commit, so in-scope sites share the fix commit');
+    assert.match(FIXER, /do NOT edit; list them as deferred/);
+  });
+
+  test('the REVIEW-FIX.md template carries the line the parser reads', () => {
+    const template = FIXER.slice(FIXER.indexOf('## Fixed Issues\n\n{If no fixed issues'));
+    const body = template.slice(0, template.indexOf('## Skipped Issues'))
+      .replace('{finding_id}', 'WR-01')
+      .replace('{search query}', 'rg -n "x" src')
+      .replace('{N} found, {M} fixed, {K} deferred', '3 found, 1 fixed, 2 deferred')
+      .replace('   (or `none — {why there is no class}`)', '')
+      .replace('`path:line`, `path:line`   (only when K > 0; one backticked site each)', '`src/b.js:1`, `src/c.js:2`');
+    const { classes, missing } = parseFixClasses(body);
+    assert.deepEqual(missing, []);
+    assert.deepEqual([classes[0].found, classes[0].fixed, classes[0].deferred, classes[0].deferredSites.length], [3, 1, 2, 2]);
+  });
+});
+
+describe('code-review-fix.md and autonomous: a Critical the fix left is a blocker', () => {
+  test('after the --auto cap the workflow counts the Criticals left and prints BLOCKER, not only "documented"', () => {
+    const cap = FIX_WF.slice(FIX_WF.indexOf('⚠ Reached maximum iterations'));
+    assert.ok(cap.indexOf('review critical-left') > 0 && cap.indexOf('review critical-left') < cap.indexOf('</step>'));
+    assert.match(cap, /⛔ BLOCKER: \$\{CRITICAL_LEFT\} Critical finding\(s\) remain after \$\{MAX_ITERATIONS\} iterations/);
+  });
+
+  test('the fix report is checked for a sweep on every fixed finding, in both modes', () => {
+    const commit = FIX_WF.slice(FIX_WF.indexOf('<step name="commit_fix_report">'), FIX_WF.indexOf('<step name="record_disposition">'));
+    assert.match(commit, /review fix-classes --review "\$\{REVIEW_PATH\}" --raw/);
+  });
+
+  test('every unfixed finding is settled after the fix, for a phase only', () => {
+    const step = FIX_WF.slice(FIX_WF.indexOf('<step name="record_disposition">'), FIX_WF.indexOf('<step name="cleanup_iteration_backups">'));
+    assert.match(step, /Window review \(`REVIEW_OVERRIDE` set\): skip this step/);
+    assert.match(step, /gsd_run review settle --phase-dir "\$\{PHASE_DIR\}" --phase "\$\{PHASE_NUMBER\}"/);
+  });
+
+  test('autonomous reads the same count and routes through the critical-left step into handle_blocker', () => {
+    assert.match(AUTONOMOUS, /review critical-left --phase-dir "\$\{PHASE_DIR\}" --raw` is above 0, read and execute `gsd-core\/workflows\/autonomous\/steps\/critical-left\.md`/);
+    assert.doesNotMatch(AUTONOMOUS, /stop and print that command/, 'stopping on its own skips the signal file, the STATE record and the hold release');
+    const step = read('gsd-core', 'workflows', 'autonomous', 'steps', 'critical-left.md');
+    assert.match(step, /goes through `handle_blocker`/);
+    assert.match(step, /Never offer "Fix and retry"/);
+  });
+
+  test('handle_blocker keeps the whole release cycle and the critical-left variant drops only the retry', () => {
+    const blocker = AUTONOMOUS.slice(AUTONOMOUS.indexOf('<step name="handle_blocker">'));
+    assert.match(blocker, /state signal-waiting --type blocker/);
+    assert.match(blocker, /A `critical-left` blocker drops option 1 \(see `steps\/critical-left\.md`\)/);
+    assert.match(blocker, /state signal-resume/);
+    assert.match(blocker, /auto-chain clear --owner autonomous/);
+    assert.match(blocker, /## Deferred Items/);
+  });
+
+  test('the path, run for real: the options the step passes are written to WAITING.json, then the signal and the hold are released', (t) => {
+    const { createTempProject, cleanup, runGsdTools } = require('./helpers.cjs');
+    const project = createTempProject('cl-blocker-');
+    t.after(() => cleanup(project));
+    const step = read('gsd-core', 'workflows', 'autonomous', 'steps', 'critical-left.md');
+    const options = /--options "([^"]+)"/.exec(step)[1];
+    assert.equal(options, 'Skip this phase|Stop');
+    assert.equal(runGsdTools(['query', 'auto-chain', 'set', '--owner', 'autonomous'], project).success, true);
+    // handle_blocker: record the blocker, then (either option) clear the signal and, on Stop, the hold.
+    const signalled = runGsdTools(['state', 'signal-waiting', '--type', 'blocker', '--question', '2 Critical left; run: gsd_run review critical-left --phase-dir .planning/phases/03-x', '--options', options, '--phase', '3'], project);
+    assert.equal(signalled.success, true);
+    const waitingPath = JSON.parse(signalled.output).path;
+    const waiting = JSON.parse(fs.readFileSync(waitingPath, 'utf8'));
+    assert.deepEqual(waiting.options, ['Skip this phase', 'Stop']);
+    assert.ok(!waiting.options.includes('Fix and retry'));
+    assert.equal(runGsdTools(['state', 'signal-resume'], project).success, true);
+    assert.equal(fs.existsSync(waitingPath), false);
+    const cleared = JSON.parse(runGsdTools(['query', 'auto-chain', 'clear', '--owner', 'autonomous'], project).output);
+    assert.equal(cleared.active, false);
+  });
+});
+
+describe('the window step and the capability settle without a person', () => {
+  const windowStep = read('gsd-core', 'workflows', 'code-review', 'steps', 'window-scope.md');
+
+  test('the window step settles through one command, Info included', () => {
+    const lines = splitLines(windowStep);
+    const fences = scanFencedBlocks(lines).filter((b) => (b.infoString || '').trim() === 'bash').map((b) => lines.slice(b.openLineIdx + 1, b.closeLineIdx).join('\n'));
+    assert.ok(fences.some((f) => f.includes('review window-settle')));
+    assert.match(windowStep, /\*\*Info as `deferred`\*\*/);
+  });
+
+  test('milestone:pre settles every window review after review stage and before the gate (steps run before gates)', () => {
+    const cap = JSON.parse(read('capabilities', 'code-review', 'capability.json'));
+    const commands = cap.steps.filter((s) => s.point === 'milestone:pre').map((s) => s.ref.command);
+    assert.deepEqual(commands, ['review stage', 'review settle-windows']);
+    assert.deepEqual(cap.gates.map((g) => [g.point, g.check.query]), [['milestone:pre', 'milestone-review']]);
+  });
+});
+}

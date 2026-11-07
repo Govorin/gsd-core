@@ -177,6 +177,8 @@ const {
 import milestoneLockMod = require('./milestone-lock.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import planDocumentMod = require('./plan-document.cjs');
+import { settlePhaseReviews } from './review-settle.cjs';
+import type { PhaseReviewSettlement } from './review-settle.cjs';
 const { parsePlanDocument, planIdFromFile } = planDocumentMod;
 const {
   readModifyWriteStateMd,
@@ -6519,6 +6521,23 @@ function auditArtifactWarnings(cwd: string, phaseFullDir: string): string[] {
   return out;
 }
 
+/** The phase-close summary of S10's settle: one line of numbers, the registry ids of what was just recorded. */
+function summarizeReviewSettlements(settled: readonly PhaseReviewSettlement[]) {
+  const recorded = settled.flatMap((r) => r.recorded);
+  return {
+    reviews: settled.length,
+    findings: settled.reduce((n, r) => n + r.findings, 0),
+    patched: settled.reduce((n, r) => n + r.patched, 0),
+    backlog: recorded.filter((r) => r.outcome === 'backlog').length,
+    deferred: recorded.filter((r) => r.outcome === 'deferred').length,
+    already_recorded: settled.reduce((n, r) => n + r.alreadyRecorded, 0),
+    window_ids: recorded.map((r) => r.windowId),
+    warnings: settled.flatMap((r) => r.warnings),
+    // What the close changed outside ROADMAP/STATE: the registry and any rewritten ledger. The docs commit stages these.
+    files: [...new Set(settled.flatMap((r) => r.files))],
+  };
+}
+
 /**
  * `phase complete <N> [--defer-human "<reason>"]`.
  *
@@ -6813,6 +6832,9 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
   let anyPlanningWrite = false;
 
   let deferredHuman: { reason: string; items: number } | null = null;
+  // Assigned inside the lock callback below, so a holder object (a `let` would narrow to `null`).
+  const reviewSettle: { settlements: PhaseReviewSettlement[]; failure: { message: string; reason: unknown } | null } = { settlements: [], failure: null };
+
   const verificationBlocked = withPlanningLock(cwd, () => {
     // #3311: completing a phase while a live milestone claim (phase + session)
     // holds a DIFFERENT phase means two sessions are working two phases against
@@ -8029,6 +8051,21 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
       anyPlanningWrite = writePlanningFileSet(writes) > 0;
     };
 
+    // Placed after every preflight check above and right before the transaction: a close that fails
+    // earlier (an unreadable report, an invalid status) has written nothing, not even the registry.
+    // S10 (CR-4): a phase does not close with a review finding that has no status. Whatever no fix
+    // pass fixed is recorded in WINDOWS.md (Info `deferred`, the rest `open`, reason "not selected by
+    // fix scope") and its ledger row set `deferred` — the pipeline's default, so autonomous does not
+    // wait for a person. Idempotent. When the registry cannot be written the close is refused: a
+    // finding silently without a status is the failure this exists to end.
+    try {
+      reviewSettle.settlements = settlePhaseReviews(cwd, phaseFullDir, phaseNum);
+      warnings.push(...reviewSettle.settlements.flatMap((r) => r.warnings));
+    } catch (e) {
+      reviewSettle.failure = { message: e instanceof Error ? e.message : String(e), reason: (e as { reason?: unknown }).reason };
+      return null;
+    }
+
     if (fs.existsSync(statePath)) {
       withStateLock(statePath, runPhaseCompleteTransaction);
     } else {
@@ -8061,6 +8098,13 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
       `Phase ${phaseNum} verification is incomplete: ${verificationBlocked.next_action}${nextStep}${indeterminateNote}`,
       ERROR_REASON.PHASE_VERIFICATION_INCOMPLETE,
       { verification_stale_check_indeterminate: staleCheckIndeterminate },
+    );
+  }
+
+  if (reviewSettle.failure !== null) {
+    error(
+      `Phase ${phaseNum} has review findings that could not be given a status${typeof reviewSettle.failure.reason === 'string' ? ` (${reviewSettle.failure.reason})` : ''}: ${reviewSettle.failure.message}. Fix the registry (gsd-tools windows status) and re-run the close.`,
+      ERROR_REASON.UNKNOWN,
     );
   }
 
@@ -8102,6 +8146,9 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
     ...(reqLineWarningCode ? { requirements_line_warning: { code: reqLineWarningCode } } : {}),
     verification_stale_check_indeterminate: staleCheckIndeterminate,
     ...(deferredHuman ? { deferred_human: deferredHuman } : {}),
+    // S10: what became of the phase's review findings; absent when the phase was never reviewed.
+    // Additive, like requirements_line_warning above.
+    ...(reviewSettle.settlements.length > 0 ? { review_findings: summarizeReviewSettlements(reviewSettle.settlements) } : {}),
     milestone_conflict: milestoneConflict,
     preservation_warnings: preservationWarnings,
   };

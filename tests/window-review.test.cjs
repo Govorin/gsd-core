@@ -37,6 +37,7 @@ const {
   windowDirFor,
   windowMarkerFor,
   PREPASS_CLASS,
+  NOT_SELECTED_REASON,
 } = require('../gsd-core/bin/lib/window-review.cjs');
 const { parseLastWindowMarker } = require('../gsd-core/bin/lib/gate-evaluation-scope.cjs');
 const { splitLines } = require('../gsd-core/bin/lib/text-lines.cjs');
@@ -323,17 +324,39 @@ describe('deferredWindowEntries — surviving findings to WINDOWS.md, once', () 
     window, files: ['src/b.js'], reports: [{ label: 'correctness', lens: 'correctness', path: 'p', text: report }], refutation: null, reviewedAt: 't',
   }).text;
 
-  test('[happy] Critical and Warning are deferred with a fingerprint; Info is not', () => {
+  test('[happy] every finding is recorded with a fingerprint and a fate; Info is not dropped', () => {
     const entries = deferredWindowEntries(composed, null, new Set(), '2026-10-05-window');
-    assert.deepEqual(entries.map((e) => [e.file, e.line]), [['src/b.js', 5], ['src/b.js', 8]]);
+    assert.deepEqual(entries.map((e) => [e.file, e.line]), [['src/b.js', 5], ['src/b.js', 8], ['src/b.js', 1]]);
     assert.match(entries[0].description, /^window review correctness CR-01: Null deref \[wr:[0-9a-f]{10}\]$/);
+    // Critical/Warning stay `open` (backlog); Info is `deferred` (polish) with the pipeline's reason.
+    assert.deepEqual(entries.map((e) => [e.severity, e.kind, e.status]), [
+      ['critical', 'deviation', 'open'], ['warning', 'deviation', 'open'], ['info', 'polish', 'deferred'],
+    ]);
+    assert.deepEqual(entries.map((e) => e.reason), [NOT_SELECTED_REASON.unfixed, NOT_SELECTED_REASON.unfixed, NOT_SELECTED_REASON.info]);
+  });
+  test('[boundary] 0 / 1 / N Info findings: each is recorded once, none is dropped, none has an empty reason', () => {
+    const withInfo = (n) => {
+      const report = Array.from({ length: n }, (_, i) => `### IN-0${i + 1}: Naming ${i}\n\n**File:** \`src/c.js:${i + 1}\`\n`).join('\n');
+      return composeWindowReview({ window, files: ['src/c.js'], reports: [{ label: 'correctness', lens: 'correctness', path: 'p', text: report }], refutation: null, reviewedAt: 't' }).text;
+    };
+    for (const n of [0, 1, 2]) {
+      const entries = deferredWindowEntries(withInfo(n), null, new Set(), 'w');
+      assert.equal(entries.length, n);
+      assert.ok(entries.every((e) => e.status === 'deferred' && e.reason !== ''));
+      assert.equal(new Set(entries.map((e) => e.fingerprint)).size, n);
+    }
+  });
+  test('[boundary] after a fix pass the reason says a fix pass ran', () => {
+    const fixed = '## Fixed Issues\n\n### CR-01: Null deref\n';
+    const entries = deferredWindowEntries(composed, fixed, new Set(), 'w');
+    assert.deepEqual(entries.map((e) => e.reason), [NOT_SELECTED_REASON.left, NOT_SELECTED_REASON.info]);
   });
   test('[boundary] a fixed finding and an already-recorded fingerprint are both left out', () => {
     const fixed = '## Fixed Issues\n\n### CR-01: Null deref\n\n## Skipped Issues\n\n### WR-01: Off by one\n';
     assert.deepEqual([...fixedFindingIds(fixed)], ['CR-01']);
     const afterFix = deferredWindowEntries(composed, fixed, new Set(), 'w');
-    assert.deepEqual(afterFix.map((e) => e.description.split(':')[0]), ['window review correctness WR-01']);
-    assert.deepEqual(deferredWindowEntries(composed, fixed, new Set([afterFix[0].fingerprint]), 'w'), []);
+    assert.deepEqual(afterFix.map((e) => e.description.split(':')[0]), ['window review correctness WR-01', 'window review correctness IN-01']);
+    assert.deepEqual(deferredWindowEntries(composed, fixed, new Set(afterFix.map((e) => e.fingerprint)), 'w'), []);
   });
   test('[boundary] a fix closes only open entries whose fingerprint belongs to a fixed finding', () => {
     const [cr, wr] = deferredWindowEntries(composed, null, new Set(), 'w');
@@ -341,9 +364,11 @@ describe('deferredWindowEntries — surviving findings to WINDOWS.md, once', () 
       { id: 3, description: cr.description, status: 'open' },
       { id: 4, description: wr.description, status: 'open' },
       { id: 5, description: cr.description, status: 'waived' },
+      { id: 6, description: cr.description, status: 'deferred' },
     ];
     const fixed = '## Fixed Issues\n\n### CR-01: Null deref\n';
-    assert.deepEqual(fixedWindowEntryIds(composed, fixed, entries), [3]);
+    // A `deferred` entry is unresolved too: a later fix closes it.
+    assert.deepEqual(fixedWindowEntryIds(composed, fixed, entries), [3, 6]);
     assert.deepEqual(fixedWindowEntryIds(composed, null, entries), []);
   });
 
@@ -378,7 +403,7 @@ describe('openWindowFindings / recordFixedFinding — /gsd-audit-fix --source wi
     assert.equal(first.ok && first.changed, true);
     assert.deepEqual([...fixedFindingIds(first.text)], ['CR-01']);
     assert.deepEqual(splitLines(first.text).slice(0, 3), ['---', 'status: partial', '---']);
-    assert.deepEqual(deferredWindowEntries(composed, first.text, new Set(), 'w').map((e) => e.file + ':' + e.line), ['src/b.js:8']);
+    assert.deepEqual(deferredWindowEntries(composed, first.text, new Set(), 'w').map((e) => e.file + ':' + e.line), ['src/b.js:8', 'src/b.js:1']);
   });
 
   test('[boundary] status turns all_fixed with the last Critical/Warning, Info aside; a listed id changes nothing', () => {

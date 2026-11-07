@@ -6,6 +6,12 @@
  * When `workflow.windows_enforce` is true, `/gsd-ship` blocks while any entry is
  * `open`; an entry can be `waived` only with a recorded reason or `fixed`.
  *
+ * The same ledger is the registry of review findings no fix pass took (S10, CR-4): a finding
+ * outside the fix scope is recorded once, by its fingerprint, as `deferred` (Info, `kind: polish`:
+ * recorded with a reason, never blocks ship) or `open` (Critical/Warning: blocks under enforcement).
+ * `windowOutcome` names every entry in the review vocabulary `patched | backlog | deferred |
+ * wontfix`; `windows list` reads them (planner, plan-checker, progress).
+ *
  * LEAF MODULE — imports node:fs + node:path, the leaf frontmatter-fence.cjs (the one
  * frontmatter fence owner), plus two compiled sibling lib modules require()d at runtime:
  * workstream-inventory.cjs (the #4487 milestone stamp) and capability-lock.cjs (the #3780
@@ -17,6 +23,7 @@
  *   open_count: N
  *   waived_count: N
  *   fixed_count: N
+ *   deferred_count: N   (absent in a ledger written before the `deferred` status)
  *   total_count: N
  *   last_updated: <ISO-8601>
  *   ---
@@ -97,6 +104,7 @@ export const KINDS = Object.freeze([
   'unmet-truth',
   'unrun-verify',
   'deviation',
+  'polish',
 ]);
 
 const KIND_SET = new Set(KINDS);
@@ -111,9 +119,36 @@ export type WindowKind =
   | 'lint-warning'
   | 'unmet-truth'
   | 'unrun-verify'
-  | 'deviation';
+  | 'deviation'
+  | 'polish';
 
-export type WindowStatus = 'open' | 'waived' | 'fixed';
+export type WindowStatus = 'open' | 'waived' | 'fixed' | 'deferred';
+
+/** The statuses an entry can still be resolved from (`windows fixed`, `windows waive`). */
+const UNRESOLVED_STATUSES: ReadonlySet<WindowStatus> = new Set<WindowStatus>(['open', 'deferred']);
+
+/** How serious the review finding behind an entry was; absent on an entry that is not a review finding. */
+export type WindowSeverity = 'critical' | 'warning' | 'info';
+const SEVERITY_SET: ReadonlySet<string> = new Set(['critical', 'warning', 'info']);
+
+/**
+ * The fate of a review finding, in the vocabulary of the review pipeline (`refuted` never reaches
+ * the ledger — the composer drops a refuted finding before anything is recorded).
+ *   patched   `fixed`     a fix landed
+ *   wontfix   `waived`    the owner accepted it, with a reason
+ *   deferred  `deferred`  outside the fix scope (Info), recorded with a reason; does not block ship
+ *   backlog   `open`      not taken by the fix pass; blocks ship while `workflow.windows_enforce` is on
+ */
+export type WindowOutcome = 'patched' | 'wontfix' | 'deferred' | 'backlog';
+
+export function windowOutcome(entry: Pick<WindowEntry, 'status'>): WindowOutcome {
+  switch (entry.status) {
+    case 'fixed': return 'patched';
+    case 'waived': return 'wontfix';
+    case 'deferred': return 'deferred';
+    default: return 'backlog';
+  }
+}
 
 export interface WindowEntry {
   id: number;
@@ -123,7 +158,7 @@ export interface WindowEntry {
   line: number | null; // null when not applicable
   description: string;
   status: WindowStatus;
-  reason: string;      // '' unless status === 'waived'
+  reason: string;      // required when 'waived' or 'deferred'; optional on a review finding left 'open' (why it was not taken)
   recorded_at: string; // ISO-8601
   resolved_at: string | null;
   // #4487: the workstream's resolved milestone version (e.g. "v2.0") at the
@@ -140,17 +175,28 @@ export interface WindowEntry {
   // the first time ANY entry in the ledger is touched (JSON.stringify drops
   // an `undefined` property but keeps an explicit `null` one).
   milestone?: string | null;
+  // S10: an entry that records a review finding carries the finding's severity and its stable
+  // fingerprint (`wr:<10hex>`, src/window-review.cts `findingFingerprint`), which also ends the
+  // description. Optional for the same reason as `milestone`: an entry recorded before these
+  // fields existed has neither key, and that must survive parse -> render untouched.
+  severity?: WindowSeverity;
+  fingerprint?: string;
 }
 
-/** Input shape for appendWindow — id/status/timestamps are assigned by the fn. */
+/** Input shape for appendWindow — id/timestamps are assigned by the fn; status is `open` unless `deferred` is asked for. */
 export type WindowInput = Pick<WindowEntry, 'kind' | 'phase' | 'description'> &
-  Partial<Pick<WindowEntry, 'file' | 'line' | 'milestone'>>;
+  Partial<Pick<WindowEntry, 'file' | 'line' | 'milestone' | 'severity' | 'fingerprint'>> & {
+    status?: 'open' | 'deferred';
+    /** Required with `status: 'deferred'`: why the finding was not taken. */
+    reason?: string;
+  };
 
 export interface Ledger {
   schema_version: number;
   open_count: number;
   waived_count: number;
   fixed_count: number;
+  deferred_count: number;
   total_count: number;
   last_updated: string;
   entries: WindowEntry[];
@@ -181,6 +227,7 @@ export function emptyLedger(now: string): Ledger {
     open_count: 0,
     waived_count: 0,
     fixed_count: 0,
+    deferred_count: 0,
     total_count: 0,
     last_updated: now,
     entries: [],
@@ -196,17 +243,19 @@ export function findByStatus(ledger: Ledger, status: WindowStatus): WindowEntry[
 }
 
 function recomputeCounts(ledger: Ledger): Ledger {
-  let open = 0, waived = 0, fixed = 0;
+  let open = 0, waived = 0, fixed = 0, deferred = 0;
   for (const e of ledger.entries) {
     if (e.status === 'open') open++;
     else if (e.status === 'waived') waived++;
     else if (e.status === 'fixed') fixed++;
+    else if (e.status === 'deferred') deferred++;
   }
   return {
     ...ledger,
     open_count: open,
     waived_count: waived,
     fixed_count: fixed,
+    deferred_count: deferred,
     total_count: ledger.entries.length,
   };
 }
@@ -288,6 +337,8 @@ function validateLine(line: unknown): number | null {
   return n;
 }
 
+const FINGERPRINT_RE = /^wr:[0-9a-f]{10}$/;
+
 function nextId(entries: WindowEntry[]): number {
   let max = 0;
   for (const e of entries) if (e.id > max) max = e.id;
@@ -317,6 +368,22 @@ export function appendWindow(
   const file = validateFile(input.file);
   const line = validateLine(input.line);
 
+  const status = input.status ?? 'open';
+  if (status !== 'open' && status !== 'deferred') {
+    throw new WindowsError(REASON.WINDOWS_USAGE, `A window is recorded open or deferred; got ${JSON.stringify(status)}.`);
+  }
+  const reason = typeof input.reason === 'string' ? input.reason.trim() : '';
+  if (status === 'deferred' && reason === '') {
+    throw new WindowsError(REASON.WINDOWS_APPEND_MISSING_FIELD, 'A deferred window requires a recorded reason.');
+  }
+  rejectBacktickRun(reason, 'reason');
+  if (input.severity !== undefined && !SEVERITY_SET.has(input.severity)) {
+    throw new WindowsError(REASON.WINDOWS_USAGE, `Unknown severity: ${JSON.stringify(input.severity)}.`);
+  }
+  if (input.fingerprint !== undefined && !FINGERPRINT_RE.test(input.fingerprint)) {
+    throw new WindowsError(REASON.WINDOWS_USAGE, `A fingerprint is wr:<10 hex digits>; got ${JSON.stringify(input.fingerprint)}.`);
+  }
+
   const id = nextId(ledger.entries);
   const entry: WindowEntry = {
     id,
@@ -325,11 +392,13 @@ export function appendWindow(
     file,
     line,
     description,
-    status: 'open',
-    reason: '',
+    status,
+    reason,
     recorded_at: opts.now,
     resolved_at: null,
     milestone: input.milestone ?? null,
+    ...(input.severity !== undefined ? { severity: input.severity } : {}),
+    ...(input.fingerprint !== undefined ? { fingerprint: input.fingerprint } : {}),
   };
 
   const entries = [...ledger.entries, entry];
@@ -349,7 +418,7 @@ function findEntryOrFail(ledger: Ledger, id: number): WindowEntry {
 }
 
 function assertOpen(entry: WindowEntry): void {
-  if (entry.status !== 'open') {
+  if (!UNRESOLVED_STATUSES.has(entry.status)) {
     throw new WindowsError(
       REASON.WINDOWS_ALREADY_RESOLVED,
       `Window ${entry.id} is already ${entry.status} (resolved_at=${entry.resolved_at}).`,
@@ -609,7 +678,7 @@ function validateEntryShape(e: unknown, i: number): WindowEntry {
       `Ledger entry ${i} has invalid kind: ${JSON.stringify(o.kind)}`,
     );
   }
-  if (typeof o.status !== 'string' || !['open', 'waived', 'fixed'].includes(o.status)) {
+  if (typeof o.status !== 'string' || !['open', 'waived', 'fixed', 'deferred'].includes(o.status)) {
     throw new WindowsError(
       REASON.WINDOWS_LEDGER_MALFORMED,
       `Ledger entry ${i} has invalid status: ${JSON.stringify(o.status)}`,
@@ -654,6 +723,9 @@ function validateEntryShape(e: unknown, i: number): WindowEntry {
     // genuinely-recorded-but-unresolvable milestone (set by appendWindow)
     // is still an explicit null and round-trips as one.
     ...('milestone' in o ? { milestone: typeof o.milestone === 'string' ? o.milestone : null } : {}),
+    // S10: likewise absent on an entry that is not a review finding; a malformed value is dropped, not trusted.
+    ...(typeof o.severity === 'string' && SEVERITY_SET.has(o.severity) ? { severity: o.severity as WindowSeverity } : {}),
+    ...(typeof o.fingerprint === 'string' && FINGERPRINT_RE.test(o.fingerprint) ? { fingerprint: o.fingerprint } : {}),
   };
 }
 
@@ -742,6 +814,8 @@ export function parseLedger(raw: string): Ledger {
     open_count: typeof fm.open_count === 'number' ? fm.open_count : 0,
     waived_count: typeof fm.waived_count === 'number' ? fm.waived_count : 0,
     fixed_count: typeof fm.fixed_count === 'number' ? fm.fixed_count : 0,
+    // Absent in a ledger written before the `deferred` status: nothing could be deferred then.
+    deferred_count: typeof fm.deferred_count === 'number' ? fm.deferred_count : 0,
     total_count: typeof fm.total_count === 'number' ? fm.total_count : 0,
     last_updated: typeof fm.last_updated === 'string' ? fm.last_updated : '',
     entries,
@@ -753,13 +827,14 @@ export function parseLedger(raw: string): Ledger {
     recomputed.open_count !== ledger.open_count ||
     recomputed.waived_count !== ledger.waived_count ||
     recomputed.fixed_count !== ledger.fixed_count ||
+    recomputed.deferred_count !== ledger.deferred_count ||
     recomputed.total_count !== ledger.total_count
   ) {
     throw new WindowsError(
       REASON.WINDOWS_LEDGER_MALFORMED,
-      `Ledger counts disagree with entries: frontmatter open/waived/fixed/total=` +
-        `${ledger.open_count}/${ledger.waived_count}/${ledger.fixed_count}/${ledger.total_count}` +
-        ` but entries yield ${recomputed.open_count}/${recomputed.waived_count}/${recomputed.fixed_count}/${recomputed.total_count}.` +
+      `Ledger counts disagree with entries: frontmatter open/waived/fixed/deferred/total=` +
+        `${ledger.open_count}/${ledger.waived_count}/${ledger.fixed_count}/${ledger.deferred_count}/${ledger.total_count}` +
+        ` but entries yield ${recomputed.open_count}/${recomputed.waived_count}/${recomputed.fixed_count}/${recomputed.deferred_count}/${recomputed.total_count}.` +
         describeTableJsonDivergence(raw, entries),
     );
   }
@@ -773,6 +848,7 @@ export function renderLedger(ledger: Ledger): string {
     `open_count: ${ledger.open_count}`,
     `waived_count: ${ledger.waived_count}`,
     `fixed_count: ${ledger.fixed_count}`,
+    `deferred_count: ${ledger.deferred_count}`,
     `total_count: ${ledger.total_count}`,
     `last_updated: ${ledger.last_updated}`,
     '---',
@@ -785,6 +861,7 @@ export function renderLedger(ledger: Ledger): string {
     '> Cross-phase defect register. With `workflow.windows_enforce` enabled, `/gsd-ship` blocks while `open_count > 0`.',
     '> Waive with `gsd-tools windows waive <id> "<reason>"` (reason required).',
     '> Mark fixed with `gsd-tools windows fixed <id>`.',
+    '> `deferred` entries are review findings outside the fix scope, recorded with a reason; they do not block ship.',
     '',
   ].join('\n');
 
@@ -939,8 +1016,42 @@ function diffTableRowIds(expectedTable: string, actualTable: string): string[] {
 
 // ─── I/O entry points ──────────────────────────────────────────────────────
 
+/**
+ * The planning directory the ledger lives in: the active workstream's when one is set (GSD_WORKSTREAM
+ * / --ws), else `.planning`. ONE owner of the path — every reader and writer of WINDOWS.md (this
+ * module's commands, `recordWindows`, review-settle, the ship gate through `planningDir`) resolves
+ * it here, so a finding settled under a workstream is closed where it was recorded.
+ * Required lazily: a leaf module must not pull the workspace resolver in for lock-free readers.
+ */
+function ledgerPlanningDir(cwd: string): string {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ws = require('./planning-workspace.cjs') as { planningDir: (cwd: string) => string };
+  return ws.planningDir(cwd);
+}
+
+/**
+ * A hint, never a block: under an active workstream the ledger is that workstream's own, but an
+ * entry recorded before the ledger became per-workstream sits in the project root's WINDOWS.md and
+ * is invisible here — the ship gate included. Returns the line to show, or null when there is
+ * nothing to say (no workstream, no root ledger, or an empty or unreadable one).
+ */
+export function rootLedgerNotice(cwd: string): string | null {
+  const dir = path.resolve(ledgerPlanningDir(cwd));
+  const root = path.resolve(path.join(cwd, '.planning'));
+  if (dir === root) return null;
+  let entries: WindowEntry[];
+  try {
+    entries = parseLedger(fs.readFileSync(path.join(root, LEDGER_FILE_NAME), 'utf8')).entries;
+  } catch {
+    return null;
+  }
+  if (entries.length === 0) return null;
+  const open = entries.filter((e) => e.status === 'open').length;
+  return `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} (${open} open) in the root ledger .planning/${LEDGER_FILE_NAME} are not visible under workstream ${path.basename(dir)}: the ledger is per workstream. Re-record them here (windows append) or run the command without the workstream.`;
+}
+
 function ledgerPath(cwd: string): string {
-  return path.join(cwd, '.planning', LEDGER_FILE_NAME);
+  return path.join(ledgerPlanningDir(cwd), LEDGER_FILE_NAME);
 }
 
 // ─── #3780: cross-process ledger mutation lock ─────────────────────────────
@@ -986,7 +1097,7 @@ function ledgerLock(): LockModule {
 const LEDGER_LOCK_MAX_ATTEMPTS = 50;
 
 function ledgerLockPath(cwd: string): string {
-  return path.join(cwd, '.planning', '.WINDOWS.lock');
+  return path.join(ledgerPlanningDir(cwd), '.WINDOWS.lock');
 }
 
 function acquireLedgerLock(cwd: string): LedgerLockHandle | null {
@@ -1061,7 +1172,7 @@ function readLedgerOrNull(cwd: string): Ledger | null {
 }
 
 function ensurePlanningDir(cwd: string): void {
-  const dir = path.join(cwd, '.planning');
+  const dir = ledgerPlanningDir(cwd);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
@@ -1266,8 +1377,8 @@ function emit(obj: unknown): void {
  */
 export function currentMilestone(cwd: string): string | null {
   return workstreamInventory.readCurrentMilestoneVersion(
-    path.join(cwd, '.planning', 'STATE.md'),
-    path.join(cwd, '.planning', 'ROADMAP.md'),
+    path.join(ledgerPlanningDir(cwd), 'STATE.md'),
+    path.join(ledgerPlanningDir(cwd), 'ROADMAP.md'),
   );
 }
 
@@ -1288,10 +1399,87 @@ export function cmdWindowsStatus(cwd: string, opts: { raw?: boolean } = {}): voi
   // fallback) `windows append` uses, so a reader comparing an entry's `milestone` with it cannot disagree with the
   // writer about what "current" means (the planner's carried-findings read relies on this).
   const current_milestone = currentMilestone(cwd);
-  emit({ ok: true, ledger, current_milestone });
+  const notice = rootLedgerNotice(cwd);
+  emit({ ok: true, ledger, current_milestone, ...(notice !== null ? { notice } : {}) });
 }
 
-/** `gsd-tools windows append --kind K --phase N [--file F] [--line L] --description D`. */
+/** The ledger's entries, `[]` when there is no ledger; a malformed one throws its WindowsError. */
+export function readLedgerEntries(cwd: string): WindowEntry[] {
+  return (readLedgerOrNull(cwd) ?? emptyLedger(nowIso())).entries;
+}
+
+/**
+ * One spelling of a phase number in the registry: integer part without leading zeros (`03` and `3`
+ * are phase 3, `03.1` is `3.1`). Anything that is not a phase number (a window directory name) is
+ * left alone. The review pipeline writes entries through this (other writers, e.g. the refactor
+ * trigger, key their entries by their own padded phase) and `windows list --phase` compares through it.
+ */
+export function normalizePhaseLabel(phase: string): string {
+  const m = /^(\d+)([A-Z]?(?:\.\d+)*)$/.exec(phase.trim());
+  return m === null ? phase : `${String(Number(m[1]))}${m[2]}`;
+}
+
+export interface RecordWindowsResult {
+  /** Entries recorded by this call, in input order. */
+  appended: WindowEntry[];
+  /** Inputs skipped because an entry with the same fingerprint already stands, whatever its status. */
+  alreadyRecorded: number;
+  /** Ids closed as fixed by this call (an id already resolved is skipped, not an error). */
+  fixed: number[];
+}
+
+/**
+ * Record review findings and close the ones a fix pass fixed, in ONE read-compute-write cycle under
+ * the ledger lock (the only I/O path a review pipeline settles through). An input that carries a
+ * `fingerprint` already held by an entry is skipped, so settling twice records once.
+ */
+export function recordWindows(cwd: string, batch: { append: readonly WindowInput[]; fixedIds?: readonly number[] }): RecordWindowsResult {
+  return withLedgerLock(cwd, () => {
+    let ledger: Ledger;
+    try {
+      ledger = readLedgerOrNull(cwd) ?? emptyLedger(nowIso());
+    } catch (e) {
+      if (e instanceof WindowsError) throw e;
+      throw new WindowsError(REASON.WINDOWS_LEDGER_MALFORMED, (e as Error).message);
+    }
+    const now = nowIso();
+    const milestone = currentMilestone(cwd);
+    const held = new Set<string>();
+    for (const e of ledger.entries) {
+      const fp = entryFingerprint(e);
+      if (fp !== null) held.add(fp);
+    }
+    const appended: WindowEntry[] = [];
+    let alreadyRecorded = 0;
+    for (const input of batch.append) {
+      if (input.fingerprint !== undefined && held.has(input.fingerprint)) {
+        alreadyRecorded++;
+        continue;
+      }
+      const result = appendWindow(ledger, { milestone, ...input }, { now });
+      ledger = result.ledger;
+      appended.push(result.entry);
+      if (input.fingerprint !== undefined) held.add(input.fingerprint);
+    }
+    const fixed: number[] = [];
+    for (const id of batch.fixedIds ?? []) {
+      const entry = ledger.entries.find((e) => e.id === id);
+      if (entry === undefined || !UNRESOLVED_STATUSES.has(entry.status)) continue;
+      ledger = markFixed(ledger, id, { now });
+      fixed.push(id);
+    }
+    if (appended.length > 0 || fixed.length > 0) writeLedgerAtomic(cwd, ledger);
+    return { appended, alreadyRecorded, fixed };
+  });
+}
+
+/** The fingerprint of an entry: the structured field, else the `[wr:…]` a review-recorded description ends with. */
+export function entryFingerprint(entry: Pick<WindowEntry, 'description' | 'fingerprint'>): string | null {
+  if (entry.fingerprint !== undefined) return entry.fingerprint;
+  return /\[(wr:[0-9a-f]{10})\]$/.exec(entry.description)?.[1] ?? null;
+}
+
+/** `gsd-tools windows append --kind K --phase N [--file F] [--line L] --description D [--status deferred --reason R] [--severity S] [--fingerprint wr:…]`. */
 export function cmdWindowsAppend(
   cwd: string,
   args: string[],
@@ -1299,7 +1487,7 @@ export function cmdWindowsAppend(
 ): void {
   void opts;
   const parsed = parseArgs(args, {
-    flags: ['--kind', '--phase', '--file', '--line', '--description'],
+    flags: ['--kind', '--phase', '--file', '--line', '--description', '--status', '--reason', '--severity', '--fingerprint'],
     required: ['--kind', '--phase', '--description'],
   });
 
@@ -1331,12 +1519,109 @@ export function cmdWindowsAppend(
         line: parsed.values['--line'] == null ? null : Number(parsed.values['--line']),
         description: parsed.values['--description'] ?? '',
         milestone,
+        ...(parsed.values['--status'] != null ? { status: parsed.values['--status'] as 'open' | 'deferred' } : {}),
+        ...(parsed.values['--reason'] != null ? { reason: parsed.values['--reason'] } : {}),
+        ...(parsed.values['--severity'] != null ? { severity: parsed.values['--severity'] as WindowSeverity } : {}),
+        ...(parsed.values['--fingerprint'] != null ? { fingerprint: parsed.values['--fingerprint'] } : {}),
       },
       { now: nowIso() },
     );
     writeLedgerAtomic(cwd, result.ledger);
     emit({ ok: true, ledger: result.ledger, entry: result.entry });
   });
+}
+
+export interface WindowListItem {
+  id: number;
+  phase: string;
+  kind: WindowKind;
+  severity: WindowSeverity | null;
+  fingerprint: string | null;
+  file: string;
+  line: number | null;
+  description: string;
+  status: WindowStatus;
+  outcome: WindowOutcome;
+  reason: string;
+  milestone: string | null;
+}
+
+/**
+ * The entries to read back, in id order. `statuses` defaults to the unresolved ones (`open`,
+ * `deferred`) — what a planner must carry; `phase` keeps one phase's. Pure.
+ */
+export function listWindows(
+  ledger: Ledger,
+  opts: { statuses?: readonly WindowStatus[]; phase?: string; severities?: readonly WindowSeverity[] } = {},
+): WindowListItem[] {
+  const statuses = new Set<WindowStatus>(opts.statuses ?? ['open', 'deferred']);
+  const phase = opts.phase === undefined ? undefined : normalizePhaseLabel(opts.phase);
+  const severities = opts.severities === undefined ? null : new Set<WindowSeverity>(opts.severities);
+  return ledger.entries
+    // An entry with no severity is not a review finding (a stub, a TODO): a severity filter keeps it.
+    .filter((e) => statuses.has(e.status)
+      && (phase === undefined || normalizePhaseLabel(e.phase) === phase)
+      && (severities === null || e.severity === undefined || severities.has(e.severity)))
+    .map((e) => ({
+      id: e.id,
+      phase: e.phase,
+      kind: e.kind,
+      severity: e.severity ?? null,
+      fingerprint: entryFingerprint(e),
+      file: e.file,
+      line: e.line,
+      description: e.description,
+      status: e.status,
+      outcome: windowOutcome(e),
+      reason: e.reason,
+      milestone: e.milestone ?? null,
+    }));
+}
+
+const LIST_STATUS_SET: ReadonlySet<string> = new Set(['open', 'deferred', 'waived', 'fixed']);
+
+/** `gsd-tools windows list [--status open,deferred|all] [--phase N]` — the entries with their review-vocabulary `outcome`. */
+export function cmdWindowsList(cwd: string, args: string[], opts: { raw?: boolean } = {}): void {
+  void opts;
+  const parsed = parseArgs(args, { flags: ['--status', '--phase', '--severity', '--limit'], required: [] });
+  let severities: WindowSeverity[] | undefined;
+  if (parsed.values['--severity'] != null) {
+    const names = parsed.values['--severity'].split(',').map((n) => n.trim()).filter((n) => n !== '');
+    if (names.length === 0 || names.some((n) => !SEVERITY_SET.has(n))) {
+      throw new WindowsError(REASON.WINDOWS_USAGE, `--severity is critical, warning, info (comma-separated); got ${JSON.stringify(parsed.values['--severity'])}.`);
+    }
+    severities = names as WindowSeverity[];
+  }
+  let limit: number | undefined;
+  if (parsed.values['--limit'] != null) {
+    if (!/^[1-9]\d{0,8}$/.test(parsed.values['--limit'])) {
+      throw new WindowsError(REASON.WINDOWS_USAGE, `--limit is a positive integer; got ${JSON.stringify(parsed.values['--limit'])}.`);
+    }
+    limit = Number(parsed.values['--limit']);
+  }
+  const wanted = parsed.values['--status'];
+  let statuses: WindowStatus[] | undefined;
+  if (wanted !== undefined && wanted !== 'all') {
+    const names = wanted.split(',').map((n) => n.trim()).filter((n) => n !== '');
+    const bad = names.find((n) => !LIST_STATUS_SET.has(n));
+    if (names.length === 0 || bad !== undefined) {
+      throw new WindowsError(REASON.WINDOWS_USAGE, `--status is open, deferred, waived, fixed (comma-separated) or all; got ${JSON.stringify(wanted)}.`);
+    }
+    statuses = names as WindowStatus[];
+  } else if (wanted === 'all') {
+    statuses = ['open', 'deferred', 'waived', 'fixed'];
+  }
+  let ledger: Ledger;
+  try {
+    ledger = readLedgerOrNull(cwd) ?? emptyLedger(nowIso());
+  } catch (e) {
+    if (e instanceof WindowsError) throw e;
+    throw new WindowsError(REASON.WINDOWS_LEDGER_MALFORMED, `Unexpected error reading ledger: ${(e as Error).message}`);
+  }
+  const all = listWindows(ledger, { ...(statuses !== undefined ? { statuses } : {}), ...(parsed.values['--phase'] != null ? { phase: parsed.values['--phase'] } : {}), ...(severities !== undefined ? { severities } : {}) });
+  const entries = limit === undefined ? all : all.slice(0, limit);
+  const notice = rootLedgerNotice(cwd);
+  emit({ ok: true, count: entries.length, total: all.length, entries, ...(notice !== null ? { notice } : {}) });
 }
 
 /** `gsd-tools windows waive <id> "<reason>"`. */

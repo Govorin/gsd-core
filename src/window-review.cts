@@ -882,6 +882,35 @@ export interface DeferredEntry {
   line: number | null;
   description: string;
   fingerprint: string;
+  severity: ReviewFinding['severity'];
+  /** `deviation` for a Critical/Warning, `polish` for an Info. */
+  kind: 'deviation' | 'polish';
+  /** `open` (blocks ship under enforcement) for a Critical/Warning, `deferred` for an Info. */
+  status: 'open' | 'deferred';
+  /** Why the finding was not taken; always set, so no recorded finding is without a stated fate. */
+  reason: string;
+}
+
+/** Why a finding no fix pass fixed stands in WINDOWS.md (the pipeline's default fate, never a human's). */
+export const NOT_SELECTED_REASON = Object.freeze({
+  /** Info: the fixer's default scope is Critical + Warning. */
+  info: 'not selected by fix scope (info)',
+  /** Critical/Warning, no fix pass ran. */
+  unfixed: 'not selected by fix scope: no fix pass ran',
+  /** Critical/Warning, a fix pass ran and left it. */
+  left: 'not selected by fix scope: the fix pass did not fix it',
+  /** A same-class site the fixer's sweep found outside the files under fix (S12). */
+  classSite: 'same defect class as a fixed finding, outside the files under fix',
+} as const);
+
+/**
+ * What the registry records for a finding no fix pass fixed: an Info is `deferred` (`polish`, does
+ * not block ship); a Critical/Warning stays `open` (`deviation`), as before. `fixRan` says whether
+ * a REVIEW-FIX.md exists.
+ */
+export function unfixedFindingFate(severity: ReviewFinding['severity'], fixRan: boolean): Pick<DeferredEntry, 'kind' | 'status' | 'reason'> {
+  if (severity === 'info') return { kind: 'polish', status: 'deferred', reason: NOT_SELECTED_REASON.info };
+  return { kind: 'deviation', status: 'open', reason: fixRan ? NOT_SELECTED_REASON.left : NOT_SELECTED_REASON.unfixed };
 }
 
 const COMPOSED_ORIGIN = /^_Lens: (\S+) ((?:CR|WR|IN|BL)-\d+) · verification: \w+ · id: (wr:[0-9a-f]{10})_$/m;
@@ -898,16 +927,132 @@ export function fixedFindingIds(fixReport: string): Set<string> {
   return ids;
 }
 
+// ─── Same-class sweep (S12, CR-7) ────────────────────────────────────────────
+
+/** What the fixer's sweep for the same defect class found, read from a fixed finding's `**Class:**` line. */
+export interface FixClass {
+  id: string;
+  /** The search the fixer ran (its command or query), or null for `none`. */
+  query: string | null;
+  found: number;
+  fixed: number;
+  deferred: number;
+  /** `file` / `line` of each site the fixer left, from the `**Deferred sites:**` line. */
+  deferredSites: Array<{ file: string; line: number | null }>;
+  /** `none — <reason>`: the finding has no class to search for (the reason is the fixer's). */
+  none: string | null;
+}
+
+export interface FixClassReport {
+  /** Every fixed finding that carries a `**Class:**` line, in report order. */
+  classes: FixClass[];
+  /** Fixed findings with no `**Class:**` line at all: the sweep was not reported. */
+  missing: string[];
+}
+
+// The query may be wrapped in backticks or bare, and may itself hold quotes (`rg -n "x" src`).
+const CLASS_LINE = /^\*\*Class:\*\*\s*(.+?)\s*[—–-]+\s*(\d+) found,\s*(\d+) fixed,\s*(\d+) deferred\s*$/;
+const CLASS_NONE = /^\*\*Class:\*\*\s*none\s*[—–-]+\s*(\S.*)$/i;
+const DEFERRED_SITES = /^\*\*Deferred sites:\*\*\s*(.+)$/;
+
 /**
- * The window findings to record as broken windows: Critical and Warning findings of the composed
- * REVIEW.md that a fix pass did not fix and that `known` (fingerprints already in WINDOWS.md) does
+ * The same-class sweeps a REVIEW-FIX.md reports: under each `### <ID>:` of `## Fixed Issues`, a
+ * `**Class:** \`<search>\` — N found, M fixed, K deferred` line (or `none — <reason>`) and, when K
+ * is above 0, a `**Deferred sites:** \`path:line\`, …` line. A fixed finding with neither — or
+ * whose Class line cannot be read — is in `missing`.
+ */
+export function parseFixClasses(fixReport: string): FixClassReport {
+  const classes: FixClass[] = [];
+  const missing: string[] = [];
+  let inFixed = false;
+  let current: { id: string; cls: FixClass | null } | null = null;
+  const close = (): void => {
+    if (current === null) return;
+    if (current.cls === null) missing.push(current.id);
+    else classes.push(current.cls);
+    current = null;
+  };
+  for (const line of splitLines(fixReport)) {
+    if (/^## /.test(line)) {
+      close();
+      inFixed = /^## Fixed Issues\b/.test(line);
+      continue;
+    }
+    if (!inFixed) continue;
+    const heading = /^### ((?:CR|WR|IN|BL)-\d+):/.exec(line);
+    if (heading !== null) {
+      close();
+      current = { id: heading[1], cls: null };
+      continue;
+    }
+    if (current === null) continue;
+    const cls = CLASS_LINE.exec(line.trim());
+    if (cls !== null) {
+      current.cls = { id: current.id, query: cls[1].replace(/^`+|`+$/g, '').trim(), found: Number(cls[2]), fixed: Number(cls[3]), deferred: Number(cls[4]), deferredSites: [], none: null };
+      continue;
+    }
+    const none = CLASS_NONE.exec(line.trim());
+    if (none !== null) {
+      current.cls = { id: current.id, query: null, found: 0, fixed: 0, deferred: 0, deferredSites: [], none: none[1].trim() };
+      continue;
+    }
+    const sites = DEFERRED_SITES.exec(line.trim());
+    if (sites !== null && current.cls !== null) {
+      for (const m of sites[1].matchAll(/`([^`]+)`/g)) current.cls.deferredSites.push(splitFileRef(m[1]));
+    }
+  }
+  close();
+  return { classes, missing };
+}
+
+/**
+ * The sites a fixer's class sweep left (outside the files under fix), as registry entries: the same
+ * class as the fixed finding, recorded once per file. Severity and title are the fixed finding's;
+ * `known` holds the fingerprints the registry already has.
+ */
+export function classSweepEntries(
+  fixReport: string,
+  findings: ReadonlyArray<Pick<ReviewFinding, 'id' | 'severity' | 'title'>>,
+  known: ReadonlySet<string>,
+  phase: string,
+): DeferredEntry[] {
+  const byId = new Map(findings.map((f) => [f.id, f]));
+  const out: DeferredEntry[] = [];
+  const seen = new Set(known);
+  for (const cls of parseFixClasses(fixReport).classes) {
+    const origin = byId.get(cls.id);
+    if (origin === undefined) continue;
+    const title = origin.title.replace(/\s+/g, ' ').trim();
+    for (const site of cls.deferredSites) {
+      const fingerprint = findingFingerprint(`class-sweep:${phase}`, { id: cls.id, file: site.file, title });
+      if (seen.has(fingerprint)) continue;
+      seen.add(fingerprint);
+      out.push({
+        phase,
+        file: site.file,
+        line: site.line,
+        description: `same class as ${cls.id} (${title}), found by the fix pass's sweep \`${cls.query ?? ''}\` [${fingerprint}]`.replace(/`/g, "'"),
+        fingerprint,
+        severity: origin.severity,
+        kind: origin.severity === 'info' ? 'polish' : 'deviation',
+        status: origin.severity === 'info' ? 'deferred' : 'open',
+        reason: NOT_SELECTED_REASON.classSite,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * The window findings to record as broken windows: every finding of the composed REVIEW.md — Info
+ * included — that a fix pass did not fix and that `known` (fingerprints already in WINDOWS.md) does
  * not hold. Descriptions are one line, tab-free, and end with the fingerprint.
  */
 export function deferredWindowEntries(review: string, fixReport: string | null, known: ReadonlySet<string>, phase: string): DeferredEntry[] {
   const fixed = fixReport === null ? new Set<string>() : fixedFindingIds(fixReport);
   const out: DeferredEntry[] = [];
   for (const f of parseReviewFindings(review)) {
-    if (f.severity === 'info' || fixed.has(f.id)) continue;
+    if (fixed.has(f.id)) continue;
     const origin = COMPOSED_ORIGIN.exec(f.block);
     if (origin === null || known.has(origin[3])) continue;
     const title = f.title.replace(/\s+/g, ' ').trim();
@@ -917,6 +1062,8 @@ export function deferredWindowEntries(review: string, fixReport: string | null, 
       line: f.line,
       description: `window review ${origin[1]} ${origin[2]}: ${title} [${origin[3]}]`,
       fingerprint: origin[3],
+      severity: f.severity,
+      ...unfixedFindingFate(f.severity, fixReport !== null),
     });
   }
   return out;
@@ -939,7 +1086,7 @@ export function fixedWindowEntryIds(
     if (origin !== null && fixed.has(f.id)) fingerprints.add(origin[3]);
   }
   return entries
-    .filter((e) => e.status === 'open' && fingerprints.has(/\[(wr:[0-9a-f]{10})\]$/.exec(e.description)?.[1] ?? ''))
+    .filter((e) => (e.status === 'open' || e.status === 'deferred') && fingerprints.has(/\[(wr:[0-9a-f]{10})\]$/.exec(e.description)?.[1] ?? ''))
     .map((e) => e.id)
     .sort((a, b) => a - b);
 }
