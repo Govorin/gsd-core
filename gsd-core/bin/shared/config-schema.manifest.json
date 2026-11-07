@@ -63,6 +63,8 @@
     "agent_tools",
     "advisor.applied",
     "advisor.declined",
+    "ui.skills",
+    "ui.paths",
     "review.default_reviewers",
     "review.max_prompt_tokens",
     "review.max_prompt_tokens_per_reviewer",

@@ -45,6 +45,7 @@
  *                                      awk NF-2 silent-skip guess.
  *   config-ensure-section              Initialize .planning/config.json
  *   config-advise [--json|--apply]     Recommend (or --apply) existing knobs from .planning/ signals
+ *   skills doctor [--json]             Are the skills ui.skills / agent_skills name actually installed?
  *   history-digest                     Aggregate all SUMMARY.md data
  *   summary-extract <path> [--fields]  Extract structured data from SUMMARY.md
  *   state-snapshot                     Structured parse of STATE.md
@@ -3090,7 +3091,27 @@ function dispatchOverlayCapabilityCommand({ command, args, cwd, raw, error, load
           const skillsOnlyIdx = args.indexOf('--skills-only');
           const agentSkillsOnly = skillsOnlyIdx !== -1;
           if (agentSkillsOnly) args.splice(skillsOnlyIdx, 1);
-          init.cmdAgentSkills(cwd, args[1], raw, agentSkillsJsonMode, agentSkillsOnly);
+          // `--plan <PLAN.md>` / `--files a,b`: what the task touches, so `ui.skills` reaches UI tasks only
+          // and the skills the plan names ride along (src/ui-skills.cts).
+          const taskScope = {};
+          for (const flag of ['--plan', '--files']) {
+            const at = args.findIndex((a) => a === flag || a.startsWith(flag + '='));
+            if (at === -1) continue;
+            const inline = args[at].startsWith(flag + '=');
+            const value = inline ? args[at].slice(flag.length + 1) : args[at + 1];
+            args.splice(at, inline ? 1 : 2);
+            if (typeof value !== 'string' || value === '') continue;
+            if (flag === '--plan') taskScope.plan = value;
+            else taskScope.files = value.split(',').map((f) => f.trim()).filter(Boolean);
+          }
+          init.cmdAgentSkills(cwd, args[1], raw, agentSkillsJsonMode, agentSkillsOnly, taskScope);
+  }
+
+  // `skills doctor [--json]`: are the skills the config names (ui.skills, agent_skills) installed?
+  function routeSkills({ args, cwd, raw }) {
+    const root = require('./lib/project-root.cjs').findProjectRoot(cwd);
+    const { config } = require('./lib/config-loader.cjs').loadConfigResolved(root);
+    require('./lib/ui-skills.cjs').cmdSkills(root, config, args.slice(1));
   }
 
   function routeSkillManifest({ args, cwd, raw, error }) {
@@ -4960,6 +4981,7 @@ const HOST_COMMAND_ROUTERS = {
     'resolve-dispatch-type': routeResolveDispatchType,
     'resolve-agent': routeResolveAgent,
     'agent-skills': routeAgentSkills,
+    'skills': routeSkills,
     'skill-manifest': routeSkillManifest,
     'history-digest': routeHistoryDigest,
     'phases': routePhases,
@@ -5284,7 +5306,7 @@ const TOP_LEVEL_USAGE = 'Usage: gsd-tools <command> [args] [--raw] [--pick <fiel
   'capability, classify-confidence, git, learnings, list-seeds, list-todos, loop, milestone, mn, package-legitimacy, phase, phase-plan-index, phases, plan, planning, profile-questionnaire, ' +
   'profile-sample, progress, project-instruction-file, prompt-budget, quick-batch, quick-tasks-append, quick-tasks-migrate, refactor, requirements, requirements-review, research-plan, research-store, resolve-granularity, resolve-model, restore-custom-files, retro, roadmap, runtime-identity, scaffold, smart-entry, state, ' +
   'config-set-model-profile, dispatch-capacity, dispatch-isolation, dispatch-should-flatten, inspect-dispatch-isolation, record-dispatch-isolation, estimate-calibrate, estimate-calibration, estimate-check, resolve-agent, resolve-dispatch-type, ' +
-  'resolve-execution, review, review-lane, scan-sessions, select-revert-commits, skill-manifest, skills-root, stamp-codebase-map, state-snapshot, stats, summary-extract, teams-status, todo, uat, update-context, verification, websearch, windows, ' +
+  'resolve-execution, review, review-lane, scan-sessions, select-revert-commits, skill-manifest, skills, skills-root, stamp-codebase-map, state-snapshot, stats, summary-extract, teams-status, todo, uat, update-context, verification, websearch, windows, ' +
   'task, template, user-story, validate, verify, verify-path-exists, verify-summary, eval, workstream, worktree, write-profile\n\n' +
   'Global flags:\n' +
   '  --raw              Emit raw output without post-processing\n' +

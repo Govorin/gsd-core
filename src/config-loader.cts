@@ -985,6 +985,8 @@ function loadConfigResolvedInternal(cwd: string, options: Record<string, unknown
       effort: (parsed['effort']) || null,
       fast_mode: (parsed['fast_mode']) || null,
       agent_skills: (parsed['agent_skills']) || {},
+      // `ui.skills` / `ui.paths`: the skills a UI task loads, resolved by src/ui-skills.cts on top of agent_skills.
+      ui: (parsed['ui']) || null,
       agent_skills_security: (parsed['agent_skills_security']) || null,
       // #3587: phase_commit_docs.<phase-id> — a dynamic-key family shaped like
       // agent_skills above (`{ "<phase-id>": boolean }`). Must be threaded here
