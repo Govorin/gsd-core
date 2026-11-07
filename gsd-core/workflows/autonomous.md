@@ -146,7 +146,7 @@ For each KEY of `prohibition_guard`, `test_tamper_guard` whose `gsd_run config-g
 If `section_manifest` is `null` or `"converge-banner"` is in its `included` list: read and execute `gsd-core/workflows/autonomous/steps/converge-banner.md`. Otherwise skip — do not read the file.
 <!-- /gsd:section -->
 
-**Agent skills:** plan/execute/review are flat `Skill()` calls; each consumer agent self-loads its `.planning/config.json` `agent_skills` per `@~/.claude/gsd-core/references/agent-skills-bootstrap.md` (open-gsd/gsd-core#1866).
+**Agent skills:** flat `Skill()` calls; each consumer agent self-loads its `agent_skills` per `@~/.claude/gsd-core/references/agent-skills-bootstrap.md` (#1866).
 
 </step>
 
@@ -344,7 +344,7 @@ Read and execute: `$HOME/.claude/gsd-core/references/autonomous-ui-design-contra
 
 **3b. Plan**
 
-**If `INTERACTIVE` is set:** A backgrounded agent cannot nest the pipeline's subagents on any runtime (registry dispatch capability, #1708), so run **inline** except where `dispatch-should-flatten` returns `false`. Resolve first:
+**If `INTERACTIVE` is set:** Background dispatch is only safe where a backgrounded agent can still nest the pipeline's subagents (registry dispatch capability, #1708; Claude Code's cannot, nor by default any other runtime). Run **inline** except where `dispatch-should-flatten` returns `false`. Resolve first:
 
 ```bash
 FLATTEN=$(gsd_run query dispatch-should-flatten --raw 2>/dev/null || echo "true")
@@ -531,7 +531,7 @@ Read and execute: `$HOME/.claude/gsd-core/references/autonomous-smart-discuss.md
 
 ## 4. Iterate
 
-First, the owner-debt line: `Start and end` part of `autonomous/steps/phase-bookends.md`.
+First, the owner-debt line: `Start and end` part of `autonomous/steps/phase-bookends.md` (not if skipped at the start).
 
 **If `ONLY_PHASE` is set:** Do not iterate. Proceed directly to lifecycle step (which exits cleanly per single-phase mode).
 

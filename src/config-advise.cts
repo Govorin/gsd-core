@@ -877,11 +877,17 @@ export function applyConfigAdvice(cwd: string): ApplyResult {
   if (reversed.length > 0) entries.push({ keyPath: ADVISOR_DECLINED_KEY, value: [...new Set([...declinedBefore, ...reversed])] });
   configMod.setConfigValues(cwd, entries);
 
+  /** What the owner must know will run by itself: the gate commands, not only the reason. */
+  const runsText = (a: AppliedAdvice): string => {
+    const gates = a.settings['workflow.verify_gates'];
+    if (gates === null || typeof gates !== 'object') return '';
+    return ` (will run automatically at verification: ${Object.entries(gates as Record<string, unknown>).map(([name, cmd]) => `${name}: ${String(cmd)}`).join('; ')})`;
+  };
   const keys = applied.flatMap((a) => Object.keys(a.settings));
   const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
   const line = applied.length === 0
     ? null
-    : `Config advisor: ${applied.map((a) => `enabled ${Object.keys(a.settings).join(' + ')} because ${oneLine(a.reason)}; roll back with \`${a.rollback}\``).join(' | ')}`;
+    : `Config advisor: ${applied.map((a) => `enabled ${Object.keys(a.settings).join(' + ')}${runsText(a)} because ${oneLine(a.reason)}; roll back with \`${a.rollback}\``).join(' | ')}`;
   const configFile = path.relative(cwd, path.join(planningDir(cwd), 'config.json')).split(path.sep).join('/');
   return {
     applied,

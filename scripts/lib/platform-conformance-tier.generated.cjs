@@ -81,6 +81,7 @@ module.exports = {
   "tests/compact-content-4139.test.cjs",
   "tests/complete-milestone-release-map-routing.test.cjs",
   "tests/completion-ratio-scope-withholding.test.cjs",
+  "tests/config-advise-apply.test.cjs",
   "tests/config-defaults-runtime-exclusion.test.cjs",
   "tests/config-get-default.test.cjs",
   "tests/config-loader.test.cjs",
