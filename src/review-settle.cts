@@ -448,6 +448,7 @@ export function phaseReviewFiles(phaseDir: string): string[] {
   }
   return names
     // `<NN>-REVIEW.md` only: `05-EVAL-REVIEW.md` and `05-UI-REVIEW.md` are other reviews, not this one.
+    // phase-id-owner: a file-name filter (`<NN>-REVIEW.md`, nothing between the number and REVIEW), not phase-id parsing; the token is the owner's shape.
     .filter((n) => /^\d+[A-Z]?(?:\.\d+)*-REVIEW\.md$/.test(n))
     .sort()
     .map((n) => path.join(phaseDir, n));
