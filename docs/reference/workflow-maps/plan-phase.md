@@ -244,7 +244,7 @@ flowchart LR
 | 7 | `3. Validate Phase` | H2 |  |  |  | `plan-phase/steps/prd-express-gate.md`, `plan-phase/steps/adr-ingest-express-path.md` |
 | 8 | `prd-express-gate` | section | when: flag:--prd |  |  | `plan-phase/steps/prd-express-gate.md` |
 | 9 | `adr-ingest-express-path` | section | when: flag:--ingest |  |  | `plan-phase/steps/adr-ingest-express-path.md` |
-| 10 | `4. Load CONTEXT.md` | H2 |  |  |  |  |
+| 10 | `4. Load CONTEXT.md` | H2 |  |  |  | `plan-phase/steps/discuss-bypass.md` |
 | 11 | `4.5. Resolve AI-SPEC Artifact` | H2 |  |  |  |  |
 | 12 | `4.6. Context Drift Pre-Check (drift plan:pre gate)` | H2 |  |  | `plan:pre` |  |
 | 13 | `5. Handle Research` | H2 |  | `research_hook.ref.agent` | `plan:pre` | `plan-phase/steps/research-only-modifiers.md`, `plan-phase/steps/research-only-early-exit.md` |
@@ -276,7 +276,7 @@ flowchart LR
 | 39 | `12.5. Plan Bounce (Optional External Refinement)` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
 | 40 | `13. Requirements Coverage Gate` | H2 |  |  |  |  |
 | 41 | `13a. Decision Coverage Gate` | H2 |  |  |  |  |
-| 42 | `13b. Record Planning Completion in STATE.md` | H2 |  |  |  |  |
+| 42 | `13b. Record Planning Completion in STATE.md` | H2 |  |  |  | `plan-phase/steps/owner-questions.md` |
 | 43 | `13c. Annotate ROADMAP with Wave Dependencies and Cross-cutting Constraints` | H2 |  |  |  |  |
 | 44 | `13d. Commit Plans if commit_docs is true` | H2 |  |  |  |  |
 | 45 | `13e. Post-Planning Gap Analysis (plan:post capability gate dispatch)` | H2 |  |  | `plan:post` |  |

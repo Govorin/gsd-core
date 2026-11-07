@@ -112,6 +112,7 @@
  *   drift-guard authority                Resolve effective source-grounding authority
  *                                        (reads plan_review.source_grounding_authority + intel.enabled from config)
  *   drift-guard severity --status <S>    Classify a symbol verdict into { severity, hardBlock }
+ *   drift-guard queue --file <path>      Plan one source-grounding pass against its carry-over file (symbols on stdin)
  *     [--authority <A>]                  Status: VERIFIED|MISSING|AMBIGUOUS|UNCHECKABLE
  *                                        Authority: grep|intel|treesitter|lsp|scip (default: config-resolved)
  *   drift-guard phase-status [--phase N]     Compare STATE.md vs ROADMAP.md phase status
@@ -4751,8 +4752,44 @@ function dispatchOverlayCapabilityCommand({ command, args, cwd, raw, error, load
             return;
           }
 
+          if (subcommand === 'queue') {
+            // drift-guard queue --file <carry-over file> [--cap N]   (symbols to check, one per line, on stdin)
+            // The carrier for "over the cap, checked next pass": carried symbols first, then this pass's, the first
+            // `cap` are checked now, the remainder is written back (the file is removed when nothing remains).
+            const fileIdx = args.indexOf('--file');
+            const fileVal = fileIdx !== -1 ? args[fileIdx + 1] : undefined;
+            if (!fileVal || fileVal.startsWith('--')) {
+              error('drift-guard queue requires --file <carry-over file>', ERROR_REASON.SDK_UNKNOWN_COMMAND);
+              return;
+            }
+            const capIdx = args.indexOf('--cap');
+            const capRaw = capIdx !== -1 ? args[capIdx + 1] : undefined;
+            const { DEFAULT_GROUNDING_CAP, runGroundingQueue } = require('./lib/grounding-queue.cjs');
+            const cap = capRaw === undefined ? DEFAULT_GROUNDING_CAP : Number(capRaw);
+            if (!Number.isInteger(cap) || cap < 1) {
+              error('drift-guard queue --cap must be a positive integer', ERROR_REASON.SDK_UNKNOWN_COMMAND);
+              return;
+            }
+            const { assertWithinRoot, PathAcceptance } = require('./lib/security.cjs');
+            let file;
+            try {
+              file = assertWithinRoot(fileVal, cwd, '--file', PathAcceptance.AbsoluteInsideRoot);
+            } catch (e) {
+              error(e.message, ERROR_REASON.SDK_UNKNOWN_COMMAND);
+              return;
+            }
+            let wanted = [];
+            try {
+              wanted = require('fs').readFileSync(0, 'utf-8').split(/\r?\n/);
+            } catch {
+              wanted = []; // no stdin: a pass that wants nothing new still drains the carry-over
+            }
+            output(runGroundingQueue({ file, wanted, cap }), raw);
+            return;
+          }
+
           error(
-            `Unknown drift-guard subcommand: ${subcommand || '(none)'}. Available: authority, severity, phase-status`,
+            `Unknown drift-guard subcommand: ${subcommand || '(none)'}. Available: authority, severity, phase-status, queue`,
             ERROR_REASON.SDK_UNKNOWN_COMMAND,
           );
   }

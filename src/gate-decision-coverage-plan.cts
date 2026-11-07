@@ -19,7 +19,8 @@
 
 import { gateVerdict, gateUnreadable, isGateUsageFailure } from './gate-verdict.cjs';
 import type { GateResult } from './gate-verdict.cjs';
-import { statEvidence } from './gate-evidence.cjs';
+import { statEvidence, readTextEvidence } from './gate-evidence.cjs';
+import { escapeRegex } from './pattern.cjs';
 import { partitionPredicateArgs } from './gate-args.cjs';
 import { resolveContainedPath } from './gate-phase-context.cjs';
 import { isDecisionCoverageGateEnabled } from './gate-config.cjs';
@@ -54,6 +55,29 @@ function unreadableDecisionGate(readError: string): GateResult {
 /** The verdict when there is no CONTEXT.md: the legitimate green skip (authoritatively `none`, never `unreadable`). */
 function contextMissingSkip(): GateResult {
   return gateVerdict('skip', false, { passed: true, skipped: true, reason: 'CONTEXT.md missing', total: 0, covered: 0, uncovered: [], message: 'No CONTEXT.md - nothing to check.' });
+}
+
+/**
+ * A decision `discuss --auto` took by default is written with the label as the END of the decision's own
+ * bullet: `- **D-NN:** … [auto] (recommended default)` (modes/auto.md, write_context). Nobody confirmed it, so a
+ * plan that departs from it must not be blocked as if it contradicted the owner (plan-checker Dimension 7, I3).
+ *
+ * The label is read off the decision's definition line only, and only at its end. A journal line elsewhere that
+ * merely MENTIONS an id carries no authority over it, a label in the middle of the text is prose that happens to
+ * contain the words, and a continuation line is not the bullet: none of them may turn the owner's decision into an
+ * optional one.
+ */
+const AUTO_LABEL_AT_END_RE = /\[auto\]\s*\(recommended default\)\s*$/i;
+function autoDefaultIds(contextPath: string, decisions: readonly { id: string }[]): Set<string> {
+  const read = readTextEvidence(contextPath);
+  const lines = read.kind === 'found' ? read.value.split(/\r?\n/) : [];
+  const out = new Set<string>();
+  for (const d of decisions) {
+    const definition = new RegExp('^\\s*[-*]\\s+\\*\\*' + escapeRegex(d.id) + '(?![0-9A-Za-z-])');
+    const line = lines.find((l) => definition.test(l));
+    if (line !== undefined && AUTO_LABEL_AT_END_RE.test(line)) out.add(d.id);
+  }
+  return out;
 }
 
 export function evaluateDecisionCoveragePlan(input: { projectDir: string; args: readonly string[]; deps?: TrackerResolveDeps }): GateResult {
@@ -180,9 +204,12 @@ export function evaluateDecisionCoveragePlan(input: { projectDir: string; args: 
   if (tracker.kind === 'unreadable') return unreadableDecisionGate(`${tracker.span}: ${tracker.reason}`);
   const sections = planContents.value.map((c, i) => extractPlanDesignatedSections(c) + (tracker.value.bodies[i] ? '\n' + tracker.value.bodies[i] : ''));
   const uncovered: UncoveredItem[] = [];
+  const advisory: UncoveredItem[] = [];
+  const autoDefaults = autoDefaultIds(contextPath, decisions);
   let covered = 0;
   for (const decision of decisions) {
     if (sections.some((section) => decisionMentioned(section, decision))) covered++;
+    else if (autoDefaults.has(decision.id)) advisory.push({ id: decision.id, text: decision.text, category: decision.category });
     else uncovered.push({ id: decision.id, text: decision.text, category: decision.category });
   }
 
@@ -194,6 +221,9 @@ export function evaluateDecisionCoveragePlan(input: { projectDir: string; args: 
     total: decisions.length,
     covered,
     uncovered,
-    message: buildPlanMessage(uncovered),
+    ...(advisory.length > 0 ? { advisory } : {}),
+    message: (uncovered.length === 0 && advisory.length > 0 ? 'Every confirmed CONTEXT.md decision is covered by a plan.' : buildPlanMessage(uncovered)) + (advisory.length > 0
+      ? ` Not blocking: ${advisory.map((d) => d.id).join(', ')} ${advisory.length === 1 ? 'is' : 'are'} an unconfirmed [auto] default, so no plan has to cite ${advisory.length === 1 ? 'it' : 'them'}.`
+      : ''),
   });
 }

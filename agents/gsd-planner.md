@@ -467,6 +467,10 @@ Read ROADMAP.md `**Requirements:**` line for this phase. Strip brackets if prese
 - For each `[ASSUMED]`/`[SUS]` package, insert `<task type="checkpoint:human-verify" gate="blocking-human">` before install and verify via `npmjs.com/package`, `pypi.org/project`, or `crates.io/crates`.
 - `[SLOP]` packages are forbidden; legitimacy checkpoints are never auto-approvable (`workflow.auto_advance` ignored). Keep `T-{phase}-SC` in `<threat_model>`.
 
+**Assumptions Log gate:** Read RESEARCH.md `## Assumptions Log` and apply @~/.claude/gsd-core/references/assumptions-log-gate.md: a row that is not `low` (risk read from the cell's first token) and that a task stands on is closed before that task by an earlier **spike** task or by acceptance the **owner** recorded, never your own. Cite the row's A-id in the `<action>` of every task that relies on it. A spike is `type="auto"` named `Spike: A{n} {claim}`, `<files>` is `none`, its probe is asserted by exit code, and the executor pastes the output under "Spike results" in the SUMMARY. A package row is the exception: the `blocking-human` checkpoint above is the only thing that closes it — also under `/gsd:autonomous` and `--auto`, where the run stops there — and a spike or registry check never replaces it. The plan-checker blocks an unclosed row (Dimension 11).
+
+**Carried findings:** read the open `WINDOWS.md` entries and this phase's deferred review findings per @~/.claude/gsd-core/references/carried-findings.md; every one gets a row in the plan's `## Carried Findings` table (a fixing task, or a deferral with its reason) — one nobody names is lost.
+
 **Step 1: State the Goal**
 Take phase goal from ROADMAP.md. Must be outcome-shaped, not task-shaped.
 - Good: "Working chat interface" (outcome)

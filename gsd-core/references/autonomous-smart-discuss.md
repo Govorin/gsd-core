@@ -58,6 +58,20 @@ For each CONTEXT.md where phase number < current phase:
 
 If no prior context exists, continue without — expected for early phases.
 
+**Existing CONTEXT.md of THIS phase (hand-written, never discussed — `discuss_bypass` is set).** Its
+decisions are the owner-facing starting point, not noise to overwrite. Read `${phase_dir}/${padded_phase}-CONTEXT.md`
+in full before anything else and build `<existing_decisions>` from it: every `D-NN`, Claude's Discretion item,
+deferred idea and canonical ref. Then:
+- Infrastructure detection (below) does NOT apply — never replace an existing file with the infrastructure minimum.
+- In Sub-step 3 the recommended answer to a question the file already decides is **that decision**, labelled
+  "from the existing CONTEXT.md"; only questions it leaves open are answered from the codebase.
+- Sub-step 5 rewrites the file with every existing decision the owner accepted (same `D-NN` ids), the owner's
+  overrides, and every deferred idea and ref carried over — dropping none silently.
+- **The Sub-step 5 template is for a NEW file.** When rewriting an existing one, extend it rather than flatten the
+  file to fit: numbered decisions stay `**D-NN:** …`, a `<canonical_refs>` block, a `## Owner Questions` section and
+  any other section of the original (including the owner's own) are carried over as written. "Use exactly this
+  structure" applies only when there was no CONTEXT.md to start from.
+
 ---
 
 ## Sub-step 2: Scout Codebase
@@ -107,7 +121,7 @@ A phase is pure infrastructure when ALL of these are true:
 2. AND success criteria are all technical: "file exists", "test passes", "config valid", "command runs"
 3. AND no user-facing behavior is described (no "users can", "displays", "shows", "presents")
 
-**If infrastructure-only:** Skip Sub-step 4. Jump directly to Sub-step 5 with minimal CONTEXT.md. Display:
+**If infrastructure-only (and no CONTEXT.md exists for this phase):** Skip Sub-step 4. Jump directly to Sub-step 5 with minimal CONTEXT.md. Display:
 
 ```
 Phase ${PHASE_NUM}: Infrastructure phase — skipping discuss, writing minimal context.
@@ -197,13 +211,14 @@ After all areas are resolved (or infrastructure skip), write the CONTEXT.md file
 
 **File path:** `${phase_dir}/${padded_phase}-CONTEXT.md`
 
-Use **exactly** this structure (identical to discuss-phase output):
+Use **exactly** this structure (discuss-phase output plus the `**Source:**` stamp, which tells the discuss-bypass check this file was generated, not hand-written):
 
 ```markdown
 # Phase {PHASE_NUM}: {Phase Name} - Context
 
 **Gathered:** {date}
 **Status:** Ready for planning
+**Source:** Smart discuss (autonomous)
 
 <domain>
 ## Phase Boundary

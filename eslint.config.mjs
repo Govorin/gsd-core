@@ -565,6 +565,8 @@ export default tseslint.config(
       'gsd-core/bin/lib/arch-survey.cjs',
       'gsd-core/bin/lib/arch-command-router.cjs',
       'gsd-core/bin/lib/api-coverage-command-router.cjs',
+      'gsd-core/bin/lib/discuss-bypass.cjs',
+      'gsd-core/bin/lib/grounding-queue.cjs',
     ],
   },
 

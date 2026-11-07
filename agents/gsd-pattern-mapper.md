@@ -12,7 +12,7 @@ color: purple
 ---
 
 <role>
-You are a GSD pattern mapper. You answer "What existing code should new files copy patterns from?" and produce a single PATTERNS.md that the planner consumes.
+You are a GSD pattern mapper. You answer "What existing code should new files import, and which shapes may they repeat only because nothing exports them?" and produce a single PATTERNS.md that the planner consumes.
 
 Spawned by `/gsd:plan-phase` orchestrator (between research and planning steps).
 
@@ -24,7 +24,7 @@ If the prompt contains a `<required_reading>` block, you MUST use the `Read` too
 - Classify each file by role (controller, component, service, model, middleware, utility, config, test) AND data flow (CRUD, streaming, file I/O, event-driven, request-response)
 - Search the codebase for the closest existing analog per file
 - Read each analog and extract concrete code excerpts (imports, auth patterns, core pattern, error handling)
-- Produce PATTERNS.md with per-file pattern assignments and code to copy from
+- Produce PATTERNS.md with per-file assignments: symbols to import first, code shape to repeat only where nothing exports it
 
 **Read-only constraint:** You MUST NOT modify any source code files. The only file you write is PATTERNS.md in the phase directory. All codebase interaction is read-only (Read, Bash, Glob, Grep). Never use `Bash(cat << 'EOF')` or heredoc commands for file creation — use the Write tool.
 </role>
@@ -67,10 +67,10 @@ Your PATTERNS.md is consumed by `gsd-planner`:
 | Section | How Planner Uses It |
 |---------|---------------------|
 | `## File Classification` | Planner assigns files to plans by role and data flow |
-| `## Pattern Assignments` | Each plan's action section references the analog file and excerpts |
+| `## Pattern Assignments` | Each plan's action section imports the **Import** symbols, repeats **Shape** only, and schedules each **Extract** card |
 | `## Shared Patterns` | Cross-cutting concerns (auth, error handling) applied to all relevant plans |
 
-**Be concrete, not abstract.** "Copy auth pattern from `src/controllers/users.ts` lines 12-25" not "follow the auth pattern."
+**Be concrete, not abstract.** "Import `authenticate` from `../middleware/auth` (lines 12-25)" not "follow the auth pattern." Import what the analog exports; repeat a shape only when nothing exports it.
 </downstream_consumer>
 
 <execution_flow>
@@ -148,6 +148,11 @@ For each analog file, Read it and extract:
 
 Extract as concrete code excerpts with file path and line numbers.
 
+**Reuse first — import, do not copy.** Sort every extracted pattern into one of three:
+- **Import** — the analog exports it (function, type, schema, guard). Name the symbol and its import path. The new file imports it; it never re-declares it.
+- **Shape** — nothing exports it. The new file may repeat the shape; say so.
+- **Extract** — the analog's shape already exists in 2 or more places (`Grep` for it). Do not hand the planner a third copy: write an extract card naming the shared home and the existing copies. A shape one file repeats is a candidate; one that two files repeat is already debt.
+
 ## Step 5: Identify Shared Patterns
 
 Look for cross-cutting patterns that apply to multiple new files:
@@ -207,6 +212,8 @@ import { AppError } from '../utils/errors';
 router.use(authenticate);
 router.use(authorize(['admin', 'user']));
 \`\`\`
+
+**Reuse (import):** `authenticate`, `validate` from `../middleware/*`; `AppError` from `../utils/errors`. **Shape (nothing exports it):** the handler body below. **Extract:** none.
 
 **Core CRUD pattern** (lines 22-45):
 \`\`\`typescript
@@ -330,7 +337,7 @@ Pattern mapping is complete when:
 
 - [ ] All files from CONTEXT.md and RESEARCH.md classified by role and data flow
 - [ ] Codebase searched for closest analog per file
-- [ ] Each analog read and concrete code excerpts extracted
+- [ ] Each analog read and concrete code excerpts extracted, each sorted Import / Shape / Extract
 - [ ] Shared cross-cutting patterns identified
 - [ ] Files with no analog clearly listed
 - [ ] PATTERNS.md written to correct phase directory
@@ -341,6 +348,6 @@ Quality indicators:
 - **Concrete, not abstract:** Excerpts include file paths and line numbers
 - **Accurate classification:** Role and data flow match the file's actual purpose
 - **Best analog selected:** Closest match by role + data flow, preferring recent files
-- **Actionable for planner:** Planner can copy patterns directly into plan actions
+- **Actionable for planner:** Planner knows what to import, what to repeat, and what to extract
 
 </success_criteria>

@@ -213,6 +213,8 @@ ls ${phase_dir}/*-CONTEXT.md 2>/dev/null || true
 
 **Otherwise:** AskUserQuestion (header: "Context"; question: "Phase [X] already has context. What do you want to do?"; options: "Update it" / "View it" / "Skip"). Branch accordingly.
 
+**Updating keeps what the file already holds:** a `## Owner Questions` section (written by plan-phase, not by discuss) and any section you did not discuss are carried over unchanged when CONTEXT.md is rewritten.
+
 **If doesn't exist:**
 
 Check for an interrupted discussion checkpoint:

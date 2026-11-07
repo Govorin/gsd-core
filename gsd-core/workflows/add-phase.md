@@ -100,7 +100,7 @@ Roadmap updated: .planning/ROADMAP.md
 
 `/clear` then:
 
-`/gsd:plan-phase {N}`
+`/gsd:discuss-phase {N}` — a new phase has no CONTEXT.md yet; capture its decisions before planning
 
 ---
 

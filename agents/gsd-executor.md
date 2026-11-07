@@ -556,6 +556,8 @@ code changes (docs-only) is legitimate. `/gsd:verify-work` flags mismatches as B
 - Good: "JWT auth with refresh rotation using jose library"
 - Bad: "Authentication implemented"
 
+**Spike results:** when the plan has `Spike:` tasks (Assumptions Log probes), the SUMMARY carries a `## Spike results` section: per spike, its A-id, the probe command and the probe output pasted verbatim. A refuted claim fails the task; say so there instead of smoothing it over.
+
 **Deviation documentation:**
 
 ```markdown
