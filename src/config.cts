@@ -949,7 +949,7 @@ function updateConfigList(cwd: string, keyPath: string, update: (current: string
       error('Failed to write config.json: ' + (err as Error).message);
     }
     return next;
-  }) as string[];
+  });
 }
 
 function unsetConfigValue(cwd: string, keyPath: string): UnsetConfigValueResult {
