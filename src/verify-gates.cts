@@ -945,7 +945,86 @@ function resolveRoster(cwd: string): { ok: true; checks: GateCheck[] } | Refusal
   return { ok: true, checks: config.checks };
 }
 
+// ─── Lint command (CR-5) ─────────────────────────────────────────────────
+
+/** The roster check that names a project's lint command (the name `config-advise` gives a lint citation). */
+const LINT_CHECK_NAME = 'lint';
+
+const LINT_COMMAND_REASON = Object.freeze({
+  CONFIGURED: 'configured',
+  NO_LINT_CHECK: 'no_lint_check',
+  INVALID_CHECKS_CONFIG: 'invalid_checks_config',
+} as const);
+
+interface LintCommandResolution {
+  configured: boolean;
+  /** The command line exactly as configured; null unless `configured`. */
+  command: string | null;
+  reason: (typeof LINT_COMMAND_REASON)[keyof typeof LINT_COMMAND_REASON];
+  /** Why there is no command, and the fix; null when `configured`. */
+  message: string | null;
+}
+
+/**
+ * The project's lint command for the post-merge lint gate — read from `workflow.verify_gates.lint`,
+ * never guessed. A guessed lint (`npm run lint`, `eslint .`) lints what the project does not lint
+ * (gyl `apps/admin` sat outside the linter) or runs a different configuration than the owner's, so
+ * a project that names no lint check gets no lint gate and says so (`reason` + `message`), the way
+ * the build and test gates say "No build command detected".
+ */
+function resolveLintCommand(cwd: string): LintCommandResolution {
+  const config = readChecks(cwd);
+  if (!config.ok) {
+    return {
+      configured: false,
+      command: null,
+      reason: LINT_COMMAND_REASON.INVALID_CHECKS_CONFIG,
+      message: `workflow.verify_gates is set but cannot be read (${config.problems.join('; ')}) — repair it to run the lint gate`,
+    };
+  }
+  const lint = config.checks.find((check) => check.name === LINT_CHECK_NAME);
+  if (!lint) {
+    return {
+      configured: false,
+      command: null,
+      reason: LINT_COMMAND_REASON.NO_LINT_CHECK,
+      message:
+        `workflow.verify_gates has no "${LINT_CHECK_NAME}" check, so the lint gate has no command to run (a guessed one would lint ` +
+        `what the project does not) — add it: gsd_run query config-set workflow.verify_gates '{"${LINT_CHECK_NAME}":"<your lint command>", …}' ` +
+        'keeping the checks already there',
+    };
+  }
+  return { configured: true, command: lint.command, reason: LINT_COMMAND_REASON.CONFIGURED, message: null };
+}
+
+/**
+ * `gsd_run verify lint-command [--raw]` — read-only. JSON `{configured, command, reason, message}`;
+ * with `--raw` the command line alone (empty when there is none).
+ *
+ * Exit status follows the verdict through the one exit seam (`declareGateExit`, status mode):
+ *   0  a lint command is configured
+ *  66  no lint check is configured (NO_INPUT: ran, nothing in scope) — the workflow turns the empty
+ *      answer into a visible skip, never into a pass
+ *  69  workflow.verify_gates is set but cannot be read (UNAVAILABLE)
+ */
+function cmdVerifyLintCommand(cwd: string, raw: boolean): void {
+  const result = resolveLintCommand(cwd);
+  const payload = { ...result };
+  const verdict =
+    result.reason === LINT_COMMAND_REASON.CONFIGURED
+      ? gateVerdict('pass', false, payload)
+      : result.reason === LINT_COMMAND_REASON.NO_LINT_CHECK
+        ? gateVerdict('empty', false, payload)
+        : gateUnreadable(false, payload);
+  output(verdict.payload, raw, result.command ?? '');
+  declareGateExit(verdict, 'status');
+}
+
 export = {
+  cmdVerifyLintCommand,
+  resolveLintCommand,
+  LINT_CHECK_NAME,
+  LINT_COMMAND_REASON,
   cmdVerifyGates,
   runGates,
   classifyRun,

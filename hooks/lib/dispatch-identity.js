@@ -180,8 +180,84 @@ function parseDispatchIdentity(...texts) {
   return emptyResult();
 }
 
+// TC-2: one gsd-executor executes ONE plan. A dispatch that names two or more plans is a batch the
+// orchestrator invented outside execute-phase (asgard: plans 23-29 on one executor, 31/33/35 on
+// another — the executor skimmed the shared inputs for every plan after the first).
+//
+// A plan is named two ways, counted separately because they live in different namespaces (the
+// marker's plan_id is slugged `03-02-hardening`, a file is `03-02-PLAN.md`):
+//   - `[gsd:dispatch … plan="<id>"]` markers (every marker in the text, not just the first);
+//   - plan FILES: a path under `.planning/` ending `<something>-PLAN.md` whose name carries a digit.
+//     Prose that merely cites a plan file ("port the fixes from 03-01-PLAN.md") is not a path under
+//     `.planning/` and is not counted; nor are a bare `PLAN.md`, the glob `*-PLAN.md`, or a
+//     placeholder such as `{plan_file}`.
+// The dispatch names as many plans as the larger of the two counts. Callers pass the PROMPT only: a
+// `description` is free text (quick's "Execute: ${DESCRIPTION}", audit-fix quoting findings).
+// Plan files are found by a single linear pass over delimiter-split tokens, never by a regexp with an
+// unbounded prefix: a hook that runs on every executor dispatch must not go quadratic on a long token
+// ('a'.repeat(40000) took 2.6 s with a greedy prefix before the literal '.planning/'). The scanned
+// text and each token are bounded; a path longer than PLAN_TOKEN_MAX is not a plan path.
+const PLAN_TEXT_MAX = 1000000;
+const PLAN_TOKEN_MAX = 1024;
+const PLAN_BASENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*-PLAN\.md$/;
+const PLAN_TOKEN_DELIMS = new Set([' ', '\t', '\n', '\r', '\f', '\v', '"', "'", '`', '(', ')', '<', '>', '[', ']']);
+
+function planBasename(token) {
+  const at = token.indexOf('.planning/');
+  if (at < 0) return null;
+  let end = token.length;
+  while (end > 0 && '.,;:!?'.includes(token[end - 1])) end -= 1;
+  const path = token.slice(at + '.planning/'.length, end);
+  const name = path.slice(path.lastIndexOf('/') + 1);
+  return PLAN_BASENAME_RE.test(name) ? name : null;
+}
+
+function scanPlanFiles(text, into) {
+  const limit = Math.min(text.length, PLAN_TEXT_MAX);
+  let start = -1;
+  for (let i = 0; i <= limit; i += 1) {
+    const delim = i === limit || PLAN_TOKEN_DELIMS.has(text[i]) || /\s/.test(text[i]);
+    if (!delim) {
+      if (start < 0) start = i;
+      continue;
+    }
+    if (start >= 0 && i - start <= PLAN_TOKEN_MAX) {
+      const name = planBasename(text.slice(start, i));
+      if (name && /\d/.test(name)) into.add(name);
+    }
+    start = -1;
+  }
+}
+
+function collectDispatchPlans(...texts) {
+  const markerPlans = new Set();
+  const planFiles = new Set();
+  for (const text of texts) {
+    if (typeof text !== 'string' || text.length === 0) continue;
+    MARKER_RE.lastIndex = 0;
+    let marker;
+    while ((marker = MARKER_RE.exec(text)) !== null) {
+      MARKER_KV_RE.lastIndex = 0;
+      let kv;
+      while ((kv = MARKER_KV_RE.exec(marker[1] || '')) !== null) {
+        if (kv[1] === 'plan' && kv[2].length > 0) markerPlans.add(kv[2]);
+      }
+    }
+    scanPlanFiles(text, planFiles);
+  }
+  return { markerPlans: [...markerPlans], planFiles: [...planFiles] };
+}
+
+/** How many distinct plans this dispatch's text names (see `collectDispatchPlans`). */
+function countDispatchPlans(...texts) {
+  const { markerPlans, planFiles } = collectDispatchPlans(...texts);
+  return Math.max(markerPlans.length, planFiles.length);
+}
+
 module.exports = {
   DISPATCH_PHASE_TOKEN_SOURCE,
   renderDispatchIdentityMarker,
   parseDispatchIdentity,
+  collectDispatchPlans,
+  countDispatchPlans,
 };

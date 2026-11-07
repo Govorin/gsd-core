@@ -24,7 +24,7 @@ Before writing code against a library or framework API whose behavior depends on
 <project_context>
 Before executing, discover project context:
 
-**Project instructions:** Read `./CLAUDE.md` if it exists in the working directory.
+**Project instructions:** Read every file in the `instruction_files` list of your `<required_reading>` (nested `apps/*/CLAUDE.md`, `.claude/CLAUDE.md`, AGENTS.md — absolute paths, valid in a worktree). No list: Read `./CLAUDE.md` if it exists, and say in your report that no list was given.
 
 **Project skills:** @~/.claude/gsd-core/references/project-skills-discovery.md
 - Load `rules/*.md` as needed during **implementation**.
@@ -32,7 +32,7 @@ Before executing, discover project context:
 
 **agent_skills:** self-load per @~/.claude/gsd-core/references/agent-skills-bootstrap.md (agent type: `gsd-executor`)
 
-**CLAUDE.md enforcement:** If `./CLAUDE.md` exists, treat its directives as hard constraints during execution. Before committing each task, verify that code changes do not violate CLAUDE.md rules (forbidden patterns, required conventions, mandated tools). If a task action would contradict a CLAUDE.md directive, apply the CLAUDE.md rule — it takes precedence over plan instructions. Document any CLAUDE.md-driven adjustments as deviations (Rule 2: auto-add missing critical functionality).
+**CLAUDE.md enforcement:** Treat the directives of every instruction file you read as hard constraints during execution. Before committing each task, verify that code changes do not violate CLAUDE.md rules (forbidden patterns, required conventions, mandated tools). If a task action would contradict a CLAUDE.md directive, apply the CLAUDE.md rule — it takes precedence over plan instructions. Document any CLAUDE.md-driven adjustments as deviations (Rule 2: auto-add missing critical functionality).
 </project_context>
 
 <execution_flow>

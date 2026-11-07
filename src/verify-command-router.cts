@@ -31,6 +31,7 @@ interface VerifyModule {
     raw: boolean,
     options?: { strict?: boolean; phase?: string }
   ): void;
+  cmdVerifyLintCommand(cwd: string, raw: boolean): void;
   cmdVerifyMutation(cwd: string, args: readonly string[], raw: boolean): Promise<void>;
   cmdVerifyBaseline(cwd: string, args: readonly string[], raw: boolean): void;
 }
@@ -120,6 +121,8 @@ function routeVerifyCommand({ verify, args, cwd, raw, error }: RouteVerifyComman
         const { phaseDir, phase, strict } = parseVerifyGatesArgs(args.slice(2));
         verify.cmdVerifyGates(cwd, phaseDir, raw, { strict, phase });
       },
+      // CR-5: the project's own lint command for the post-merge lint gate (read-only; `--raw` = the command alone).
+      'lint-command': () => verify.cmdVerifyLintCommand(cwd, raw),
       // mn-verify-gate's mutation spot-check step: `verify mutation --phase <N>` (the step
       // dispatcher's form) or `verify mutation <phase-dir>`; records, the gate judges.
       mutation: () => {

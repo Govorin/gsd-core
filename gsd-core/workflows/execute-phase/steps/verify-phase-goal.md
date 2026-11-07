@@ -187,6 +187,18 @@ produced it. Present the error verbatim and stop — never read it as "no status
 Never silently proceed past a stale gate: if `STATUS` is still `stale` after the verifier ran,
 stop and present `$NEXT_ACTION` (#4623 covers what the digest hashes).
 
+**Lint debt (CR-5).** Waves whose post-merge lint gate was red are counted in the `wave-lint-red`
+handoff file. Print the line this prints and relay it verbatim in the phase report you present; it
+never blocks the phase and is empty when no wave was red (or in `verify-work`, with no handoff):
+
+```bash
+# gsd-handoff:begin wave-lint-report
+_GSD_HANDOFF="$( { git rev-parse --absolute-git-dir 2>/dev/null || echo "${TMPDIR:-/tmp}/gsd-$(pwd | cksum | cut -d' ' -f1)"; } )/gsd-handoff"
+LINT_RED=$(wc -l < "$_GSD_HANDOFF/wave-lint-red" 2>/dev/null | tr -d ' ' || true); LINT_RED=${LINT_RED:-0}
+if [ "$LINT_RED" -gt 0 ]; then echo "lint: red (${LINT_RED} waves)"; fi
+# gsd-handoff:end wave-lint-report
+```
+
 Otherwise return to the including step with `STATUS`, `ROUTE`, `NEXT_ACTION` and `NEXT_COMMAND`
 set.
 </step>

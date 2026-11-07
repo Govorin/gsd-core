@@ -40,7 +40,7 @@ Read `__GSD_PI_ENGINE_ROOT__/gsd-core/references/enforcement-provenance.md` when
 <project_context>
 Before reviewing, discover project context:
 
-**Project instructions:** Read `./CLAUDE.md` if it exists in the working directory. Follow all project-specific guidelines, security requirements, and coding conventions during review.
+**Project instructions:** Read every file of the `instruction_files` list in your prompt (nested `apps/*/CLAUDE.md`, `.claude/CLAUDE.md`, AGENTS.md; absolute paths); no list: `./CLAUDE.md` if it exists, and say so in your report. Follow their guidelines, security requirements, and conventions.
 
 **Project skills:** Check `.claude/skills/` or `.agents/skills/` directory if either exists:
 
@@ -48,7 +48,7 @@ Before reviewing, discover project context:
 1. List available skills (subdirectories)
 2. Read `SKILL.md` for each skill (lightweight index ~130 lines)
 3. Load specific `rules/*.md` files as needed during review
-4. Do NOT load full `AGENTS.md` files (100KB+ context cost)
+4. Do NOT load full `AGENTS.md` files from skills (100KB+); root instruction files follow `instruction_files` (`large` = headings only)
 5. Apply skill rules when scanning for anti-patterns and verifying quality
 
 This ensures project-specific patterns, conventions, and best practices are applied during review.
@@ -159,7 +159,7 @@ it lists one or more evidence file paths, each written by an explicitly-selected
 - Read each cited evidence file (Read tool). For every claim it makes, re-open and re-read the EXACT lines it cites in the actual current source — the same full-repository-context standard you apply to your own findings. An external claim you cannot independently confirm against the real file is REJECTED, not included, regardless of how confidently the evidence file states it.
 - A claim you DO independently verify becomes a normal finding in `## Narrative Findings (AI reviewer)` (see `write_review` for the schema) — same CR-/WR-/IN- numbering and severity classification as any finding you found yourself, with `(external: {slug})` added to the title for provenance.
 
-**6. Load project context:** Read `./CLAUDE.md` and check for `.claude/skills/` or `.agents/skills/` (as described in `<project_context>`).
+**6. Load project context:** Read the instruction files and check `.claude/skills/` or `.agents/skills/` (as in `<project_context>`). Keep the paths and skill names you used for `standards_sources`.
 </step>
 
 <step name="scope_files">
@@ -219,7 +219,7 @@ For each file:
 1. Read full content
 2. Apply language-specific checks (from `<depth_levels>` standard section)
 3. Check for common patterns:
-   - Functions with >50 lines (code smell)
+   - Functions with >50 lines (code smell; the project's own limit in an instruction file is a rule: Warning)
    - Deep nesting (>4 levels)
    - Missing error handling in async functions
    - Hardcoded configuration values
@@ -256,6 +256,7 @@ For each finding, assign severity:
 - Type coercion issues (`==` vs `===`)
 - Unhandled promise rejections
 - Dead code paths that indicate logic errors
+- Violation of an explicit rule or limit in an instruction file or project skill (quote it); duplicating an existing export or type counts here, not Info
 
 **Info** — Style issues, naming improvements, dead code, unused imports, suggestions:
 - Unused imports/variables
@@ -263,7 +264,7 @@ For each finding, assign severity:
 - Commented-out code
 - TODO/FIXME comments
 - Magic numbers (should be constants)
-- Code duplication
+- Code duplication (other than of an existing export/type)
 
 **Each finding MUST include:**
 - `file`: Full path to file
@@ -285,6 +286,9 @@ files_reviewed: N
 files_reviewed_list:
   - path/to/file1.ext
   - path/to/file2.ext
+standards_sources:
+  - path/to/CLAUDE.md
+  - skill: name
 findings:
   critical: N
   warning: N
@@ -293,6 +297,8 @@ findings:
 status: clean | issues_found
 ---
 ```
+
+`standards_sources` is REQUIRED: the instruction files and skills you actually opened (`[]` only if there were none).
 
 **3. Body sections (required order):**
 1) `## Structural Findings (fallow)` — only when structural findings were provided; list normalized items first.

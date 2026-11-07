@@ -98,7 +98,7 @@ if [[ "$INIT" == @file:* ]]; then INIT=$(cat "${INIT#@file:}"); fi
 AGENT_SKILLS=$(gsd_run query agent-skills gsd-executor ${GSD_WS:+--ws=${GSD_WS##* }})
 ```
 
-Parse JSON for: `executor_model`, `verifier_model`, `commit_docs`, `parallelization`, `branching_strategy`, `branch_name`, `phase_found`, `phase_dir`, `phase_number`, `padded_phase`, `phase_name`, `phase_slug`, `plans`, `incomplete_plans`, `plan_count`, `incomplete_count`, `state_exists`, `roadmap_exists`, `phase_req_ids`, `response_language`, `requirements_path`, `section_manifest`, `threat_id_duplicate_count`, `gsd_tools_cmd` (ADR-5211: fills every `{GSD_TOOLS_CMD}` in executor prompts and inlined files; null → halt).
+Parse JSON for: `executor_model`, `verifier_model`, `commit_docs`, `parallelization`, `branching_strategy`, `branch_name`, `phase_found`, `phase_dir`, `phase_number`, `padded_phase`, `phase_name`, `phase_slug`, `plans`, `incomplete_plans`, `plan_count`, `incomplete_count`, `state_exists`, `roadmap_exists`, `phase_req_ids`, `response_language`, `requirements_path`, `instruction_files_block`, `section_manifest`, `threat_id_duplicate_count`, `gsd_tools_cmd` (ADR-5211: fills every `{GSD_TOOLS_CMD}` in executor prompts and inlined files; null → halt).
 
 **Threat-ID gate (#4683):** if `threat_id_duplicate_count` is non-zero, read and execute `execute-phase/steps/threat-id-gate.md` BEFORE any dispatch — it is a hard stop (the full duplicate list is in `threat_id_duplicates`).
 
@@ -113,7 +113,7 @@ Reset the wave-failure tally (#4915). Fenced `bash` blocks are separate shells, 
 ```bash
 # gsd-handoff:begin wave-failure-reset
 _GSD_HANDOFF="$( { git rev-parse --absolute-git-dir 2>/dev/null || echo "${TMPDIR:-/tmp}/gsd-$(pwd | cksum | cut -d' ' -f1)"; } )/gsd-handoff"; mkdir -p "$_GSD_HANDOFF"
-: > "$_GSD_HANDOFF/wave-failures"
+: > "$_GSD_HANDOFF/wave-failures"; : > "$_GSD_HANDOFF/wave-lint-red"
 # gsd-handoff:end wave-failure-reset
 ```
 
@@ -773,7 +773,7 @@ increases monotonically across waves. `{status}` is `complete` (success),
        - ${PROJECT_ROOT}/${phase_dir}/*-RESEARCH.md (Technical research — pitfalls and patterns to follow)
        - ${PROJECT_ROOT}/${prior_wave_summaries} (SUMMARY.md files from earlier waves in this phase — what was already built)
        ` : ''}
-       - ${PROJECT_ROOT}/CLAUDE.md (Project instructions, if exists — follow project-specific guidelines and coding conventions)
+       ${instruction_files_block}
        - ${PROJECT_ROOT}/.claude/skills/ or ${PROJECT_ROOT}/.agents/skills/ (Project skills, if either exists — list skills, read SKILL.md for each, follow relevant rules during implementation)
        </required_reading>
 
@@ -968,7 +968,7 @@ increases monotonically across waves. `{status}` is `complete` (success),
 5.6. **Post-merge build & test gate:**
 
    After merging all worktrees in a wave (parallel mode), or after the last plan completes
-   (serial mode), run a build and then the project's test suite to catch cross-plan
+   (serial mode), run a build, the project's test suite, and its configured lint to catch cross-plan
    integration issues that individual worktree self-checks cannot detect (e.g., conflicting
    type definitions, removed exports, import changes, link errors).
 

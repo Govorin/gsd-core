@@ -2300,6 +2300,9 @@ describe('regressions: workflows forward the started workstream to agent-skills 
     'list-workspaces.md',
     'new-workspace.md',
     'remove-workspace.md',
+    // audit-fix has no --ws argument: its one init call (init.code-review, for the instruction-file
+    // block of the executor it spawns) reads project-root config, which is workstream-independent.
+    'audit-fix.md',
   ]);
 
   const CALL_RE = /\bgsd_run query (?:agent-skills [A-Za-z0-9-]+|init\.[A-Za-z0-9-]+)(?![A-Za-z0-9-])/;

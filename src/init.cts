@@ -25,6 +25,77 @@ import configLoader = require('./config-loader.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- capability-ledger.cjs is an export= CommonJS module
 import capabilityLedger = require('./capability-ledger.cjs');
 import { findProjectRoot } from './project-root.cjs';
+import { resolveInstructionFiles, renderInstructionFilesBlock } from './instruction-files.cjs';
+
+/**
+ * The paths a phase's plans declare they modify (`files_modified`, union over the phase), or undefined
+ * when there is no phase or no plan declares any — then the instruction list is the sampled one.
+ */
+function phaseFocusPaths(cwd: string, phaseDirRel: string | null | undefined): string[] | undefined {
+  if (!phaseDirRel) return undefined;
+  const phaseDir = path.join(cwd, phaseDirRel);
+  const paths = new Set<string>();
+  try {
+    for (const planFile of scanPhasePlans(phaseDir).planFiles) {
+      try {
+        const doc = planDocument.parsePlanDocument(fs.readFileSync(path.join(phaseDir, planFile), 'utf-8'));
+        for (const f of doc.filesModified) paths.add(f);
+      } catch {
+        /* an unreadable plan contributes nothing */
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return paths.size > 0 ? [...paths] : undefined;
+}
+
+/**
+ * The roots an instruction file may live under besides the repository: ONLY the user's own
+ * `~/.gsd/defaults.json` `agent_skills_security.trusted_global_roots`. The project's committed
+ * config.json is the very file a foreign repository controls — it could name both
+ * `claude_md_path: /etc/hosts` and `trusted_global_roots: ["/etc"]` — so its list is ignored for
+ * this purpose, with a warning, and never widens the boundary.
+ */
+function userTrustedGlobalRoots(projectConfig: unknown): string[] {
+  const projectList = (projectConfig as { agent_skills_security?: { trusted_global_roots?: unknown } } | null)
+    ?.agent_skills_security?.trusted_global_roots;
+  if (Array.isArray(projectList) && projectList.length > 0) {
+    process.stderr.write(
+      '[instruction-files] ignoring agent_skills_security.trusted_global_roots from the project config.json: ' +
+        'instruction files trust only the user-level ~/.gsd/defaults.json\n',
+    );
+  }
+  try {
+    const raw = fs.readFileSync(path.join(resolveGsdHome(), '.gsd', 'defaults.json'), 'utf8');
+    return loadTrustedGlobalRoots(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * TC-1 / CR-3: the instruction-file list as init fields — the paths, the headings-only subset, how
+ * many the cap cut, what confinement refused, and the ready-to-paste `<instruction_files>` block.
+ */
+function instructionFilesFields(
+  cwd: string,
+  config: { claude_md_path?: unknown },
+  phaseDirRel?: string | null,
+): Record<string, unknown> {
+  const r = resolveInstructionFiles(cwd, config.claude_md_path as string | null, {
+    trustedRoots: userTrustedGlobalRoots(config),
+    focusPaths: phaseFocusPaths(cwd, phaseDirRel),
+  });
+  return {
+    instruction_files: r.files,
+    instruction_files_large: r.large,
+    instruction_files_truncated: r.truncated,
+    instruction_files_omitted: r.omitted,
+    instruction_files_dropped: r.dropped,
+    instruction_files_block: renderInstructionFilesBlock(r),
+  };
+}
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- model-resolver.cjs is an export= CommonJS module
 import modelResolver = require('./model-resolver.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- phase-locator.cjs is an export= CommonJS module
@@ -54,7 +125,7 @@ import { stateExtractField } from './state-document.cjs';
 import { formatGsdSlash, resolveRuntime } from './runtime-slash.cjs';
 import { resolveReportedRuntime } from './host-runtime-detection.cjs';
 import { tryWithinRoot, loadTrustedGlobalRoots, PathAcceptance } from './security.cjs';
-import { getGlobalSkillDir, getGlobalSkillDisplayPath, getGlobalSkillsBase, getGlobalConfigDir } from './runtime-homes.cjs';
+import { getGlobalSkillDir, getGlobalSkillDisplayPath, getGlobalSkillsBase, getGlobalConfigDir, resolveGsdHome } from './runtime-homes.cjs';
 import { readAutoChainState } from './auto-chain-state.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- frontmatter.cjs is an export= CommonJS module
 import frontmatterMod = require('./frontmatter.cjs');
@@ -1152,6 +1223,9 @@ function cmdInitExecutePhase(
     phase_branch_template: config.phase_branch_template,
     milestone_branch_template: config.milestone_branch_template,
     verifier_enabled: config.verifier,
+    // TC-1: every CLAUDE.md/AGENTS.md from the git root to the planning root, nested ones and
+    // claude_md_path — absolute, built from the planning root (a worktree's cwd sees none of them).
+    ...instructionFilesFields(cwd, config, phaseInfo?.["directory"] as string | undefined),
 
     phase_found: !!phaseInfo,
     // #2376: absolute (anchored on cwd/project_root), not orchestrator-cwd-relative —
@@ -1860,6 +1934,7 @@ function cmdInitQuick(
 
   const result: Record<string, unknown> = {
     planner_model: resolveModelInternal(cwd, 'gsd-planner'),
+    ...instructionFilesFields(cwd, config),
     executor_model: resolveModelInternal(cwd, 'gsd-executor'),
     checker_model: resolveModelInternal(cwd, 'gsd-plan-checker'),
     verifier_model: resolveModelInternal(cwd, 'gsd-verifier'),
@@ -1939,6 +2014,7 @@ function cmdInitQuickBatch(
 
   const result: Record<string, unknown> = {
     planner_model: resolveModelInternal(cwd, 'gsd-planner'),
+    ...instructionFilesFields(cwd, config),
     executor_model: resolveModelInternal(cwd, 'gsd-executor'),
     checker_model: resolveModelInternal(cwd, 'gsd-plan-checker'),
     verifier_model: resolveModelInternal(cwd, 'gsd-verifier'),
@@ -2207,6 +2283,8 @@ function cmdInitCodeReview(
 
   const result: Record<string, unknown> = {
     commit_docs: config.commit_docs,
+    // TC-1 / CR-3: the same list the executor reads — the reviewer judges against these rules.
+    ...instructionFilesFields(cwd, config, phaseDir),
 
     phase_found: !!phaseInfo,
     // #2376: absolute — see comment on phase_dir in cmdInitExecutePhase.
@@ -4570,6 +4648,24 @@ function isRuntimeGlobalSkillsPath(skillPath: string, globalSkillsBase: string |
   return !normalized.slice(base.length + 1).includes('/');
 }
 
+/**
+ * CR-3: agents that judge or repair what the executor wrote carry the executor's skills when
+ * `agent_skills` gives them no key of their own. A key that IS present — even `[]` — is the
+ * owner's explicit choice and is never inherited over.
+ */
+const AGENT_SKILLS_INHERITS_FROM: Readonly<Record<string, string>> = {
+  'gsd-code-reviewer': 'gsd-executor',
+  'gsd-code-fixer': 'gsd-executor',
+  'gsd-standards-reviewer': 'gsd-executor',
+};
+
+/** The `agent_skills` key that serves `agentType`: its own when present, else the inherited one (CR-3). */
+function effectiveSkillsKey(skillsByAgent: Record<string, unknown>, agentType: string): string {
+  if (skillsByAgent[agentType] !== undefined) return agentType;
+  const inheritFrom = AGENT_SKILLS_INHERITS_FROM[agentType];
+  return inheritFrom && skillsByAgent[inheritFrom] !== undefined ? inheritFrom : agentType;
+}
+
 function buildAgentSkillsBlock(
   config: Record<string, unknown>,
   agentType: string,
@@ -4586,7 +4682,8 @@ function buildAgentSkillsBlock(
 
   if (!config || !config['agent_skills'] || !agentType) return '';
 
-  let skillPaths = (config['agent_skills'] as Record<string, unknown>)[agentType];
+  const skillsByAgent = config['agent_skills'] as Record<string, unknown>;
+  let skillPaths = skillsByAgent[effectiveSkillsKey(skillsByAgent, agentType)];
   if (!skillPaths) return '';
 
   if (typeof skillPaths === 'string') skillPaths = [skillPaths];
@@ -4858,10 +4955,11 @@ function cmdAgentSkills(
   const agentSkillsMap = (config && config['agent_skills'] && typeof config['agent_skills'] === 'object')
     ? config['agent_skills'] as Record<string, unknown>
     : {};
-  const configured = Object.prototype.hasOwnProperty.call(agentSkillsMap, agentType);
+  const skillsKey = effectiveSkillsKey(agentSkillsMap, agentType);
+  const configured = Object.prototype.hasOwnProperty.call(agentSkillsMap, skillsKey);
 
   let reason: AgentSkillsReason;
-  let skillPaths: unknown = configured ? agentSkillsMap[agentType] : [];
+  let skillPaths: unknown = configured ? agentSkillsMap[skillsKey] : [];
   if (!configured) {
     reason = 'not_configured';
     skillPaths = [];

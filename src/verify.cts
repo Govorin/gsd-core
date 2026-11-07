@@ -2500,6 +2500,7 @@ export = {
   // the only verify subcommand that WRITES, and mixing a recorder into a file
   // of reporters is how a reporter grows a side effect nobody expects.
   cmdVerifyGates: verifyGates.cmdVerifyGates,
+  cmdVerifyLintCommand: verifyGates.cmdVerifyLintCommand,
   cmdVerifyMutation: verifyMutation.cmdVerifyMutation,
   cmdVerifyBaseline: verifyBaseline.cmdVerifyBaseline,
   cmdStampCodebaseMap,

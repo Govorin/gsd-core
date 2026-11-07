@@ -73,6 +73,7 @@ const path = require('path');
 const os = require('os');
 const { readSentinel, VALID_ISOLATION, extractDispatchIdentifiers, sentinelAppliesToDispatch, agedNoneGovernsDispatch, buildSentinelDiscard } = require('./lib/isolation-sentinel.js');
 const { REASON_CODE, describeSentinelDiscard } = require('./lib/isolation-deny-reason.js');
+const { countDispatchPlans } = require('./lib/dispatch-identity.js');
 const { HOOK_ON_CRASH, allow, deny, crash } = require('./lib/hook-exit.js');
 
 // Required at module top, alongside the other ./lib requires — NOT behind
@@ -534,6 +535,22 @@ function evaluateDispatch(data, { clock = Date } = {}) {
   const state = resolveIsolationState(cwd, { clock, dispatchIds });
 
   if (!state.gsdProject) return { action: 'allow' };
+
+  // TC-2: one gsd-executor executes one plan. Independent of isolation mode and checked before the
+  // isolation verdict, so a batched dispatch is refused even where isolation would allow it.
+  const namedPlans = countDispatchPlans(toolInput.prompt); // prompt only: a description is free text that may quote plans
+  if (namedPlans >= 2) {
+    return {
+      action: 'block',
+      reason:
+        `Agent isolation guard: this Agent() dispatch for subagent_type="${subagentType}" names ${namedPlans} plans. ` +
+        `One executor executes ONE plan — a batched executor skims the shared inputs for every plan after ` +
+        `the first. Dispatch one Agent() per plan (gsd-core/workflows/execute-phase.md, one ` +
+        `[gsd:dispatch phase="…" plan="…"] marker each).`,
+      reasonCode: REASON_CODE.MULTIPLE_PLANS,
+      sentinelDiscarded: null,
+    };
+  }
 
   if (state.error) {
     // #3582: a missing/unbuildable compiled runtime library (RuntimeBuildError,

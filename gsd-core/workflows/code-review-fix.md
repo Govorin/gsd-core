@@ -42,6 +42,8 @@ if [ -z "$REVIEW_OVERRIDE" ]; then
   INIT=$(gsd_run query init.phase-op ${GSD_WS:+--ws=${GSD_WS##* }} "${PHASE_ARG}")
   if [[ "$INIT" == @file:* ]]; then INIT=$(cat "${INIT#@file:}"); fi
 fi
+# TC-1 / CR-3: the project instruction files for the fixer and the re-review (init.code-review needs no phase).
+INSTRUCTION_FILES_BLOCK=$(gsd_run query init.code-review ${GSD_WS:+--ws=${GSD_WS##* }} 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{if(s.startsWith("@file:"))s=require("fs").readFileSync(s.slice(6).trim(),"utf8");process.stdout.write(JSON.parse(s).instruction_files_block||"")}catch{}})')
 AGENT_SKILLS_FIXER=$(gsd_run query agent-skills gsd-code-fixer ${GSD_WS:+--ws=${GSD_WS##* }})
 AGENT_SKILLS_REVIEWER=$(gsd_run query agent-skills gsd-code-reviewer ${GSD_WS:+--ws=${GSD_WS##* }})
 # #2072: resolve the routed models so model_overrides / models.<phaseType> are honored
@@ -263,6 +265,7 @@ iteration: 1
 </config>
 
 Read REVIEW.md findings, apply fixes, commit each atomically, write REVIEW-FIX.md. Do NOT commit REVIEW-FIX.md (orchestrator handles that).
+${INSTRUCTION_FILES_BLOCK}
 ${AGENT_SKILLS_FIXER}")
 ```
 
@@ -346,6 +349,7 @@ ${FILES_CONFIG}
 
 Re-review the phase at ${REVIEW_DEPTH} depth. Write findings to ${REVIEW_PATH}.
 Do NOT commit the output — the orchestrator handles that.
+${INSTRUCTION_FILES_BLOCK}
 ${AGENT_SKILLS_REVIEWER}")
     # ORCHESTRATOR RULE — CODEX RUNTIME: After calling Agent() above, stop working on this task immediately. Do not read more files, edit code, or run tests related to this task while the subagent is active. Wait for the subagent to return its result before proceeding.
     
@@ -387,6 +391,7 @@ iteration: ${ITERATION}
 </config>
 
 Read REVIEW.md findings, apply fixes, commit each atomically, write REVIEW-FIX.md (overwrite previous). Do NOT commit REVIEW-FIX.md.
+${INSTRUCTION_FILES_BLOCK}
 ${AGENT_SKILLS_FIXER}")
     # ORCHESTRATOR RULE — CODEX RUNTIME: After calling Agent() above, stop working on this task immediately. Do not read more files, edit code, or run tests related to this task while the subagent is active. Wait for the subagent to return its result before proceeding.
     

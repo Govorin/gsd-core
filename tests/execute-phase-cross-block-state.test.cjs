@@ -77,6 +77,8 @@ describe('#4915: WAVE_FAILURE_COUNT accumulates across separately dispatched blo
   test('the build gate and the test gate each record a failure; step 5.8 reads 2, not 1', () => {
     reset();
     const records = snippets(FILES.postMerge, 'wave-failure-record');
+    // The lint gate (CR-5, Step C) deliberately records nothing here: a lint-red wave is not a
+    // compounding TEST failure for the step 5.8 escalation (post-merge-lint-gate.test.cjs pins it).
     assert.equal(records.length, 2, 'the build gate and the test gate each record');
     for (const record of records) runBlock(record); // two independent shells
     assert.equal(read(), 'WAVE_FAILURE_COUNT=2');
