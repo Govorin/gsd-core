@@ -138,8 +138,9 @@ describe('the severity mapping in the reference agrees with the drift-guard seam
 });
 
 describe('plan-phase hands the declared artifacts to the pass', () => {
-  test('the "Artifacts this phase produces" bullet names Dimension 13 as its reader', () => {
-    assert.match(PLAN_PHASE, /The source-grounding pass \(plan-checker Dimension 13\) reads this section/);
+  test('the "Artifacts this phase produces" bullet names the source-grounding pass as its reader', () => {
+    // The bullet is protected compact content (partition guard, check 4): its wording stays as shipped.
+    assert.match(PLAN_PHASE, /source-grounding pass reads this section to exclude newly-created symbols/);
   });
 
   test('plan-phase step 10 still spawns the checker that runs the pass', () => {
