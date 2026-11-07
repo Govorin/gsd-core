@@ -98,8 +98,17 @@ function isWorkstreamForwardingSweepLine(sign, body, addedBodies, removedBodies)
 // those markers, or a removed line whose replacement only appends one, is that sweep -- not
 // quick-batch phase work. Any OTHER line still trips this row.
 const GUARD_VERB_SWEEP = /gsd_tools_cmd|GSD_TOOLS_CMD|gsd_tools_launcher|worktree_branch_check|worktree-branch-check\.md|EXPECTED_BASE/;
+// TC-1 / CR-3 instruction-file sweep: every executor/reviewer spawn replaces its single-CLAUDE.md
+// line (or init-extraction list entry) with the one `instruction_files_block` substitution. It
+// touches ordinary quick and quick-batch alike, mechanically — not quick-batch phase work. The
+// removed side is the exact old CLAUDE.md line, the added side names the block; nothing else.
+const INSTRUCTION_BLOCK_SWEEP = /instruction_files_block|INSTRUCTION_FILES_BLOCK/;
+const OLD_CLAUDE_MD_LINE = /^(?:- |- {0,3}-? ?)?\.\/CLAUDE\.md or \.\/\.claude\/CLAUDE\.md\b/;
 function isGuardVerbSweepLine(sign, body, addedBodies) {
   if (GUARD_VERB_SWEEP.test(body)) return true;
+  if (INSTRUCTION_BLOCK_SWEEP.test(body)) return true;
+  if (sign === '-' && OLD_CLAUDE_MD_LINE.test(body)) return true;
+  if (sign === '-' && [...addedBodies].some((a) => INSTRUCTION_BLOCK_SWEEP.test(a) && a.startsWith(body.slice(0, 40)))) return true;
   if (sign !== '-') return false;
   const stem = body.replace(/\.$/, '');
   return [...addedBodies].some((a) => a.startsWith(stem) && GUARD_VERB_SWEEP.test(a.slice(stem.length)));
