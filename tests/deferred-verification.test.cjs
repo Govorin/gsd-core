@@ -73,7 +73,7 @@ describe('phase complete --defer-human', () => {
     const state = fs.readFileSync(f.state, 'utf-8');
     assert.match(state, /\*\*Current Phase:\*\* 02/);
     assert.match(state, /## Deferred Verification/);
-    assert.match(state, /\| 1 \| verification_deferred_human \| \/gsd:verify-work 1 \| device check left for the owner \|/);
+    assert.match(state, /\| 1 \| verification_deferred_human \| \/gsd-verify-work 1 \| device check left for the owner \|/);
 
     assert.equal(fs.readFileSync(f.report, 'utf-8'), reportBefore, 'the report is not rewritten');
     const status = JSON.parse(runGsdTools(['verification', 'status', path.dirname(f.report)], tmpDir).output);
@@ -150,14 +150,14 @@ describe('recordDeferredVerification', () => {
 
   test('creates the section at the end of a STATE.md that has none', () => {
     const out = recordDeferredVerification('# State\n\n**Status:** x\n', entry('3', 'device'));
-    assert.match(out, /\n## Deferred Verification\n\n\| Phase \| State \| Resume \| Reason \|\n\|-------\|-------\|--------\|--------\|\n\| 3 \| verification_deferred_human \| \/gsd:verify-work 3 \| device \|\n$/);
+    assert.match(out, /\n## Deferred Verification\n\n\| Phase \| State \| Resume \| Reason \|\n\|-------\|-------\|--------\|--------\|\n\| 3 \| verification_deferred_human \| \/gsd-verify-work 3 \| device \|\n$/);
   });
 
   test('migrates the three-column table autonomous used to write, keeping its rows', () => {
     const old = '# State\n\n## Deferred Verification\n\n| Phase | State | Resume |\n|-------|-------|--------|\n| 2 | verification_deferred_human | /gsd:verify-work 2 |\n\n## Next\n';
     const out = recordDeferredVerification(old, entry('3', 'device'));
     assert.match(out, /\| 2 \| verification_deferred_human \| \/gsd:verify-work 2 \| — \|/);
-    assert.match(out, /\| 3 \| verification_deferred_human \| \/gsd:verify-work 3 \| device \|/);
+    assert.match(out, /\| 3 \| verification_deferred_human \| \/gsd-verify-work 3 \| device \|/);
     assert.match(out, /\n## Next\n$/, 'the section after the table is untouched');
   });
 

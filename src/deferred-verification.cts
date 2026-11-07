@@ -84,7 +84,7 @@ function recordDeferredVerification(
   const row: DeferredVerificationRow = {
     phase: entry.phase,
     state: entry.state ?? DEFERRED_HUMAN_STATE,
-    resume: entry.resume ?? `/gsd:verify-work ${entry.phase}`,
+    resume: entry.resume ?? `/gsd-verify-work ${entry.phase}`,
     reason: entry.reason,
   };
   const section = collectSection(stateContent, (h: HeadingToken) => h.text.trim() === DEFERRED_SECTION_HEADING);
