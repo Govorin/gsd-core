@@ -69,13 +69,20 @@ describe('the register read the reference instructs is the real CLI surface', ()
     assert.equal(body.ledger.entries[0].milestone, body.current_milestone);
   });
 
-  test('stamp and report share one resolver, also under GSD_WORKSTREAM (WR-R2)', () => {
-    fs.writeFileSync(path.join(tmpDir, '.planning', 'STATE.md'), '---\nmilestone: v3.1\n---\n# State\n');
+  test('stamp and report share one resolver, also under GSD_WORKSTREAM (WR-R2)', (t) => {
+    // The ledger is per workstream, so is its STATE.md: the milestone is read from the workstream's own directory.
+    const wsDir = path.join(tmpDir, '.planning', 'workstreams', 'alpha');
+    fs.mkdirSync(wsDir, { recursive: true });
+    fs.writeFileSync(path.join(wsDir, 'STATE.md'), '---\nmilestone: v3.1\n---\n# State\n');
+    const priorWorkstream = process.env.GSD_WORKSTREAM;
+    process.env.GSD_WORKSTREAM = 'alpha';
+    t.after(() => { if (priorWorkstream === undefined) delete process.env.GSD_WORKSTREAM; else process.env.GSD_WORKSTREAM = priorWorkstream; });
     const env = { GSD_WORKSTREAM: 'alpha' };
     const added = runGsdTools(['windows', 'append', '--kind', 'deviation', '--phase', '03', '--description', 'stub', '--raw'], tmpDir, env);
     assert.ok(added.success, `windows append failed: ${added.error}`);
     const body = JSON.parse(runGsdTools(['windows', 'status', '--raw'], tmpDir, env).output);
     assert.equal(body.ledger.entries.length, 1);
+    assert.equal(body.current_milestone, 'v3.1');
     assert.equal(body.current_milestone, body.ledger.entries[0].milestone);
     const { currentMilestone } = require('../gsd-core/bin/lib/broken-windows.cjs');
     assert.equal(currentMilestone(tmpDir), body.current_milestone);
