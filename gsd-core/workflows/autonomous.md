@@ -146,7 +146,7 @@ For each KEY of `prohibition_guard`, `test_tamper_guard` whose `gsd_run config-g
 If `section_manifest` is `null` or `"converge-banner"` is in its `included` list: read and execute `gsd-core/workflows/autonomous/steps/converge-banner.md`. Otherwise skip — do not read the file.
 <!-- /gsd:section -->
 
-**Agent skills (delegated agents self-load):** Plan/execute/review run as flat `Skill()` invocations, so this workflow does not resolve `agent_skills`; each consumer agent (`gsd-planner`, `gsd-executor`, `gsd-plan-checker`, `gsd-verifier`, …) self-loads its configured `.planning/config.json` `agent_skills` per `@~/.claude/gsd-core/references/agent-skills-bootstrap.md`. See open-gsd/gsd-core#1866.
+**Agent skills:** flat `Skill()` calls; each consumer agent self-loads its `agent_skills` per `@~/.claude/gsd-core/references/agent-skills-bootstrap.md` (#1866).
 
 </step>
 
@@ -243,6 +243,10 @@ Extract `phase_name`, `goal`, `success_criteria` from each. Store for use in exe
 ## 3. Execute Phase
 
 Hold auto mode (nested calls carry `--in-autonomous`): `gsd_run query auto-chain set --owner autonomous`
+
+<!-- gsd:section id="phase-bookends" when="always" -->
+If `section_manifest` is `null` or lists `"phase-bookends"`: read and execute `gsd-core/workflows/autonomous/steps/phase-bookends.md` (start).
+<!-- /gsd:section -->
 
 For the current phase, display the progress banner:
 
@@ -438,7 +442,7 @@ If no active code-review step hook exists: display "Code review skipped (code-re
 For each active code-review step hook, dispatch the skill using the registry-provided stem:
 
 ```
-Skill(skill="gsd-${ref.skill}", args="${PHASE_NUM}")
+Skill(skill="gsd-${ref.skill}", args="${PHASE_NUM} --whole-phase")
 ```
 
 Parse status from REVIEW.md frontmatter. If "clean" or "skipped": proceed to 3d. If findings found after the capability-dispatched review, auto-invoke the consolidated fix entry point:
@@ -526,6 +530,8 @@ Read and execute: `$HOME/.claude/gsd-core/references/autonomous-smart-discuss.md
 <step name="iterate">
 
 ## 4. Iterate
+
+First, the owner-debt line: `Start and end` part of `autonomous/steps/phase-bookends.md` (not if skipped at the start).
 
 **If `ONLY_PHASE` is set:** Do not iterate. Proceed directly to lifecycle step (which exits cleanly per single-phase mode).
 
@@ -740,7 +746,7 @@ Then present 3 options via AskUserQuestion (in text mode — `--text` or init `t
 
 **Whichever option is chosen, clear the signal first** — `gsd_run state signal-resume`. A leftover `WAITING.json` makes the next session report a blocker that was already answered.
 
-**On "Fix and retry":** Loop back to the failed step within execute_phase. Track the retry count per phase + step (`RETRY_COUNT`, kept in memory for the run). If the same step fails again after retry, re-present these options. **Retry ceiling (#3210):** once the same phase step has failed 3 "Fix and retry" attempts, do NOT re-present the options — escalate to a terminal `needs_human` halt: display `Phase {N} ⛔ {Name} — needs_human`, list the unmet items (the blocker description from each attempt), append/update a `## Needs Human` section in STATE.md (`| ${PHASE_NUM} | needs_human | resolve blocker, then /gsd:autonomous --from ${PHASE_NUM} |`), release the hold as on "Stop", and stop autonomous mode with the standard stopped-summary banner. A blocker that survives 3 fix attempts is an operator gate, not an executable gap.
+**On "Fix and retry":** Loop back to the failed step within execute_phase. Track the retry count per phase + step (`RETRY_COUNT`, kept in memory for the run). If the same step fails again after retry, re-present these options. **Retry ceiling (#3210):** after 3 failed attempts at one step, read and follow `gsd-core/workflows/autonomous/steps/retry-ceiling.md` (terminal `needs_human`; release the hold as on "Stop").
 
 **On "Skip this phase":** Append the phase to `## Deferred Items` in STATE.md, with the blocker description as its reason — `complete-milestone` reads that section, and a skip logged only to the terminal is indistinguishable from a completed phase on the next run. Then proceed to iterate.
 

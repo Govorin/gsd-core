@@ -1274,6 +1274,8 @@ function cmdInitExecutePhase(
 
   // #2932/#2992 (Phase 5/6.1): additive, optional field — degrades to null, never throws.
   result['section_manifest'] = buildSectionManifestField(cwd, phaseInfo, options, 'execute-phase');
+  // S14: the advisor's remaining advice; `config-advise --apply` runs from the workflow's start.
+  result['config_advice'] = configAdviceField(cwd);
 
   output(withProjectRoot(cwd, result), raw);
 }
@@ -1563,6 +1565,8 @@ function cmdInitPlanPhase(
 
   // #2992 (Phase 6.1): additive, optional field — degrades to null, never throws.
   result['section_manifest'] = buildSectionManifestField(cwd, phaseInfo, options, 'plan-phase');
+  // S14: the advisor's remaining advice; `config-advise --apply` runs from the workflow's start.
+  result['config_advice'] = configAdviceField(cwd);
 
   // #2401: prior-phase verify commands, surfaced UNGATED — additive field, never
   // conditioned on context_window. Before this, the planner only inherited

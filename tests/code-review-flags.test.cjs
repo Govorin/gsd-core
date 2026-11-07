@@ -128,7 +128,7 @@ describe('parseCodeReviewFlags', () => {
     assert.deepStrictEqual(parseCodeReviewFlags([]), {
       fix: false,
       all: false,
-      auto: false,
+      auto: false, wholePhase: false,
       depth: '',
       files: '',
       phase: '',
@@ -188,7 +188,7 @@ describe('parseCodeReviewFlags', () => {
     assert.deepStrictEqual(parseCodeReviewFlags(['--unknown']), {
       fix: false,
       all: false,
-      auto: false,
+      auto: false, wholePhase: false,
       depth: '',
       files: '',
       phase: '',
@@ -203,7 +203,7 @@ describe('parseCodeReviewFlags', () => {
     assert.deepStrictEqual(flags, {
       fix: true,
       all: true,
-      auto: false,
+      auto: false, wholePhase: false,
       depth: 'deep',
       files: 'a.ts',
       phase: '3',

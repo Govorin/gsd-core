@@ -251,7 +251,7 @@ flowchart LR
 | 14 | `research-only-modifiers` | section | when: flag:--research-phase |  |  | `plan-phase/steps/research-only-modifiers.md` |
 | 15 | `research-only-early-exit` | section | when: flag:--research-phase |  |  | `plan-phase/steps/research-only-early-exit.md` |
 | 16 | `5.5. Create Validation Strategy` | H2 |  |  |  |  |
-| 17 | `5.55. Security Threat Model Gate` | H2 |  |  | `plan:pre` |  |
+| 17 | `5.55. Security Threat Model Gate` | H2 |  |  | `plan:pre` | `plan-phase/steps/threat-id-uniqueness.md` |
 | 18 | `5.6. Plan:Pre Capability Dispatch and UI Design Contract Gate` | H2 |  | `ref.agent` | `plan:pre` |  |
 | 19 | `5.65. Codebase Map Freshness Pre-Check (drift plan:pre gate)` | H2 |  |  |  |  |
 | 20 | `6. Check Existing Plans` | H2 |  |  |  |  |

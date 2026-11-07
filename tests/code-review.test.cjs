@@ -630,7 +630,10 @@ describe('CR-CONFIG: config key registration', () => {
     assert.strictEqual(step, undefined, 'code-review step must be inactive at execute:wave:post by default (point not selected). Got: ' + JSON.stringify(envelope.activeHooks));
   });
 
-  test('F6: renderHooksFlipsWithConfigSetCodeReviewPoint', (t) => {
+  test('F6: renderHooksWavePostAddsToExecutePostNeverReplacesIt', (t) => {
+    // The scenario of /gsd-autonomous with the per-wave review on: autonomous.md step 3c.5 and
+    // execute-phase's code_review_gate read ONLY `execute:post`. When the wave point replaced it,
+    // the phase-end review, `--fix --auto` and the REVIEW-DISPOSITION ledger vanished with it.
     const tmpDir = createTempGitProject();
     t.after(() => cleanup(tmpDir));
 
@@ -641,8 +644,19 @@ describe('CR-CONFIG: config key registration', () => {
     const wavePostEnvelope = renderHooksEnvelope(tmpDir, 'execute:wave:post');
     const postStep = postEnvelope.activeHooks.find((h) => h.capId === 'code-review' && h.kind === 'step');
     const wavePostStep = wavePostEnvelope.activeHooks.find((h) => h.capId === 'code-review' && h.kind === 'step');
-    assert.strictEqual(postStep, undefined, 'execute:post code-review step must be inactive once flipped to execute:wave:post');
+    assert.ok(postStep, 'execute:post code-review step must stay active when the wave point is added: ' + JSON.stringify(postEnvelope.activeHooks));
     assert.ok(wavePostStep, 'execute:wave:post code-review step must become active once the point is flipped');
+  });
+
+  test('F6b: workflow.code_review=false silences both points', (t) => {
+    const tmpDir = createTempGitProject();
+    t.after(() => cleanup(tmpDir));
+    assert.ok(runGsdTools(['config-set', 'workflow.code_review_point', 'execute:wave:post'], tmpDir).success);
+    assert.ok(runGsdTools(['config-set', 'workflow.code_review', 'false'], tmpDir).success);
+    for (const point of ['execute:post', 'execute:wave:post']) {
+      const step = renderHooksEnvelope(tmpDir, point).activeHooks.find((h) => h.capId === 'code-review' && h.kind === 'step');
+      assert.strictEqual(step, undefined, `${point} code-review step must be inactive when workflow.code_review is off`);
+    }
   });
 
   test('F7: configSetRejectsOutOfEnumCodeReviewPoint', (t) => {

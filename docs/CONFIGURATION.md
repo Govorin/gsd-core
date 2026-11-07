@@ -262,33 +262,66 @@ gsd-tools verify tool-preflight .planning/phases/03-ui/03-02-PLAN.md   # status:
 ## Config advisor
 
 ```bash
-gsd-tools config-advise          # human-readable
-gsd-tools config-advise --json   # {recommendations, rules, count, summary}
+gsd-tools config-advise                  # human-readable
+gsd-tools config-advise --json           # {recommendations, rules, count, summary}
+gsd-tools config-advise --apply --json   # switch the applicable knobs on: {applied, newly_declined, line, commit}
+gsd-tools config-advise --decline <rule> # never apply or recommend <rule>
 ```
 
 `config-advise` reads the active milestone's `.planning/` artifacts and recommends knobs that
-already exist but are off, each with a one-line reason and the exact command. It writes nothing,
-and a knob that is already on is never recommended — judged by each rule's main key
+already exist but are off, each with a one-line reason and the exact command. A knob that is
+already on is never recommended — judged by each rule's main key
 (`workflow.plan_chunked`, `workflow.code_review_point`, `workflow.verify_gates`), so a companion key
 you switched off on purpose (`planning.chunked_parallel: false`, `workflow.verify_gates_record: false`)
 is left alone rather than recommended forever. `/gsd-progress` prints its summary line under
 "Config Advice" (from `init progress`'s `config_advice`), and `/gsd-health` reports it as info
-`I011`.
+`I011`; `init execute-phase` and `init plan-phase` carry the same field.
 
-| Signal | Fires at | Recommends |
+**It applies the advice itself.** `/gsd-plan-phase`, `/gsd-execute-phase` and every phase of
+`/gsd-autonomous` run `config-advise --apply` at their start (`gsd-core/references/config-advise-apply.md`).
+For each fired rule whose knob it can flip (`plan_chunked`, `code_review_point`, `verify_gates`,
+`live_dom_uat`, `spec_phase`) it writes the settings to `config.json`, prints one line
+("Config advisor: enabled X because Y; roll back with `gsd-tools config-set X false`") and commits
+the change on its own (`chore(config): advisor enabled ...`), so a single revert undoes it. It never
+asks. `verify_work` (a command to run) and `agent_tools` (needs a reinstall) stay advice.
+
+**An owner's refusal is remembered.** The advisor records what it enabled in `advisor.applied`. A
+rule that is in that list and whose knob is off again was switched off by someone else: it goes into
+`advisor.declined`, is never applied again, and drops out of the advice shown in progress and health.
+`config-advise --decline <rule>` (or `config-set advisor.declined '["plan_chunked"]'`) refuses a rule
+before it was ever applied. `config.json` is the only place this memory lives.
+
+| Signal | Fires at | Applies / recommends |
 |--------|----------|------------|
 | Plans in one phase, on disk or declared in ROADMAP.md (`**Plans:** N plans`) for a phase not checked done that has a phase directory or sits under the milestone STATE.md names | 6 or more | `workflow.plan_chunked` + `planning.chunked_parallel` |
-| Critical + warning findings in one phase-end `*-REVIEW.md` (`status: skipped` ignored) | 5 or more | `workflow.code_review_point: execute:wave:post` |
-| Phases waiting on human verification (VERIFICATION `human_needed`, or an open UAT) | 2 or more | run `/gsd-verify-work <oldest>`, then `/gsd-audit-uat` |
-| VERIFICATION reports citing hand-run checks (`npm test`, `tsc`, `cargo clippy`, …) while `workflow.verify_gates` is empty | 2 or more | `workflow.verify_gates` with the cited commands, + `workflow.verify_gates_record` |
-| A plan still to run declares a tool its executor does not grant ([tool preflight](#tool-preflight)) | 1 | `agent_tools.<agent>` + reinstall |
+| Critical + warning findings in one phase-end `*-REVIEW.md` (`status: skipped` ignored), or a phase with plan summaries and no REVIEW.md at all | 5 or more findings; 8 or more summaries | `workflow.code_review_point: execute:wave:post` (adds a review per wave; the phase-end review and its fix chain stay on) |
+| Phases waiting on human verification (VERIFICATION `human_needed`, or an open UAT) | 2 or more | run `/gsd-verify-work <oldest>`, then `/gsd-audit-uat` (advice only) |
+| VERIFICATION reports citing hand-run checks (`npm test`, `tsc`, `cargo clippy`, ...) while `workflow.verify_gates` is empty | 2 or more | `workflow.verify_gates` with the cited commands, + `workflow.verify_gates_record` |
+| A plan still to run declares a tool its executor does not grant ([tool preflight](#tool-preflight)) | 1 | `agent_tools.<agent>` + reinstall (advice only) |
+| An active phase has a `*-UI-SPEC.md` and a `package.json` (root, or one level under `apps/`/`packages/`) depends on a DOM framework | both | `workflow.live_dom_uat` — never for a project without a DOM |
+| Active phases whose VERIFICATION is `gaps_found` and that have no `*-SPEC.md` | 2 or more | `workflow.spec_phase` |
 
-The thresholds come from the October 2026 usage review of three projects: planner runs on phases
+The thresholds come from the October and November 2026 usage reviews: planner runs on phases
 of 6–13 plans took a median 42 minutes and up to 517, and 20–25-plan phases compacted the planner;
 a phase-end review asking for five fixes sends the fixer across several plans' files that a
-per-wave review would have seen one wave at a time; one phase awaiting human verification is the
-normal state after execution, a second means the debt outlived the next phase; and the same
-checks re-run by hand in two reports are what `verify_gates` records once.
+per-wave review would have seen one wave at a time, and a 38-plan phase that never reached a review
+file had no such signal at all; one phase awaiting human verification is the normal state after
+execution, a second means the debt outlived the next phase; the same checks re-run by hand in two
+reports are what `verify_gates` records once; one `gaps_found` phase is a normal outcome, a second
+without a SPEC.md means acceptance was settled in prose.
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `advisor.applied` | string[] | `[]` | Rule ids the config advisor switched on. Written by `config-advise --apply`; what makes an owner's later switch-off recognisable. |
+| `advisor.declined` | string[] | `[]` | Rule ids the advisor must never apply or recommend: switched off by the owner after an apply, or refused with `config-advise --decline`. |
+
+**Owner debt line.** `audit-uat`'s `summary.owner_debt` (`items`, `minutes`, `by_class`, `automatable`,
+`line`) counts what waits on the owner in the current milestone: open UAT rows and VERIFICATION
+`human_verification:` entries, minus the ones whose `class:` is `automatable` (those are the phase's
+own gaps), minus deferred rows and minus a `human_needed` report whose phase has a `complete` UAT
+session. An entry's `class:` is `automatable`, `device` (5 min) or `owner-decision` (2 min); no class
+counts as the owner's, 3 min. `/gsd-autonomous` prints `line` once at the start and once at the end of
+every phase and never stops for it — the list gates the close of the milestone, not the next phase.
 
 ## Core Settings
 
@@ -635,7 +668,7 @@ All workflow toggles follow the **absent = enabled** pattern. If a key is missin
 | `workflow.compact_content` | boolean | `false` | Compact content mode (#4139, [ADR-4139](adr/4139-compact-content-seam.md)). Per-project boolean selecting the terser form of GSD's own shipped prompt content (workflows, templates, agent-skill payloads). Two mechanisms exist, chosen per stream. **Spine + detail** (top-level, eagerly-`@`-included workflows): six workflows branch on it today — `plan-phase` (#4402, the pilot), `execute-phase`, `docs-update`, `new-project`, `verify-work`, and `complete-milestone` (#4405) — each split into a spine plus a deferred `<workflow>/detail/*.md` elaboration: with the key off, the spine reads its own elaboration back in before continuing (byte-identical instruction set to before); with it on, that read is skipped. The remaining eagerly-`@`-included workflows were reviewed and recorded as not worth splitting (see `docs/PARTITION-RULES.md` § "Deciding whether a file is worth splitting") — either their size comes from safety-critical orchestration logic rather than deferrable narrative (`review.md`), or they're small enough that a split's fixed structural overhead would exceed the savings. **Variant swap** (#4406 — lazily-`Read` workflow subdirectory files and `gsd-core/templates/**` planning-artifact templates, which have no eager window to shrink): a `.compact.md` sibling next to the canonical file, resolved at the point of the existing `Read` per `gsd-core/references/compact-content-gate.md` § "Streams 1b and 4". Three call sites are wired today — `help --full`'s reference doc (`gsd-core/workflows/help/modes/full.md`) and the sequential-execution `SUMMARY.md`/`USER-SETUP.md` template reads in `execute-plan.md` — after a per-candidate reachability audit found most other size-based candidates were either genuinely unreferenced (deleted), reached only through an eager `@`-include or orchestrator build-time embed (left unconverted, same reasoning as the eagerly-included workflows above), or consumed only by a test fixture or a parser's documented grammar rather than a runtime `Read`. **Agent-skill payloads** (#4407 — the `gsd_run query agent-skills` CLI seam, `cmdAgentSkills` in `src/init.cts`): a `.compact.md` sibling next to each canonical `agents/<name>.md`, selected the same way as variant swap but resolved in code instead of prose, because this seam already runs through a real function call rather than an eagerly-loaded file — see `gsd-core/references/compact-content-gate.md` § "Stream 2". It fires only inside the `#2454` persona fallback for non-Claude, AGENTS-native runtimes with no named-subagent dispatch; Claude Code's own subagent dispatch never reaches this path, unchanged from today. An agent with no compact sibling registered falls back to the canonical persona and discloses the fallback inside the served payload itself. The token reduction each mechanism actually achieves is measured, not asserted: `npm run benchmark:compact-content` (spine/detail) and `npm run benchmark:compact-content-variants` (variant-swap) each report per-item and aggregate on/off token counts (a proxy-tokenizer delta — Anthropic publishes no tokenizer for Claude 3+, so the comparison is exact under a pinned tokenizer even though the absolute counts are not Claude's real ones) against their own committed baseline (`tests/fixtures/compact-content-benchmark-baseline.json`, #4404; `tests/fixtures/compact-content-variant-benchmark-baseline.json`, #4406). Both are reporting-only — neither ever fails CI. Discoverable, not just settable: `/gsd-new-project` asks a Compact Content question at init time, and `/gsd-settings`/`/gsd-config` toggle it on an already-initialized project (#4408) — `config-set`/`config-get` remain the direct route for scripting. |
 | `workflow.worktree_skip_hooks` | boolean | `false` | When `true`, executor agents in worktree mode pass `--no-verify` (skipping pre-commit hooks) and post-wave hook validation runs against the merged result instead. Opt-in escape hatch for projects whose hooks cannot run in agent worktrees. Default `false` runs hooks on every commit (#2924). |
 | `workflow.code_review` | boolean | `true` | Enable `/gsd-code-review` and `/gsd-code-review --fix` commands. When `false`, the commands exit with a configuration gate message. Added in v1.34 |
-| `workflow.code_review_point` | string | `execute:post` | Loop point at which the code-review capability's step registers: `execute:post` reviews once, after every wave in a phase has landed (default — unchanged behavior); `execute:wave:post` reviews once per completed wave instead, scoped to what changed since the phase's prior review (the whole phase's diff on the first wave, each subsequent wave's own diff thereafter). Manual `/gsd-code-review <phase>` invocation is unaffected by this key — it is gated by `workflow.code_review` alone and runs regardless of which point is configured. `/gsd-autonomous` and `/gsd-quick` have no wave granularity of their own, so setting this to `execute:wave:post` means code review does not run automatically inside those two flows (consistent with how every other `execute:wave:post`-only capability already behaves for them). Added in #3661 |
+| `workflow.code_review_point` | string | `execute:post` | Whether the code-review capability also runs after each wave. `execute:post` (default) reviews once, after every wave in a phase has landed. `execute:wave:post` **adds** a review per completed wave, scoped to what changed since the phase's prior review (the whole phase's diff on the first wave, each subsequent wave's own diff thereafter), and fixes its critical and warning findings (`--fix`) before the next wave starts. The phase-end review at `execute:post` runs in both settings — incrementally, on what the wave reviews have not seen — so `/gsd-autonomous`'s `--fix --auto` chain and the `REVIEW-DISPOSITION.md` ledger are kept. Manual `/gsd-code-review <phase>` invocation is unaffected by this key — it is gated by `workflow.code_review` alone. `/gsd-quick` has no wave granularity of its own, so the per-wave review does not run inside it. Added in #3661; no longer replaces the phase-end review |
 | `workflow.code_review_depth` | string | `standard` | Default review depth for `/gsd-code-review`: `quick` (pattern-matching only), `standard` (per-file analysis), or `deep` (cross-file with import graphs). Can be overridden per-run with `--depth=`. Added in v1.34 |
 | `workflow.code_review_depth_overrides` | array | `[]` | Ordered list of `{ paths: string[], depth }` rules that escalate `/gsd-code-review` depth for specific directories, e.g. `[{ "paths": ["src/auth"], "depth": "deep" }]`. Each rule's `paths` are matched against the review's changed-file set by whole-segment directory-path prefix (`src/auth` matches `src/auth/token.ts`, never `src/authfoo/x.ts` or `docs/src/auth/x.ts`); matching is case-sensitive, following git. Glob syntax (`*`, `?`) is a configuration error, not sugar for a prefix. One matched file escalates the entire review — depth is not applied per file. Resolution order: `--depth=` flag → strongest matching rule → `workflow.code_review_depth` → `standard`; a matching rule wins even when its tier is weaker than the global default. A malformed rule (bad `depth`, glob syntax, absolute path, `..` segment, empty path, non-array `overrides`, non-object rule, malformed `paths`) is a configuration error and the review halts rather than falling back silently. The resolved depth and the matching rule are printed in the review output. Added in #2554 |
 | `code_review.window_lenses` | string | `correctness,standards,spec,simplify` | Comma-separated lenses a window review (`/gsd-code-review --since <window>`) runs when no `--lens` is supplied. Each lens — `correctness`, `standards`, `spec`, `simplify` — is its own reviewer agent; an explicit `--lens a,b` replaces this set for one run. Owned by the code-review capability ([ADR-5208](adr/5208-window-review-unit.md)) |

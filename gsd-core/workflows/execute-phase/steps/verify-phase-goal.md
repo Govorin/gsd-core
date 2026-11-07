@@ -78,7 +78,7 @@ If no active code-review step hook exists: display "Code review skipped (code-re
 
 **Invoke review:**
 ```
-Skill(skill="gsd-${ref.skill}", args="${PHASE_NUMBER}")
+Skill(skill="gsd-${ref.skill}", args="${PHASE_NUMBER} --whole-phase")
 ```
 
 **Report the review, and record what happened to each finding.** Read and execute `gsd-core/workflows/execute-phase/steps/code-review-disposition.md`.

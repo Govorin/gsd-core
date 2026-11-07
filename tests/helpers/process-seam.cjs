@@ -436,10 +436,23 @@ function runHook(target, args = [], options = {}) {
   return spawnSeam(command, [target, ...args], spawnOptions);
 }
 
+/**
+ * Run inline shell text in a fresh `bash -c` process (on win32, Git Bash — see resolveInterpreter),
+ * bounded by the seam's timeout and returned as the same discriminated union as every other
+ * primitive: branch on `outcome`. One call is one process, so no variable survives into the next,
+ * which is how a workflow's separately dispatched fences behave.
+ * @param {string} script - the shell program text.
+ * @param {object} [options] - see spawnSeam (`cwd`, `timeoutMs`, `env`).
+ */
+function runBash(script, options = {}) {
+  return runHook('-c', [script], { ...options, interpreter: 'bash' });
+}
+
 module.exports = {
   runNode,
   runGit,
   runHook,
+  runBash,
   OUTCOME,
   toSeamResult: finishSeamResult,
   formatSeamResult,
