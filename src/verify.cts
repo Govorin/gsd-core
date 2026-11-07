@@ -40,6 +40,7 @@ import { readPlanScanEvidence, readPlanSetEvidence, statEvidence, evidenceFound,
 import type { Evidence } from './gate-evidence.cjs';
 import { gateVerdict, gateUnreadable } from './gate-verdict.cjs';
 import { preflightPlanContent, PREFLIGHT_STATUS } from './tool-preflight.cjs';
+import { planStoryDefects } from './ui-skills.cjs';
 import type { GateVerdict } from './gate-verdict.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- agent-install-check.cjs is an export= CommonJS module
 import agentInstallCheck = require('./agent-install-check.cjs');
@@ -1450,6 +1451,9 @@ function cmdVerifyPlanStructure(cwd: string, filePath: string, raw: boolean): vo
   const toolPreflight = preflightPlanContent(content, { projectRoot: cwd, plan: path.basename(fullPath) });
   if (toolPreflight.status !== PREFLIGHT_STATUS.OK) warnings.push(`Tool preflight (${toolPreflight.status}): ${toolPreflight.message}`);
   else if (toolPreflight.mentioned_missing.length > 0) warnings.push(`Tool preflight (mentioned): ${toolPreflight.message}`);
+
+  // D2: in a Storybook project every new UI component arrives with its story (silent elsewhere).
+  errors.push(...planStoryDefects(cwd, content, fullPath));
 
   emitVerbVerdict(
     validityVerdict(errors.length === 0, {

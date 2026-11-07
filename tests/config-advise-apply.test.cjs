@@ -10,10 +10,11 @@
  * threshold is tested at N-1 (silent), N (fires) and N+1 (fires).
  */
 
-const { test, describe, beforeEach, afterEach } = require('node:test');
+const { test, describe, beforeEach, afterEach, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 
 const { cleanup, createTempGitProject, createTempProject, runGsdTools } = require('./helpers.cjs');
 const { runGit } = require('./helpers/process-seam.cjs');
@@ -21,6 +22,22 @@ const { writeFiles } = require('./helpers/mn-gate-fixture.cjs');
 const advise = require('../gsd-core/bin/lib/config-advise.cjs');
 const { runNode } = require('./helpers/process-seam.cjs');
 const { BUILD_TIMEOUT_MS } = require('./helpers/timeouts.cjs');
+
+// `ui_skills` looks at the skills installed under the HOME it runs with; a developer's real
+// ~/.claude/skills must not change what these fixtures recommend.
+const realHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+let sandboxHome;
+before(() => {
+  sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-advise-home-'));
+  process.env.HOME = sandboxHome;
+  process.env.USERPROFILE = sandboxHome;
+});
+after(() => {
+  for (const [key, value] of Object.entries(realHome)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+  cleanup(sandboxHome);
+});
 
 const T = advise.ADVISE_THRESHOLDS;
 

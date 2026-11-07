@@ -36,6 +36,9 @@ In your mandatory init step — right after `mandatory-initial-read.md` / the
    _AGENT_SKILLS=$(gsd_run query agent-skills <your-agent-type> --skills-only)
    ```
 
+   When your prompt names a plan file, add `--plan <that path>`: the block then also carries
+   `ui.skills` (if the plan touches UI) and the skills the plan names.
+
    Not every agent file defines `gsd_run`, so supply it as above rather than assuming
    your init did. The query is read-only and idempotent. Its stderr and exit status stay
    visible, so a missing launcher or a failed query is never mistaken for "nothing

@@ -26,6 +26,10 @@
  *                      → `workflow.live_dom_uat` (never for a project without a DOM)
  *   spec_phase         GAPS_FOUND_PHASES+ active phases ended `gaps_found` with no SPEC.md
  *                      → `workflow.spec_phase`
+ *   ui_skills          the project renders a DOM (or uses Storybook) and some of the UI skills
+ *                      `UI_SKILL_CANDIDATES` names are installed → `ui.skills` (only the installed ones)
+ *   ui_stories         the project uses Storybook and defines a script that runs the stories as
+ *                      tests → a `stories` check in `workflow.verify_gates` (D2)
  *
  * Only the active milestone's phases (`.planning/phases/`) are read: an archived milestone's
  * artifacts describe a configuration that may already have changed. A rule's knob counts as on by
@@ -51,6 +55,8 @@ import planScanMod = require('./plan-scan.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config.cjs is an export= CommonJS module
 import configMod = require('./config.cjs');
 import { runtimeCommand } from './runtime-slash.cjs';
+import { detectStorybook, storyGateCommand } from './ui-signals.cjs';
+import { installedGlobalSkills } from './ui-skills.cjs';
 import { scanFencedBlocks, scanInlineCodeSpans } from './markdown-sectionizer.cjs';
 import { joinLines, splitLines } from './text-lines.cjs';
 import { phaseEntryRegExp } from './phase-entry-grammar.cjs';
@@ -97,6 +103,9 @@ export const ADVISE_THRESHOLDS = Object.freeze({
   GAPS_FOUND_PHASES: 2,
 });
 
+/** The name of the verify check that runs the stories (`ui_stories` writes it, `verify_gates` leaves it be). */
+export const STORIES_GATE = 'stories';
+
 export const ADVICE_RULE = Object.freeze({
   PLAN_CHUNKED: 'plan_chunked',
   CODE_REVIEW_POINT: 'code_review_point',
@@ -105,6 +114,8 @@ export const ADVICE_RULE = Object.freeze({
   AGENT_TOOLS: 'agent_tools',
   LIVE_DOM_UAT: 'live_dom_uat',
   SPEC_PHASE: 'spec_phase',
+  UI_SKILLS: 'ui_skills',
+  UI_STORIES: 'ui_stories',
 } as const);
 export type AdviceRule = (typeof ADVICE_RULE)[keyof typeof ADVICE_RULE];
 
@@ -462,7 +473,9 @@ function ruleVerifyGates(config: Record<string, unknown>, phases: PhaseDir[]): {
   }
   const fired = reports.length >= ADVISE_THRESHOLDS.GATE_CITING_REPORTS;
   const gates = configValue(config, 'workflow.verify_gates');
-  const configured = gates !== null && typeof gates === 'object' && !Array.isArray(gates) && Object.keys(gates).length > 0;
+  // The `stories` check is the UI rule's; it must not hide the missing tests/lint checks.
+  const configured = gates !== null && typeof gates === 'object' && !Array.isArray(gates)
+    && Object.keys(gates).some((name) => name !== STORIES_GATE);
   const outcome: RuleOutcome = {
     rule: ADVICE_RULE.VERIFY_GATES,
     fired,
@@ -481,6 +494,10 @@ function ruleVerifyGates(config: Record<string, unknown>, phases: PhaseDir[]): {
     let name = gateName(command);
     for (let i = 2; Object.prototype.hasOwnProperty.call(map, name); i++) name = `${gateName(command)}_${i}`;
     map[name] = command;
+  }
+  // Setting the key replaces the whole record: keep the story check an earlier rule added.
+  if (gates !== null && typeof gates === 'object' && !Array.isArray(gates) && typeof (gates as Record<string, unknown>)[STORIES_GATE] === 'string') {
+    map[STORIES_GATE] = (gates as Record<string, string>)[STORIES_GATE];
   }
   settings['workflow.verify_gates'] = map;
   // An explicit verify_gates_record (even false) is the project's choice; only an absent one is offered.
@@ -635,6 +652,67 @@ function ruleSpecPhase(config: Record<string, unknown>, phases: PhaseDir[]): { o
   };
 }
 
+/** The skills `ui_skills` offers, when installed: the owner's design and anti-slop set. */
+export const UI_SKILL_CANDIDATES: readonly string[] = Object.freeze(['impeccable', 'antislop-ui', 'antislop-layoutmobile', 'antislop-human']);
+
+function ruleUiSkills(cwd: string, config: Record<string, unknown>): { outcome: RuleOutcome; rec: Recommendation | null } {
+  const dom = domDependency(cwd);
+  const storybook = detectStorybook(cwd);
+  const runtime = typeof config['runtime'] === 'string' && config['runtime'] ? config['runtime'] : 'claude';
+  // Only a project that renders UI is looked at, and only installed skills are ever offered:
+  // a skill that cannot load would be a silent no-op, which is what `skills doctor` exists to catch.
+  const uiProject = dom !== null || storybook !== null;
+  const installed = uiProject ? installedGlobalSkills(runtime, UI_SKILL_CANDIDATES) : [];
+  const fired = installed.length > 0;
+  const current = configValue(config, 'ui.skills');
+  const already = Array.isArray(current) ? current.length > 0 : typeof current === 'string' && current.length > 0;
+  const outcome: RuleOutcome = {
+    rule: ADVICE_RULE.UI_SKILLS,
+    fired,
+    already_enabled: already,
+    evidence: { dom_dependency: dom, storybook: storybook?.evidence ?? null, installed_skills: installed },
+  };
+  if (!fired || already) return { outcome, rec: null };
+  const settings = { 'ui.skills': installed };
+  const why = dom !== null ? `${dom.file} depends on ${dom.name}` : `the project uses Storybook (${storybook?.evidence ?? ''})`;
+  return {
+    outcome,
+    rec: {
+      rule: ADVICE_RULE.UI_SKILLS,
+      settings,
+      reason: `${why} — executors and reviewers of UI tasks load ${installed.join(', ')}; a task that touches no UI file is unchanged (installed skills only; \`skills doctor\` checks them)`,
+      command: configSetCommand(settings),
+    },
+  };
+}
+
+function ruleUiStories(cwd: string, config: Record<string, unknown>): { outcome: RuleOutcome; rec: Recommendation | null } {
+  const storybook = detectStorybook(cwd);
+  const command = storybook === null ? null : storyGateCommand(cwd, storybook);
+  const fired = command !== null;
+  const gates = configValue(config, 'workflow.verify_gates');
+  const record = gates !== null && typeof gates === 'object' && !Array.isArray(gates) ? gates as Record<string, unknown> : {};
+  const already = Object.prototype.hasOwnProperty.call(record, STORIES_GATE)
+    || Object.values(record).some((c) => typeof c === 'string' && command !== null && c === command);
+  const outcome: RuleOutcome = {
+    rule: ADVICE_RULE.UI_STORIES,
+    fired,
+    already_enabled: already,
+    evidence: { storybook: storybook?.evidence ?? null, test_script: storybook?.testScript ?? null, command },
+  };
+  if (!fired || already || command === null) return { outcome, rec: null };
+  const settings = { 'workflow.verify_gates': { ...record, [STORIES_GATE]: command } };
+  return {
+    outcome,
+    rec: {
+      rule: ADVICE_RULE.UI_STORIES,
+      settings,
+      reason: `the project uses Storybook (${storybook?.evidence ?? ''}) and defines \`${command}\` — stories are the layout tests (phone width, no overflow); recording the run at verification gives the verifier an exit code it did not produce`,
+      command: configSetCommand(settings),
+    },
+  };
+}
+
 // ─── Entry points ────────────────────────────────────────────────────────────
 
 /** Config keys the advisor keeps its own memory in (owner's `config-set` works on them too). */
@@ -736,6 +814,8 @@ const AUTO_APPLY_RULES: ReadonlySet<AdviceRule> = new Set<AdviceRule>([
   ADVICE_RULE.VERIFY_GATES,
   ADVICE_RULE.LIVE_DOM_UAT,
   ADVICE_RULE.SPEC_PHASE,
+  ADVICE_RULE.UI_SKILLS,
+  ADVICE_RULE.UI_STORIES,
 ]);
 
 /**
@@ -749,6 +829,14 @@ function explicitlyRefused(rule: AdviceRule, config: Record<string, unknown>): b
     case ADVICE_RULE.PLAN_CHUNKED: return configValue(config, 'workflow.plan_chunked') === false;
     case ADVICE_RULE.LIVE_DOM_UAT: return configValue(config, 'workflow.live_dom_uat') === false;
     case ADVICE_RULE.SPEC_PHASE: return configValue(config, 'workflow.spec_phase') === false;
+    case ADVICE_RULE.UI_SKILLS: {
+      const v = configValue(config, 'ui.skills');
+      return Array.isArray(v) && v.length === 0;
+    }
+    case ADVICE_RULE.UI_STORIES: {
+      const v = configValue(config, 'workflow.verify_gates');
+      return v === false || v === null;
+    }
     case ADVICE_RULE.CODE_REVIEW_POINT: {
       const v = configValue(config, 'workflow.code_review_point');
       return v !== undefined && v !== 'execute:wave:post';
@@ -787,6 +875,8 @@ export function adviseConfig(cwd: string): ConfigAdvice {
     ruleAgentTools(cwd, phases),
     ruleLiveDomUat(cwd, config, phases),
     ruleSpecPhase(config, phases),
+    ruleUiSkills(cwd, config),
+    ruleUiStories(cwd, config),
   ];
   const { declined } = ownerOffRules(config, evaluated.map((e) => e.outcome));
   for (const e of evaluated) e.outcome.declined = declined.includes(e.outcome.rule);
@@ -860,9 +950,11 @@ export function applyConfigAdvice(cwd: string): ApplyResult {
   const applied: AppliedAdvice[] = [];
   for (const rec of advice.recommendations) {
     if (!AUTO_APPLY_RULES.has(rec.rule) || rec.settings === null) continue;
-    if (rec.rule === ADVICE_RULE.VERIFY_GATES) {
+    if (rec.rule === ADVICE_RULE.VERIFY_GATES || rec.rule === ADVICE_RULE.UI_STORIES) {
       const gates = rec.settings['workflow.verify_gates'];
-      const commands = gates !== null && typeof gates === 'object' ? Object.values(gates as Record<string, unknown>) : [];
+      const record = gates !== null && typeof gates === 'object' ? gates as Record<string, unknown> : {};
+      // The story rule vouches for its own command only; the owner's other checks are theirs.
+      const commands = rec.rule === ADVICE_RULE.UI_STORIES ? [record[STORIES_GATE]] : Object.values(record);
       const scripts = projectScripts(cwd);
       if (!commands.every((c) => typeof c === 'string' && isPlainGateCommand(c, scripts))) continue;
     }
