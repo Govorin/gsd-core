@@ -1377,8 +1377,8 @@ function emit(obj: unknown): void {
  */
 export function currentMilestone(cwd: string): string | null {
   return workstreamInventory.readCurrentMilestoneVersion(
-    path.join(cwd, '.planning', 'STATE.md'),
-    path.join(cwd, '.planning', 'ROADMAP.md'),
+    path.join(ledgerPlanningDir(cwd), 'STATE.md'),
+    path.join(ledgerPlanningDir(cwd), 'ROADMAP.md'),
   );
 }
 
@@ -1401,13 +1401,6 @@ export function cmdWindowsStatus(cwd: string, opts: { raw?: boolean } = {}): voi
   const current_milestone = currentMilestone(cwd);
   const notice = rootLedgerNotice(cwd);
   emit({ ok: true, ledger, current_milestone, ...(notice !== null ? { notice } : {}) });
-}
-
-function currentMilestone(cwd: string): string | null {
-  return workstreamInventory.readCurrentMilestoneVersion(
-    path.join(ledgerPlanningDir(cwd), 'STATE.md'),
-    path.join(ledgerPlanningDir(cwd), 'ROADMAP.md'),
-  );
 }
 
 /** The ledger's entries, `[]` when there is no ledger; a malformed one throws its WindowsError. */
