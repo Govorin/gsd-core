@@ -162,7 +162,7 @@ export interface PhaseStatusFacts {
  *   no plans                     → NOT_STARTED
  *   no summaries                 → PLANNED
  *   fewer summaries than plans   → IN_PROGRESS
- *   verification `human_needed`  → NEEDS_REVIEW
+ *   verification `human_needed` or `passed_unattested` → NEEDS_REVIEW (both wait on the owner's manual items)
  *   otherwise                    → EXECUTED     (gaps_found, stale, missing, unparseable, phase_dir_not_found)
  *
  * `verificationStatus`, when non-null, must be a VerificationStatus member
@@ -192,7 +192,10 @@ export function phaseStatusFromFacts(facts: PhaseStatusFacts): PhaseStatus {
   if (planCount === 0) return PHASE_STATUS.NOT_STARTED;
   if (summaryCount === 0) return PHASE_STATUS.PLANNED;
   if (summaryCount < planCount) return PHASE_STATUS.IN_PROGRESS;
-  if (verificationStatus === verification.VERIFICATION_STATUS.HUMAN_NEEDED) return PHASE_STATUS.NEEDS_REVIEW;
+  if (
+    verificationStatus === verification.VERIFICATION_STATUS.HUMAN_NEEDED
+    || verificationStatus === verification.VERIFICATION_STATUS.PASSED_UNATTESTED
+  ) return PHASE_STATUS.NEEDS_REVIEW;
   return PHASE_STATUS.EXECUTED;
 }
 

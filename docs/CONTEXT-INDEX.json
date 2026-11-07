@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 398,
+  "count": 400,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -24,7 +24,7 @@
     "RETRO": 14,
     "RULESET": 65,
     "RUNSTATE": 6,
-    "SEAM": 52,
+    "SEAM": 54,
     "SESSION": 9,
     "SETTINGS-HOOKS": 6,
     "TOOL": 5,
@@ -1708,6 +1708,16 @@
       "id": "SEAM.verification-isphasecomplete.owns",
       "klass": "SEAM",
       "value": "isPhaseComplete(phaseDir, deps?) is the single canonical owner of \"is phase P complete?\" (ADR-3180 §7.4, issue #3186)"
+    },
+    {
+      "id": "SEAM.verification-passed-attestation.enforced-by",
+      "klass": "SEAM",
+      "value": "test:tests/passed-unattested.test.cjs"
+    },
+    {
+      "id": "SEAM.verification-passed-attestation.owns",
+      "klass": "SEAM",
+      "value": "readVerificationStatus never returns passed while the report lists an open human_verification / behavior_unverified_items entry and the phase's UAT (evaluateUatPassed, uatOnly) does not attest it — the reader-only member passed_unattested; isPhaseComplete reads the same answer, and audit-open / audit-uat list the class via auditReportStatus; judged: reports stamped verifier_schema: 2, and pre-stamp ones only after the one-time `verification grandfather` pass (legacy_attested); never archived milestones (November 2026 review, S1)"
     },
     {
       "id": "SEAM.verification-status.enforced-by",

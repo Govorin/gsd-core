@@ -160,6 +160,8 @@ import verificationMod = require('./verification.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- verify.cjs is an export= CommonJS module
 import verifyMod = require('./verify.cjs');
 const { readVerificationStatus, VERIFICATION_STATUS, findVerificationStatusError } = verificationMod;
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- deferred-verification.cjs is an export= CommonJS module
+import deferredVerificationMod = require('./deferred-verification.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- plan-dependency-graph.cjs is an export= CommonJS module
 import planDependencyGraphMod = require('./plan-dependency-graph.cjs');
 const { computeHaltPropagation, buildSummaryFileIndex, isSummaryFileHalted, isSummaryFileBlocked } = planDependencyGraphMod;
@@ -6469,6 +6471,10 @@ function formatRequirementsLineWarning(
  * Missing file, an unresolved `status: draft`, or (SECURITY.md) `threats_open`
  * above zero. Any other `status` spelling counts as closed — the audit skills
  * do not pin one value, so this does not invent a vocabulary.
+ *
+ * F10 (November 2026 review): `onError: "skip"` steps (ui-review) are named too, for
+ * the missing file only and only when the phase holds what the step consumes —
+ * an optional step that never ran is visible, never a block.
  */
 function auditArtifactWarnings(cwd: string, phaseFullDir: string): string[] {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: loop-resolver pulls in the capability registry
@@ -6476,20 +6482,30 @@ function auditArtifactWarnings(cwd: string, phaseFullDir: string): string[] {
     resolveActiveHooksForPoint: (
       cwd: string,
       point: string,
-    ) => { activeHooks: Array<{ capId: string; kind: string; onError?: string; produces?: string[]; ref?: { skill?: string } }> };
+    ) => { activeHooks: Array<{ capId: string; kind: string; onError?: string; produces?: string[]; consumes?: string[]; ref?: { skill?: string } }> };
   };
   const out: string[] = [];
   const files = fs.readdirSync(phaseFullDir);
+  const phaseHas = (artifact: string): boolean => files.some((f) => f === artifact || f.endsWith(`-${artifact}`));
   for (const hook of loopResolver.resolveActiveHooksForPoint(cwd, 'verify:post').activeHooks) {
-    if (hook.kind !== 'step' || hook.onError !== 'halt') continue;
+    if (hook.kind !== 'step' || (hook.onError !== 'halt' && hook.onError !== 'skip')) continue;
+    // An `onError: skip` step (ui-review on verify:post) is optional by design, so its silence is a
+    // fact worth one line, not a finding: it is named only when the phase holds every artifact the
+    // step consumes (a backend phase with no UI-SPEC.md is not a skipped UI review), and only for
+    // the missing file — draft / open-threat checks belong to the `halt` audits (LG-L21/L22/L30).
+    const skipOnly = hook.onError === 'skip';
+    if (skipOnly && !(hook.consumes ?? []).every(phaseHas)) continue;
     for (const artifact of hook.produces ?? []) {
       if (!/^[A-Z][A-Z0-9-]*\.md$/.test(artifact)) continue;
       const skill = hook.ref?.skill ?? hook.capId;
       const found = files.filter((f) => f === artifact || f.endsWith(`-${artifact}`)).sort()[0];
       if (!found) {
-        out.push(`${artifact}: missing — the ${hook.capId} audit (/gsd:${skill}) never ran for this phase, and a verify:post step cannot block the close (#4972)`);
+        out.push(skipOnly
+          ? `${artifact}: missing — the ${hook.capId} step (/gsd:${skill}) is optional (onError: skip) and did not run for this phase; the close is not blocked (#4972)`
+          : `${artifact}: missing — the ${hook.capId} audit (/gsd:${skill}) never ran for this phase, and a verify:post step cannot block the close (#4972)`);
         continue;
       }
+      if (skipOnly) continue;
       const fm = frontmatterMod.extractFrontmatter(fs.readFileSync(path.join(phaseFullDir, found), 'utf-8')) as Record<string, unknown>;
       if (typeof fm['status'] === 'string' && fm['status'].trim().toLowerCase() === 'draft') {
         out.push(`${found}: status is still draft — the ${hook.capId} audit (/gsd:${skill}) was not completed (#4972)`);
@@ -6503,7 +6519,20 @@ function auditArtifactWarnings(cwd: string, phaseFullDir: string): string[] {
   return out;
 }
 
-function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
+/**
+ * `phase complete <N> [--defer-human "<reason>"]`.
+ *
+ * `--defer-human` closes the phase in ROADMAP/STATE while its manual items stay
+ * open (D1 of the November 2026 review: a phase is never blocked on a human;
+ * only the milestone close waits for the list). The report is NOT rewritten —
+ * it stays `human_needed` / `passed_unattested`, so the owner never calls the
+ * phase passed, `audit-open` keeps listing the items, and `complete-milestone`
+ * asks for a reason per item. The reason lands in STATE.md's Deferred
+ * Verification table. Only those two statuses can be deferred: `gaps_found`,
+ * `stale` and `missing` still block (an automatable gap is not the owner's to
+ * defer).
+ */
+function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { deferHuman?: string } = {}): void {
   const directoryContext = phaseDirectoryOptions(cwd);
   if (!phaseNum) {
     error('phase number required for phase complete');
@@ -6783,6 +6812,7 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
   // still refresh state.json's `updated_at` (design doc §40 row 26).
   let anyPlanningWrite = false;
 
+  let deferredHuman: { reason: string; items: number } | null = null;
   const verificationBlocked = withPlanningLock(cwd, () => {
     // #3311: completing a phase while a live milestone claim (phase + session)
     // holds a DIFFERENT phase means two sessions are working two phases against
@@ -6825,8 +6855,20 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
         `verification staleness check could not complete for phase ${phaseNum} — routed as not-stale, but this was not actually verified (#3057)`,
       );
     }
-    if (verificationStatus.status !== VERIFICATION_STATUS.PASSED) {
+    const deferrable = opts.deferHuman !== undefined
+      && (verificationStatus.status === VERIFICATION_STATUS.HUMAN_NEEDED
+        || verificationStatus.status === VERIFICATION_STATUS.PASSED_UNATTESTED);
+    if (verificationStatus.status !== VERIFICATION_STATUS.PASSED && !deferrable) {
       return verificationStatus;
+    }
+    if (deferrable) {
+      deferredHuman = { reason: opts.deferHuman as string, items: verificationStatus.open_manual_items ?? 0 };
+      warnings.push(
+        `phase ${phaseNum} closed with ${deferredHuman.items} manual item(s) deferred (${deferredHuman.reason}) — ` +
+          'the report stays human_needed; the milestone close asks for a reason per item (audit-open)',
+      );
+    } else if (opts.deferHuman !== undefined) {
+      warnings.push(`--defer-human ignored: phase ${phaseNum} verification has no open manual item to defer`);
     }
 
     // #5118 (no write before the error): the transaction below writes ROADMAP,
@@ -6843,6 +6885,15 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
       assertVerificationReportsReadable(fs.readFileSync(preflightStatePath, 'utf-8'), cwd);
     }
 
+    // First phase.complete after the passed_unattested rule shipped: accept the project's pre-stamp
+    // reports as legacy, once (no-op ever after), so no historical `passed` turns into a gap.
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: legacy-verification.cjs requires verification.cjs
+      const grandfathered = (require('./legacy-verification.cjs') as typeof import('./legacy-verification.cjs')).grandfatherLegacyReports(cwd);
+      if (!grandfathered.already && grandfathered.accepted.length > 0) warnings.push(grandfathered.line);
+    } catch {
+      /* best-effort: an unreadable tree leaves every pre-stamp report unjudged, the safe direction */
+    }
     const runPhaseCompleteTransaction = () => {
       const writes: WriteSpec[] = [];
       let roadmapContent: string | null = null;
@@ -7958,6 +8009,14 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
           preservationWarnings.push({ field, reason: 'preserved-over-disagreeing-derived' });
         }
 
+        if (deferredHuman) {
+          // The disclosure record of a deferral (the report itself stays human_needed).
+          stateContent = deferredVerificationMod.recordDeferredVerification(stateContent, {
+            phase: phaseNum,
+            reason: deferredHuman.reason,
+          });
+        }
+
         writes.push({ filePath: statePath, before: originalStateContent, after: stateContent });
         // #3685 / #3691: normalize both sides before comparing (same
         // transitionCore-regenerated-section artifact cmdMilestoneComplete
@@ -8042,6 +8101,7 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean): void {
     // would break a shipped output contract. Absent when the line is clean.
     ...(reqLineWarningCode ? { requirements_line_warning: { code: reqLineWarningCode } } : {}),
     verification_stale_check_indeterminate: staleCheckIndeterminate,
+    ...(deferredHuman ? { deferred_human: deferredHuman } : {}),
     milestone_conflict: milestoneConflict,
     preservation_warnings: preservationWarnings,
   };

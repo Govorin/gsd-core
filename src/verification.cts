@@ -90,6 +90,13 @@ const { planningDir } = planningWorkspaceMod;
  *   - `phase_dir_not_found` there was no phase directory to look in (ADR-5057
  *                           amendment 2, #4987) — a usage error, never
  *                           `execute-phase`
+ *   - `passed_unattested`   the report says `passed` but still lists open
+ *                           `human_verification` / `behavior_unverified_items`
+ *                           and no `*-UAT.md` attests them. The word `passed`
+ *                           is writable by anyone (a general `frontmatter set`),
+ *                           so the owner reads the report's own structure, not
+ *                           only its word: `passed` ⇔ no open manual item, or
+ *                           the phase's UAT passed. Never `complete`.
  *
  * An out-of-set report status is NOT a member either: the reader throws, and
  * `isPhaseComplete`'s no-throw projection of it is `status: null` with scope
@@ -103,6 +110,7 @@ const VERIFICATION_STATUS = Object.freeze({
   MISSING: 'missing',
   UNPARSEABLE: 'unparseable',
   PHASE_DIR_NOT_FOUND: 'phase_dir_not_found',
+  PASSED_UNATTESTED: 'passed_unattested',
 } as const);
 
 type VerificationStatus = typeof VERIFICATION_STATUS[keyof typeof VERIFICATION_STATUS];
@@ -403,6 +411,14 @@ const VERIFICATION_ROUTES: Readonly<Record<VerificationStatus, Readonly<Verifica
   unparseable: Object.freeze<VerificationRoute>({
     next_action: "The *-VERIFICATION.md frontmatter is not parseable YAML — fix the syntax error in the report itself. Re-running execute-phase cannot fix a YAML typo in an existing report.",
     command: '',
+    tail: '',
+  }),
+  // The report's `passed` contradicts its own open manual items: attest them
+  // through the phase's UAT (verify-work writes `passed` once the UAT passes),
+  // or defer them with a recorded reason. Never a re-run of the verifier.
+  passed_unattested: Object.freeze<VerificationRoute>({
+    next_action: 'The report says passed, but it still lists open manual items (human_verification / behavior_unverified_items) and no *-UAT.md attests them. Run verify-work to attest them, or defer them with a recorded reason: phase complete <N> --defer-human "<reason>".',
+    command: 'verify-work',
     tail: '',
   }),
   // ADR-5057 amendment 2 / #4987: there was nothing to look in — a usage
@@ -1351,6 +1367,8 @@ interface RouteResultContext {
   message?: string;
   /** #4817: the stale diagnostic's detail — which artifacts the report never covered, and whether a covered file also changed. */
   staleDetail?: StaleDetail;
+  /** Open manual items of a `human_needed` / `passed_unattested` report. */
+  openManualItems?: number;
 }
 
 /** At most this many uncovered artifact names are spelled out in `next_action`; the rest are counted. */
@@ -1396,6 +1414,7 @@ function routeResult(status: VerificationStatus, ctx: RouteResultContext): Verif
     ...(detail && detail.uncovered.length > 0 ? { uncovered_artifacts: detail.uncovered } : {}),
     ...(detail && detail.moved.length > 0 ? { moved_files: detail.moved } : {}),
     ...(ctx.staleCheckIndeterminate ? { staleCheckIndeterminate: true } : {}),
+    ...(ctx.openManualItems !== undefined && ctx.openManualItems > 0 ? { open_manual_items: ctx.openManualItems } : {}),
   };
 }
 
@@ -1449,12 +1468,120 @@ function isReportContained(phaseDir: string, filePath: string): boolean {
   }
 }
 
+// ─── Open manual items: the structure behind the word `passed` ────────────────
+
+/** The report frontmatter lists whose entries are manual checks no script ran. */
+const MANUAL_ITEM_KEYS = ['human_verification', 'behavior_unverified_items'] as const;
+
+/**
+ * The entry's `status:`, lowercased, or undefined when absent/blank/non-scalar.
+ * Reads a named field of the PARSED entry, never prose: against a flattened
+ * string, a `truth:` that quotes "status: resolved" cannot be told from the field.
+ */
+function frontmatterEntryStatus(entry: Record<string, unknown>): string | undefined {
+  const status = entry['status'];
+  if (typeof status !== 'string' || status.trim() === '') return undefined;
+  return status.trim().toLowerCase();
+}
+
+/**
+ * Is this `human_verification:` / `behavior_unverified_items:` entry closed?
+ * Verifier-written entries record closure as a `resolution:` with no `status:`;
+ * `status:` is authoritative wherever it is readable (a `status: failed` with a
+ * `resolution:` note stays open — the fail-safe direction is to surface it).
+ * The ONE closure rule: `src/uat.cts` reads it from here for audit-uat.
+ */
+function isHumanVerificationEntryResolved(entry: Record<string, unknown> | undefined): boolean {
+  if (!entry) return false;
+  const status = frontmatterEntryStatus(entry);
+  if (status !== undefined) return status === 'resolved';
+  const resolution = entry['resolution'];
+  return typeof resolution === 'string' && resolution.trim() !== '';
+}
+
+/**
+ * How many manual items a report's frontmatter still lists open. A non-object
+ * entry (a bare string, a YAML null) is open; an unparseable list contributes 0
+ * (the locator already routes an unparseable report to `unparseable`).
+ */
+function openManualItemCount(content: string): number {
+  let open = 0;
+  for (const key of MANUAL_ITEM_KEYS) {
+    const entries = frontmatterMod.frontmatterListEntries(content, key);
+    if (!Array.isArray(entries)) continue;
+    for (const entry of entries) {
+      const isObject = !!entry && typeof entry === 'object' && !Array.isArray(entry);
+      if (!isObject || !isHumanVerificationEntryResolved(entry as Record<string, unknown>)) open++;
+    }
+  }
+  return open;
+}
+
+/** The frontmatter stamp a verifier of the current format writes; the passed_unattested rule applies to stamped reports. */
+const VERIFIER_SCHEMA_KEY = 'verifier_schema';
+const CURRENT_VERIFIER_SCHEMA = 2;
+/** Written by `verification grandfather` onto a pre-stamp report it accepted as it stood. */
+const LEGACY_ATTESTED_KEY = 'legacy_attested';
+/** Written once per project by `verification grandfather`; before it exists no pre-stamp report is judged. */
+const GRANDFATHERED_FILE = '.verification-grandfathered';
+
+/** An archived milestone's phase directory (`milestones/v1.0-phases/<phase>`): its verdicts are history. */
+function isArchivedPhaseDir(phaseDir: string): boolean {
+  return /[\\/]milestones[\\/][^\\/]+-phases$/.test(path.dirname(path.resolve(phaseDir)));
+}
+
+/**
+ * Reports the passed_unattested rule does not judge: archived phases, and pre-stamp reports, which
+ * are read as they always were until `verification grandfather` has run for the project, and after it
+ * only when it accepted them (`legacy_attested`). A stamped report (`verifier_schema: 2`, written by
+ * the verifier) is always judged: a hand edit of its status over open items is caught.
+ */
+function isGraced(phaseDir: string, content: string): boolean {
+  if (isArchivedPhaseDir(phaseDir)) return true;
+  const fm = extractFrontmatter(content) as Record<string, unknown>;
+  if (Number(fm[VERIFIER_SCHEMA_KEY]) >= CURRENT_VERIFIER_SCHEMA) return false;
+  const attested = fm[LEGACY_ATTESTED_KEY];
+  if (typeof attested === 'string' ? attested.trim() !== '' : attested instanceof Date || typeof attested === 'number') return true;
+  try {
+    return !fs.existsSync(path.join(resolveProjectRoot(phaseDir), '.planning', GRANDFATHERED_FILE));
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Open manual items of a report that SAYS `passed`, or 0 when the phase's UAT
+ * attests them (`evaluateUatPassed`, UAT rows only — the verify-work flow writes
+ * `passed` after exactly that check). Lazy require: uat-predicate imports this
+ * module for the report reader.
+ */
+function unattestedManualItemCount(phaseDir: string, content: string, opts: { ignoreGrace?: boolean } = {}): number {
+  const open = openManualItemCount(content);
+  if (open === 0) return 0;
+  if (!opts.ignoreGrace && isGraced(phaseDir, content)) return 0;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: uat-predicate.cjs requires this module
+  const { evaluateUatPassed } = require('./uat-predicate.cjs') as typeof import('./uat-predicate.cjs');
+  return evaluateUatPassed(phaseDir, { policy: { uatOnly: true } }).passed ? 0 : open;
+}
+
+/**
+ * The status audit-open / audit-uat judge a report by: its own word, except a
+ * `passed` that still lists open manual items no UAT attests reads
+ * `passed_unattested` — the same class `readVerificationStatus` routes, so the
+ * milestone-close audit sees what the phase gate sees.
+ */
+function auditReportStatus(phaseDir: string, content: string, status: VerifierStatus | null): VerifierStatus | typeof VERIFICATION_STATUS.PASSED_UNATTESTED | null {
+  return status === VERIFICATION_STATUS.PASSED && unattestedManualItemCount(phaseDir, content) > 0
+    ? VERIFICATION_STATUS.PASSED_UNATTESTED
+    : status;
+}
+
 /** What the frontmatter-only locator found for a phase directory. */
 type LocatedReport =
   | { kind: 'phase_dir_not_found' }
   | { kind: 'missing' }
   | { kind: 'unparseable' }
-  | { kind: 'status'; status: VerifierStatus; filePath: string; fm: Record<string, unknown> };
+  | { kind: 'status'; status: VerifierStatus; filePath: string; fm: Record<string, unknown>; content: string };
 
 /**
  * #5118: steps 0-2 of `readVerificationStatus` — no phase directory
@@ -1500,10 +1627,11 @@ function locatePhaseReport(phaseDir: string, fsImpl: FsLike, convention?: string
   // containment by throwing, which the read below folds to `missing` too.
   if (fsImpl === defaultFsImpl && !isReportContained(phaseDir, filePath)) return { kind: 'missing' };
   let fm: Record<string, unknown> = {};
+  let content = '';
   try {
     // #3707-CR: normalize line endings at this read boundary so a lone-CR
     // report's `---\r…\r---` fence still matches extractFrontmatter's check.
-    const content = normalizeLineEndings(fsImpl.readFileSync(filePath, 'utf-8'));
+    content = normalizeLineEndings(fsImpl.readFileSync(filePath, 'utf-8'));
     fm = extractFrontmatter(content, filePath);
     // #4806: an unparseable frontmatter block is NOT "missing" — the file
     // exists and verification ran; the caller is sent to fix the YAML.
@@ -1519,7 +1647,7 @@ function locatePhaseReport(phaseDir: string, fsImpl: FsLike, convention?: string
   // swallowed into `missing`.
   const status = reportStatusOf(fm, filePath);
   if (status === null) return { kind: 'missing' };
-  return { kind: 'status', status, filePath, fm };
+  return { kind: 'status', status, filePath, fm, content };
 }
 
 /**
@@ -2023,6 +2151,12 @@ interface VerificationStatusResult {
    */
   staleCheckIndeterminate?: boolean;
   /**
+   * How many `human_verification` / `behavior_unverified_items` entries are still open — present only on
+   * `human_needed` and `passed_unattested`, and only when above zero. The count `phase complete
+   * --defer-human` records.
+   */
+  open_manual_items?: number;
+  /**
    * #4817: on a `stale` result for a legacy (v1/v2) report, the current phase plans/summaries the report
    * never declared in `covered_files` (phase-relative file names, sorted). Omitted when there are none, so
    * "a covered file changed" and "an artifact was never covered" are distinguishable. v3+ reports cannot
@@ -2290,8 +2424,20 @@ function readVerificationStatus(
     return route(VERIFICATION_STATUS.STALE, staleDetail ? { staleDetail } : {});
   }
 
+  // The word `passed` is not proof: a report that still lists open manual
+  // items passes only when the phase's UAT attests them.
+  if (reportStatus === VERIFICATION_STATUS.PASSED) {
+    const unattested = unattestedManualItemCount(phaseDir, located.content);
+    if (unattested > 0) {
+      return route(VERIFICATION_STATUS.PASSED_UNATTESTED, { staleCheckIndeterminate, openManualItems: unattested });
+    }
+  }
+
   // 3. Route the writer-set member through the one table.
-  return route(reportStatus, { staleCheckIndeterminate });
+  return route(reportStatus, {
+    staleCheckIndeterminate,
+    ...(reportStatus === VERIFICATION_STATUS.HUMAN_NEEDED ? { openManualItems: openManualItemCount(located.content) } : {}),
+  });
 }
 
 interface IsPhaseCompleteDeps {
@@ -2973,6 +3119,23 @@ const verificationModule = {
   reportStatusOf,
   readReportStatus,
   isReportContained,
+  isHumanVerificationEntryResolved,
+  openManualItemCount,
+  unattestedManualItemCount,
+  auditReportStatus,
+  isArchivedPhaseDir,
+  VERIFIER_SCHEMA_KEY,
+  CURRENT_VERIFIER_SCHEMA,
+  LEGACY_ATTESTED_KEY,
+  GRANDFATHERED_FILE,
+  cmdVerificationDefer: (cwd: string, phase: string | undefined, tokens: string[], raw: boolean): void => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: keeps the reader's load graph small
+    (require('./deferred-verification.cjs') as typeof import('./deferred-verification.cjs')).cmdVerificationDefer(cwd, phase, tokens, raw);
+  },
+  cmdVerificationGrandfather: (cwd: string, tokens: string[], raw: boolean): void => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: legacy-verification.cjs requires this module
+    (require('./legacy-verification.cjs') as typeof import('./legacy-verification.cjs')).cmdVerificationGrandfather(cwd, tokens, raw);
+  },
   selectPhaseVerificationReports,
   listVerificationReports,
   listVerificationReportDefects,

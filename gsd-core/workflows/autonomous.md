@@ -463,7 +463,7 @@ VERIFY_STATUS=$(gsd_run query verification.status "${PHASE_DIR}" --pick status) 
 
 If `PHASE_DIR` is absent, re-fetch `init.phase-op ${PHASE_NUM}` and parse `phase_dir`.
 
-If `VERIFY_ERROR` is set, handle_blocker with the error printed above — the report's `status` is outside the closed set (#5118); never read it as "no results".
+If `VERIFY_ERROR` is set, handle_blocker with the error printed above — the report's `status` is outside the closed set (#5118).
 
 **If `passed`:**
 
@@ -473,9 +473,9 @@ If `section_manifest` is `null` or `"blocking-gates"` is in its `included` list:
 
 Then display `Phase ${PHASE_NUM} ✅ ${PHASE_NAME} — Verification passed`, run `@~/.claude/gsd-core/workflows/transition.md`, and proceed to the iterate step.
 
-**Any status other than `passed`/`human_needed`/`gaps_found`:** execute-phase already ran, so a non-passed route after it is a real blocker — read `gsd_run query verification.status "${PHASE_DIR}" --pick next_action` and handle_blocker with it (#5118: branch on the owner's answer, never on a status word).
+**Any status other than `passed`/`human_needed`/`passed_unattested`/`gaps_found`:** execute-phase already ran, so any other route is a real blocker — read `gsd_run query verification.status "${PHASE_DIR}" --pick next_action` and handle_blocker with it (#5118: the owner's answer, never a status word).
 
-**If `human_needed`:**
+**If `human_needed` (also `passed_unattested`):**
 <!-- gsd:section id="human-needed" when="always" -->
 If `section_manifest` is `null` or `"human-needed"` is in its `included` list: read and execute `gsd-core/workflows/autonomous/steps/human-needed.md`. Otherwise skip — do not read the file.
 <!-- /gsd:section -->

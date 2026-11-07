@@ -42,7 +42,7 @@ const { isAuditItemAcknowledged, deriveUatGapSnapshotValue } = auditMod;
 // #5118: the verification-status owner's report reader and closed enum.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import verificationMod = require('./verification.cjs');
-const { readReportStatus, listVerificationReports, isReportContained, VERIFICATION_STATUS } = verificationMod;
+const { readReportStatus, auditReportStatus, listVerificationReports, isReportContained, isHumanVerificationEntryResolved, VERIFICATION_STATUS } = verificationMod;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import pristineBaseline = require('./pristine-baseline.cjs');
 const { gitExec } = pristineBaseline;
@@ -426,12 +426,14 @@ function collectAuditUat(cwd: string): AuditUatReport | null {
       // folding); an out-of-set value throws VerificationStatusError, and a
       // frontmatter block that does not parse throws its subclass (never read
       // as "no status").
-      const { fm: verFm, status } = readReportStatus(content, verificationFilePath);
+      const { fm: verFm, status: reportStatus } = readReportStatus(content, verificationFilePath);
+      const status = auditReportStatus(phaseDir, content, reportStatus);
       // #3805: same marker, same 'status' snapshot key as scanVerificationGaps,
       // and the same ORDERING — the open-status gate runs FIRST (a marker on
       // a file that would never surface is not a suppressed item), then the
       // acknowledgement suppresses what the gate surfaced.
-      if (status === VERIFICATION_STATUS.HUMAN_NEEDED || status === VERIFICATION_STATUS.GAPS_FOUND) {
+      if (status === VERIFICATION_STATUS.HUMAN_NEEDED || status === VERIFICATION_STATUS.GAPS_FOUND
+        || status === VERIFICATION_STATUS.PASSED_UNATTESTED) {
         if (isAuditItemAcknowledged(verFm, { snapshotKey: 'status', currentValue: status })) {
           acknowledgedFiles++;
           continue;
@@ -4096,44 +4098,6 @@ function ownerClassOf(entry: Record<string, unknown> | null | undefined): OwnerC
 }
 
 /**
- * Is this `human_verification:` frontmatter entry already closed? (#3850)
- *
- * Verifier-written entries record closure as a `resolution:` field with no
- * `status:` at all, so `resolution:` closes — but ONLY when no `status:`
- * contradicts it. `status:` is authoritative wherever it is readable.
- *
- * The contradiction guard is the #3879 round-4 Major fix. Without it,
- * `status: failed` + `resolution: "attempted retry, still failing"` — a
- * plausible informational note, not a closure assertion — is silently dropped
- * from the report, which is the exact silently-vanishing-item defect class
- * #3850 exists to close, reached by field COMBINATION instead of file STATUS.
- *
- * This is not a judgment call about YAML: it is the rule this codebase already
- * applies to the same field pair one module over. `validateResolution`
- * (`probe-core.cts`) rejects a populated `resolution:` on a non-resolved status
- * outright — "a populated payload is an authoring mistake (the author meant
- * resolved/dismissed) that would otherwise be silently dropped into the
- * unresolved count with no error pointing at it. Reject it so the mistake
- * surfaces." A reporter cannot throw, so the fail-safe equivalent of surfacing
- * the mistake is to surface the ITEM.
- *
- * #3850's suggested fix (2) states the skip unconditionally — "Skip entries
- * carrying a `resolution:` field" — and its named scenario (one file with 14 of
- * 16 entries resolved) is unaffected by the guard: those entries close either
- * on `resolution:` with no contradicting status, or on `status: resolved`.
- * Both still skip. The guard only changes entries whose own two fields
- * disagree, and for those the fail-safe direction on a false-NEGATIVE bug is to
- * report, not to drop.
- */
-function isHumanVerificationEntryResolved(entry: Record<string, unknown> | undefined): boolean {
-  if (!entry) return false;
-  const status = frontmatterEntryStatus(entry);
-  if (status !== undefined) return status === 'resolved';
-  const resolution = entry['resolution'];
-  return typeof resolution === 'string' && resolution.trim() !== '';
-}
-
-/**
  * A named string field of a parsed entry, or undefined when absent/non-scalar.
  *
  * A whitespace-only value counts as absent, but a present value is returned
@@ -4320,7 +4284,7 @@ function parseVerificationItems(content: string, status: string, sourcePath?: st
     items.push(...parseVerificationGapsItems(content));
     return items;
   }
-  if (status === VERIFICATION_STATUS.HUMAN_NEEDED) {
+  if (status === VERIFICATION_STATUS.HUMAN_NEEDED || status === VERIFICATION_STATUS.PASSED_UNATTESTED) {
     return parseHumanVerificationItems(content, sourcePath);
   }
   return items;

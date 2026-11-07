@@ -1430,7 +1430,22 @@ function cmdRoadmapUpdatePlanProgress(cwd: string, phaseNum: string | null | und
   // counts everywhere instead of diverging between the ladder and the rest
   // of this verb's output.
   const unsummarizedPlans = findUnsummarizedPlans(coverageScan.planFiles, coverageScan.summaryFiles);
-  const isComplete = completionResult.value.complete && unsummarizedPlans.length === 0;
+  // A phase closed with `phase complete --defer-human` stays Complete in ROADMAP while its report
+  // reads human_needed: the owner's `complete` is false by design, but this writer must not walk the
+  // Status cell back to In Progress and blank the date `phase complete` wrote.
+  const closedWithDeferredHuman = ((): boolean => {
+    try {
+      const statePath = planningPaths(cwd).state;
+      if (!fs.existsSync(statePath)) return false;
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- lazy: deferred-verification.cjs is a leaf module
+      const dv = require('./deferred-verification.cjs') as typeof import('./deferred-verification.cjs');
+      return dv.deferredPhases(fs.readFileSync(statePath, 'utf-8'), dv.DEFERRED_HUMAN_STATE)
+        .some((p) => dv.phaseKey(p) === dv.phaseKey(String(phaseNum)));
+    } catch {
+      return false;
+    }
+  })();
+  const isComplete = (completionResult.value.complete || closedWithDeferredHuman) && unsummarizedPlans.length === 0;
   // #3057 B3: routing above is unchanged (an indeterminate staleness check
   // still routes as if nothing were stale) — this only makes the fact visible
   // to whatever reads this command's JSON output.

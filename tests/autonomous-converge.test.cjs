@@ -258,20 +258,21 @@ describe('autonomous verification deferral contract', () => {
     assert.match(workflow, /Deferred Verification/);
     assert.match(workflow, /gsd:verify-work \$\{PHASE_NUM\}/);
     assert.match(workflow, /gsd:plan-phase \$\{PHASE_NUM\} --gaps/);
-    assert.match(
-      workflow,
-      /\| \$\{PHASE_NUM\} \| verification_deferred_human \| \/gsd:verify-work \$\{PHASE_NUM\} \|/,
-      'human deferral must persist the exact deferred STATE row',
+    // D1 (November 2026 review): a human deferral no longer stops the run. The row is written by
+    // the owner's `phase complete --defer-human` (which records the reason and leaves the report
+    // human_needed), not by a hand-assembled table in the prompt.
+    assert.ok(
+      workflow.includes('gsd_run phase complete "${PHASE_NUM}" --defer-human'),
+      'human deferral must persist the STATE row through phase complete --defer-human',
     );
-    assert.match(
-      workflow,
-      /\| \$\{PHASE_NUM\} \| verification_deferred_gaps \| \/gsd:plan-phase \$\{PHASE_NUM\} --gaps \|/,
-      'gap deferral must persist the exact deferred STATE row',
+    assert.ok(
+      workflow.includes('gsd_run verification defer "${PHASE_NUM}" --state verification_deferred_gaps --resume "/gsd:plan-phase ${PHASE_NUM} --gaps"'),
+      'gap deferral must persist its STATE row through the one table writer (a hand-written 3-column table lost rows)',
     );
     assert.doesNotMatch(
       workflow,
       /Human validation deferred` and proceed to iterate step/,
-      'human-needed deferral must not silently proceed to the next phase',
+      'the old silent proceed (no recorded deferral) must not return',
     );
     assert.doesNotMatch(
       workflow,
@@ -318,7 +319,7 @@ describe('autonomous verification deferral contract', () => {
     const workflow = read(WORKFLOW_PATH);
     const combined = readWorkflowCombined(WORKFLOW_PATH);
     const waitIdx = workflow.indexOf('After execute, read canonical verification');
-    const humanNeededIdx = workflow.indexOf('**If `human_needed`:**', waitIdx);
+    const humanNeededIdx = workflow.indexOf('**If `human_needed`', waitIdx);
     const section = workflow.slice(waitIdx, humanNeededIdx);
 
     assert.ok(waitIdx !== -1, 'workflow must document the post-execution verification read');
@@ -326,8 +327,8 @@ describe('autonomous verification deferral contract', () => {
     // X4/LG-09: the promotion goes through the recorded UAT and the shared predicate, never a
     // bare status write (that left the phase's UAT file open for good).
     assert.ok(
-      combined.includes('UAT_PASSED=$(gsd_run phase uat-passed "${PHASE_NUM}" --uat-only --pick passed) && UAT_EXIT=0 || UAT_EXIT=$?'),
-      'human_needed branch must contain the predicate-gated promotion action',
+      combined.includes('gsd_run phase complete "${PHASE_NUM}" --defer-human'),
+      'human_needed branch must close the phase through the owner\'s recorded deferral, not a status write',
     );
     // #2589: the verification read uses the native --pick flag (no jq dependency).
     // String-based check (not a regex literal) so the assertion stays robust to
@@ -445,32 +446,24 @@ const UAT_TAIL_WORKFLOWS = path.join(__dirname, '..', 'gsd-core', 'workflows');
 const readUatTailWorkflow = (rel) => fs.readFileSync(path.join(UAT_TAIL_WORKFLOWS, rel), 'utf8');
 
 
-describe('autonomous human-needed: "All good" is recorded as UAT, not a bare status write (LG-09)', () => {
+describe('autonomous human-needed: manual items are deferred through the owner, never a bare status write (LG-09, D1)', () => {
   const humanNeeded = readUatTailWorkflow(path.join('autonomous', 'steps', 'human-needed.md'));
-  const allGood = humanNeeded.slice(
-    humanNeeded.indexOf('On "All good — continue"'),
-    humanNeeded.indexOf('On "Found issues"'),
-  );
 
-  test('the acceptance is written into the phase UAT file and the session is closed', () => {
-    assert.ok(allGood.includes('`result: pass`') && allGood.includes('`source: human`'));
-    assert.ok(allGood.includes('gsd_run query uat.complete-session "${PHASE_DIR}/${padded_phase}-UAT.md"'));
+  test('no status is written: the report stays human_needed and the owner reads it as such', () => {
+    assert.doesNotMatch(humanNeeded, /--field status/);
+    assert.doesNotMatch(humanNeeded, /frontmatter\.set/);
+    assert.match(humanNeeded, /never write `status: passed` yourself/);
   });
 
-  test('status: passed is written only after the shared uat-only predicate says true', () => {
-    const predicate = allGood.indexOf('gsd_run phase uat-passed "${PHASE_NUM}" --uat-only --pick passed');
-    const guard = allGood.indexOf('if [ "$UAT_EXIT" -eq 0 ] && [ "$UAT_PASSED" = "true" ]; then');
-    const write = allGood.indexOf('--field status --value passed');
-    assert.ok(allGood.indexOf('uat.complete-session') < predicate, 'the UAT is closed before the predicate reads it');
-    assert.ok(predicate !== -1 && predicate < guard && guard < write, 'the status write sits inside the predicate guard');
-    assert.equal(allGood.split('--field status --value passed').length, 2, 'exactly one status write');
-    assert.doesNotMatch(allGood, /set VERIFICATION frontmatter `status: passed`/, 'the bare promotion must not return');
+  test('the phase closes through phase complete --defer-human with a reason, and the run goes on', () => {
+    assert.ok(humanNeeded.includes('gsd_run phase complete "${PHASE_NUM}" --defer-human "autonomous:'));
+    assert.match(humanNeeded, /proceed to the iterate step/);
+    assert.doesNotMatch(humanNeeded, /AskUserQuestion|Validation result\?/, 'D1: autonomous never asks per phase');
   });
 
-  test('a predicate that does not pass leaves human_needed and blocks, never transitions', () => {
-    const otherwise = allGood.slice(allGood.indexOf('Otherwise the report stays `human_needed`'));
-    assert.match(otherwise, /handle_blocker/);
-    assert.doesNotMatch(otherwise, /transition\.md/);
+  test('a passed_unattested report takes the same branch, and a refused close is a real blocker', () => {
+    assert.match(humanNeeded, /passed_unattested/);
+    assert.match(humanNeeded, /handle_blocker/);
   });
 });
 

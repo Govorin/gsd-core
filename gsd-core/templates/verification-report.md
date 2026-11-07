@@ -108,11 +108,13 @@ None — all verifiable items checked programmatically.
 {If human verification needed:}
 
 ### 1. {Test Name}
+**Class:** device | owner-decision   (an `automatable` check is a gap, never listed here)
 **Test:** {What to do}
 **Expected:** {What should happen}
 **Why human:** {Why can't verify programmatically}
 
 ### 2. {Test Name}
+**Class:** device | owner-decision
 **Test:** {What to do}
 **Expected:** {What should happen}
 **Why human:** {Why can't verify programmatically}
