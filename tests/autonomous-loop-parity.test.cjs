@@ -234,7 +234,7 @@ describe('the config advisor applies at every phase start, manual and autonomous
 
   test('the shared reference runs the apply and commits it on its own', () => {
     assert.match(reference, /gsd_run config-advise --apply --json/);
-    assert.match(reference, /gsd_run commit "<commit\.message>" --files <commit\.files>/);
+    assert.match(reference, /gsd_run commit "<commit\.message>" --files \.planning\/config\.json/);
     assert.match(reference, /never a question/);
   });
 

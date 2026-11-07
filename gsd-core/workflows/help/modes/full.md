@@ -646,7 +646,7 @@ The commands above cover the most common day-to-day flows. Every command listed 
 
 ### Quality, Review & Verification
 
-- **`/gsd:code-review <phase> | --since <7d|YYYY-MM-DD|ref|last> [--until <ref>] [--lens correctness,standards,spec,simplify] [--depth=quick|standard|deep] [--files file1,file2,...] [--fix [--all] [--auto]]`** — Review source files changed during a phase for bugs, security issues, and code quality problems; `--since` reviews a window of commits instead, one fresh reviewer per lens.
+- **`/gsd:code-review <phase> | --since <7d|YYYY-MM-DD|ref|last> [--until <ref>] [--lens correctness,standards,spec,simplify] [--depth=quick|standard|deep] [--files file1,file2,...] [--fix [--all] [--auto]] [--whole-phase]`** — Review source files changed during a phase for bugs, security issues, and code quality problems; `--since` reviews a window of commits instead, one fresh reviewer per lens.
 - **`/gsd:secure-phase [phase]`** — Retroactively verify threat mitigations for a completed phase.
 - **`/gsd:validate-phase [phase]`** — Retroactively audit and fill Nyquist validation gaps for a completed phase.
 - **`/gsd:ui-review [phase]`** — Retroactive 6-pillar visual audit of implemented frontend code.

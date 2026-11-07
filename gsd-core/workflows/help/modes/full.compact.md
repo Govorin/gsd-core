@@ -287,7 +287,7 @@ Every command below is also a live `/gsd-*` slash command, grouped by purpose.
 
 ### Quality, Review & Verification
 
-- **`/gsd:code-review <phase> | --since <7d|YYYY-MM-DD|ref|last> [--until <ref>] [--lens correctness,standards,spec,simplify] [--depth=quick|standard|deep] [--files file1,file2,...] [--fix [--all] [--auto]]`** — Reviews phase-changed source for bugs, security, quality; `--since` reviews a commit window, one reviewer per lens.
+- **`/gsd:code-review <phase> | --since <7d|YYYY-MM-DD|ref|last> [--until <ref>] [--lens correctness,standards,spec,simplify] [--depth=quick|standard|deep] [--files file1,file2,...] [--fix [--all] [--auto]] [--whole-phase]`** — Reviews phase-changed source for bugs, security, quality; `--since` reviews a commit window, one reviewer per lens.
 - **`/gsd:secure-phase [phase]`** — Retroactively verifies threat mitigations for a completed phase.
 - **`/gsd:validate-phase [phase]`** — Retroactively audits and fills Nyquist validation gaps.
 - **`/gsd:ui-review [phase]`** — Retroactive 6-pillar visual audit of implemented frontend code.

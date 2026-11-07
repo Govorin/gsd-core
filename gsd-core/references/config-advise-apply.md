@@ -2,7 +2,7 @@
 
 Run once, right after the workflow's init call and before any other work. The owner does not have
 to remember which knobs exist: the advisor reads this project's own `.planning/` signals and
-switches on the ones they ask for. Same in the manual path and in `/gsd-autonomous`; never a question.
+switches on the ones they ask for. Same in the manual path and in `/gsd:autonomous`; never a question.
 
 ```bash
 ADVISED=$(gsd_run config-advise --apply --json 2>/dev/null) || ADVISED=""
@@ -12,7 +12,7 @@ Read `ADVISED` in-context (an `@file:` pointer is read first; no `jq` pipeline).
 
 - `line` is not null: print it as one line (in `response_language` when set) — what was enabled, why, and the command that rolls it back.
 - `commit` is not null: commit it on its own, never inside a phase commit:
-  `gsd_run commit "<commit.message>" --files <commit.files>`.
+  `gsd_run commit "<commit.message>" --files .planning/config.json` (the path in `commit.files`).
 - An empty or failing result is silent and non-blocking: advice never stops a phase.
 
 The owner's refusal is remembered. A knob the advisor enabled and the owner later switched off is
