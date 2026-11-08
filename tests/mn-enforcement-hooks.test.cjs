@@ -542,6 +542,24 @@ describe('mn enforcement hooks — executor exit gate', () => {
     assert.equal(past.exitCode, 1, 'stepping aside must still report the failure, not hide it');
   });
 
+  test('an unwritable ledger cannot loop the executor: stop_hook_active ends it', () => {
+    // The budget is counted in the ledger. A directory squatting on the ledger
+    // path makes every write fail, so the count never advances; the host's
+    // stop_hook_active flag is then the only bound on a continuation loop.
+    fs.mkdirSync(path.join(dir, '.planning', '.exit-gate-state.json'));
+    const first = exitGate.evaluateStop(stopping(), { runner: red });
+    assert.equal(first.action, 'block', 'a first stop is still refused');
+    const again = exitGate.evaluateStop({ ...stopping(), stop_hook_active: true }, { runner: red });
+    assert.equal(again.action, 'allow');
+    assert.equal(again.exhausted, true);
+    assert.equal(again.exitCode, 1, 'stepping aside must still report the failure');
+    const notContinuation = exitGate.evaluateStop(
+      { ...stopping(), stop_hook_active: false },
+      { runner: red }
+    );
+    assert.equal(notContinuation.action, 'block');
+  });
+
   test('a spent budget does not disarm the gate — a green tree re-arms it', () => {
     // Regression: an earlier revision returned early once the budget was spent,
     // WITHOUT running the command. Only a green run clears the ledger, so no

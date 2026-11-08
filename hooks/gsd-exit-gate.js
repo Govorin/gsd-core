@@ -188,8 +188,11 @@ function readLedger(planningRoot) {
 function writeLedger(planningRoot, ledger) {
   try {
     fs.writeFileSync(ledgerPath(planningRoot), `${JSON.stringify(ledger, null, 2)}\n`);
+    return true;
   } catch {
-    /* a ledger that cannot be written costs retries, never correctness */
+    // The caller decides what an unwritable ledger means: with no count the
+    // budget cannot fire, so only the host's stop_hook_active flag bounds the loop.
+    return false;
   }
 }
 
@@ -310,14 +313,19 @@ function evaluateStop(data, options = {}) {
 
   const attempt = attempts + 1;
   ledger[key] = { attempts: attempt, command: config.command, exitCode: result.status };
-  writeLedger(planningRoot, ledger);
+  const ledgerSaved = writeLedger(planningRoot, ledger);
 
   const output = tail(`${result.stdout}${result.stdout && result.stderr ? '\n' : ''}${result.stderr}`);
 
   // Budget spent: report, do not block. Looping an executor against breakage it
   // may not own burns the session and produces no record; a red tree handed to
   // verification is exactly what the verifier is built to report.
-  if (budgetSpent) {
+  // Backstop: the retry budget lives in the ledger. When the ledger cannot be
+  // persisted the count never advances and the budget could never fire; the host
+  // flags a stop that is already a continuation of a stop hook (`stop_hook_active`,
+  // Claude Code hooks reference), which is then the only loop bound left.
+  const ledgerLost = !ledgerSaved && data.stop_hook_active === true;
+  if (budgetSpent || ledgerLost) {
     return {
       action: 'allow',
       exhausted: true,
@@ -329,8 +337,12 @@ function evaluateStop(data, options = {}) {
       workTree,
       reason:
         `Exit gate: '${config.command}' still fails (exit ${result.status}) in '${workTree}' after ` +
-        `${attempts} blocked attempt(s) — the retry budget ` +
-        `(workflow.exit_gate_max_retries=${config.maxRetries}) is spent, so the stop is allowed ` +
+        `${attempts} blocked attempt(s) — ` +
+        (budgetSpent
+          ? `the retry budget (workflow.exit_gate_max_retries=${config.maxRetries}) is spent`
+          : `the retry ledger '.planning/${STATE_FILE}' cannot be written, so the budget cannot be counted ` +
+            `and the host's stop_hook_active flag ends the loop`) +
+        `, so the stop is allowed ` +
         `and the failure travels to verification rather than looping here. It is not fixed:\n\n${output}`,
     };
   }
