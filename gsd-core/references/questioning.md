@@ -125,8 +125,10 @@ Use this as a **background checklist**, not a conversation structure. Check thes
 - [ ] Why it needs to exist (the problem or desire driving it)
 - [ ] Who it's for (even if just themselves)
 - [ ] What "done" looks like (observable outcomes)
+- [ ] What is needed first (what blocks the rest if missing)
+- [ ] Which external sources and accesses the "done" checks stand on (check access now)
 
-Four things. If they volunteer more, capture it.
+Six things. If they volunteer more, capture it. Acceptance method, environments and access: @~/.claude/gsd-core/references/acceptance-zone.md
 
 </context_checklist>
 

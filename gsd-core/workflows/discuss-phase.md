@@ -320,6 +320,7 @@ Analyze the phase to identify gray areas. Use both `prior_decisions` and `codeba
 2. **Check prior decisions** — Scan `<prior_decisions>` for already-decided gray areas; mark them pre-answered.
 
 2b. **SPEC.md awareness** — If `spec_loaded = true`: `<locked_requirements>` are pre-answered (Goal, Boundaries, Constraints, Acceptance Criteria). Do NOT generate gray areas about WHAT to build or WHY. Only generate gray areas about HOW to implement. When presenting, include: "Requirements are locked by SPEC.md — discussing implementation decisions only."
+    If `spec_loaded` is false, add an "Acceptance" area in every mode: @~/.claude/gsd-core/references/acceptance-zone.md. `--auto` never defaults it.
 
 3. **Gray areas** — For each relevant category, identify 1-2 specific ambiguities that would change implementation. Annotate with code context where relevant.
 

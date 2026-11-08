@@ -13,7 +13,7 @@ Score each dimension 0.0 (completely unclear) to 1.0 (crystal clear):
 | Goal Clarity      | 35%    | 0.75    | Is the outcome specific and measurable?           |
 | Boundary Clarity  | 25%    | 0.70    | What's in scope vs out of scope?                  |
 | Constraint Clarity| 20%    | 0.65    | Performance, compatibility, data requirements?    |
-| Acceptance Criteria| 20%   | 0.70    | How do we know it's done?                         |
+| Acceptance Criteria| 20%   | 0.70    | How do we know it's done: method, environment, access? |
 
 **Ambiguity score** = 1.0 − (0.35×goal + 0.25×boundary + 0.20×constraint + 0.20×acceptance)
 
@@ -502,7 +502,7 @@ Use the SPEC.md template from @~/.claude/gsd-core/templates/spec.md.
 - "In scope" — what this phase produces
 - "Out of scope" — what it explicitly does NOT do (with brief reasoning)
 
-**Acceptance criteria must be pass/fail checkboxes** — no "should feel good" or "looks reasonable."
+**Acceptance criteria must be pass/fail checkboxes** — no "should feel good" or "looks reasonable." Each names its method (number, eye, scenario), environment and access (@~/.claude/gsd-core/references/acceptance-zone.md); one without them is an assumption.
 
 **If any dimensions are below minimum**, mark them in the Ambiguity Report with: `⚠ Below minimum — planner must treat as assumption`.
 

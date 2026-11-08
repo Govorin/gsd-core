@@ -246,6 +246,7 @@
       "verify-work.md"
     ],
     "references": [
+      "acceptance-zone.md",
       "agent-contracts.md",
       "agent-skills-bootstrap.md",
       "ai-evals.md",

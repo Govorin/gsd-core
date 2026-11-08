@@ -73,7 +73,7 @@ One sentence that drives prioritization when tradeoffs arise.]
 - **[Type]**: [What] — [Why]
 - **[Type]**: [What] — [Why]
 
-Common types: Tech stack, Timeline, Budget, Dependencies, Compatibility, Performance, Security
+Common types: Tech stack, Timeline, Budget, Dependencies, Compatibility, Performance, Security, Environments (prod / stand / local / device), External access (design files, accounts, stands the acceptance checks need)
 
 ## Key Decisions
 

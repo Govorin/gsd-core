@@ -367,6 +367,7 @@ Full roster at `gsd-core/references/*.md`. References are shared knowledge docum
 | `git-integration.md` | Git commit, branching, and history patterns. |
 | `git-planning-commit.md` | Planning directory commit conventions. |
 | `questioning.md` | Dream-extraction philosophy for project initialization. |
+| `acceptance-zone.md` | Acceptance method, environment and access: asked at questioning, spec-phase and discuss (F6). |
 | `tdd.md` | Test-driven development integration patterns. |
 | `ui-brand.md` | Visual output formatting patterns. |
 | `common-bug-patterns.md` | Common bug patterns for code review and verification. |
