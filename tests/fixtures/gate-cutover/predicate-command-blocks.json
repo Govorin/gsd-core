@@ -6,7 +6,7 @@
     "{\"kind\":\"command-exit-zero\",\"command\":\"echo boom >&2; exit 3\"}"
   ],
   "fixture": "pred",
-  "stdout": "{\n  \"block\": true,\n  \"message\": \"command exited 3: boom\",\n  \"details\": {\n    \"kind\": \"command-exit-zero\",\n    \"exitCode\": 3,\n    \"signal\": null\n  }\n}",
+  "stdout": "{\n  \"block\": true,\n  \"message\": \"command exited 3: boom\",\n  \"details\": {\n    \"kind\": \"command-exit-zero\",\n    \"exitCode\": 3,\n    \"signal\": null\n  },\n  \"fix\": \"Satisfy the condition the predicate names in its message, then re-run the gate; do not edit the capability predicate to pass it.\"\n}",
   "stderr": "",
   "exitCode": 0
 }

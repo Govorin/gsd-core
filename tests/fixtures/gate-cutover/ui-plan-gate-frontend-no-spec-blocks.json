@@ -5,7 +5,7 @@
     "1"
   ],
   "fixture": "ui",
-  "stdout": "{\n  \"frontend\": true,\n  \"hasFrontendEvidence\": true,\n  \"hasUiSpec\": false,\n  \"block\": true,\n  \"uiSpecPath\": null,\n  \"matchedToken\": \"frontend\",\n  \"matchedLine\": \"## Phase 1: Frontend Dashboard\"\n}",
+  "stdout": "{\n  \"frontend\": true,\n  \"hasFrontendEvidence\": true,\n  \"hasUiSpec\": false,\n  \"block\": true,\n  \"uiSpecPath\": null,\n  \"matchedToken\": \"frontend\",\n  \"matchedLine\": \"## Phase 1: Frontend Dashboard\",\n  \"fix\": \"Run `/gsd-ui-phase` to produce the phase UI-SPEC.md before planning the frontend work, then re-run the gate.\"\n}",
   "stderr": "",
   "exitCode": 0
 }

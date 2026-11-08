@@ -24,6 +24,7 @@ const error: typeof io.error = io.error;
 import { isGateUsageFailure, gateVerdict } from './gate-verdict.cjs';
 import type { GateResult, GateUsageFailure } from './gate-verdict.cjs';
 import { declareGateExit } from './gate-exit.cjs';
+import { attachGateFix } from './gate-fix-hints.cjs';
 import { partitionPredicateArgs, parsePredicateFlags } from './gate-args.cjs';
 import { evaluateDecisionCoveragePlan } from './gate-decision-coverage-plan.cjs';
 import { evaluateDecisionCoverageVerify } from './gate-decision-coverage-verify.cjs';
@@ -55,6 +56,9 @@ function failGate(failed: GateUsageFailure): never {
   return error(failed.failure.message, reason);
 }
 
+/** The verb being routed: `emitGateResult` is the one output site and the gate wrappers do not carry it. */
+let activeVerb: string | null = null;
+
 /**
  * The router's single output site for a gate: a verdict prints its payload; a usage failure
  * fails through `error()` with the gate's own message and code (design D2).
@@ -63,7 +67,11 @@ function emitGateResult(result: GateResult, raw: boolean): void {
   if (isGateUsageFailure(result)) {
     failGate(result);
   }
-  output(result.payload, raw, undefined);
+  // A blocked agent is told what to do, not only what is wrong: the verb's `fix` joins a blocking
+  // payload that names none (src/gate-fix-hints.cts; the contract test walks every verb).
+  const verb = activeVerb;
+  activeVerb = null; // spent: the exported gate wrappers are also called directly, and must not inherit a verb
+  output((verb === null ? result : attachGateFix(verb, result)).payload, raw, undefined);
   // After output(): it rewrites the pending-outcome cell on every call. Payload mode — a delivered
   // blocking verdict is still exit 0 (the dispatch contract); an unreadable one is UNAVAILABLE (#5170).
   declareGateExit(result, 'payload');
@@ -166,6 +174,7 @@ function routeCheckCommand({ args, cwd, raw, env = process.env }: RouteCheckComm
   const rawSubcommand = args[1];
   const subcommand = typeof rawSubcommand === 'string' ? rawSubcommand.replace(/\./g, '-') : rawSubcommand;
   // mn-verify-gate's gates (`check mn-*`): one registration line, the verbs live in gate-mn-dispatch.cts.
+  activeVerb = typeof subcommand === 'string' ? subcommand : null;
   if (isMnCheckVerb(subcommand)) return emitGateResult(dispatchMnCheck(subcommand, { projectDir: cwd, args: args.slice(2) }), raw);
   switch (subcommand) {
     case 'auto-mode':

@@ -6,7 +6,7 @@
   ],
   "fixture": "api",
   "failRead": "03-matrix-ok/COVERAGE.md",
-  "stdout": "{\n  \"block\": true,\n  \"passed\": false,\n  \"coverage_present\": true,\n  \"message\": \"api-coverage: COVERAGE.md exists but is unreadable — fix file permissions/encoding before sealing\"\n}",
+  "stdout": "{\n  \"block\": true,\n  \"passed\": false,\n  \"coverage_present\": true,\n  \"message\": \"api-coverage: COVERAGE.md exists but is unreadable — fix file permissions/encoding before sealing\",\n  \"fix\": \"Produce COVERAGE.md listing every capability of the external API as INTEGRATE or OPT-OUT with a reason (consolidate duplicates into one file), then re-run the gate.\"\n}",
   "stderr": "",
   "exitCode": 69
 }

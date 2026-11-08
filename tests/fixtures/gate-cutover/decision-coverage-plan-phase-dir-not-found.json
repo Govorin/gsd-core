@@ -6,7 +6,7 @@
     ".planning/phases/01-decisions/CONTEXT.md"
   ],
   "fixture": "dc",
-  "stdout": "{\n  \"passed\": false,\n  \"skipped\": false,\n  \"reason\": \"phase directory not found\",\n  \"total\": null,\n  \"covered\": null,\n  \"message\": \"Decision coverage gate: the phase directory \\\"1\\\" does not exist, so no plans were scanned. Pass the phase DIRECTORY (e.g. .planning/phases/01-slug), not the phase number.\"\n}",
+  "stdout": "{\n  \"passed\": false,\n  \"skipped\": false,\n  \"reason\": \"phase directory not found\",\n  \"total\": null,\n  \"covered\": null,\n  \"message\": \"Decision coverage gate: the phase directory \\\"1\\\" does not exist, so no plans were scanned. Pass the phase DIRECTORY (e.g. .planning/phases/01-slug), not the phase number.\",\n  \"fix\": \"Make the plans cover each locked decision the gate lists (add a task that implements it, or cite it in the plan), then re-run the gate.\"\n}",
   "stderr": "",
   "exitCode": 0
 }
