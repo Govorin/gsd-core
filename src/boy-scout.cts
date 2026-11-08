@@ -144,14 +144,13 @@ export interface LaneAnswer {
  * names what goes to the owner either way. `args` is held to the dispatcher's charset
  * (`^[A-Za-z0-9 ._,:/=@+-]*$`).
  */
-export function laneAnswer(sel: LaneSelection, phase: string | null): LaneAnswer {
+export function laneAnswer(sel: LaneSelection): LaneAnswer {
   const parts: string[] = [];
   if (sel.auto.length > 0) parts.push(`${sel.auto.length} card(s) to clean in the files this phase touched (about ${sel.budget.estimatedLines} lines)`);
   if (sel.ask.length > 0) parts.push(`${sel.ask.length} card(s) put on your list`);
   const message = parts.length === 0 ? null : `Boy scout: ${parts.join('; ')}.`;
   if (sel.auto.length === 0) return { decision: message === null ? 'skip' : 'suggest', message };
-  const phaseArg = phase !== null && /^[0-9A-Za-z._-]+$/.test(phase) ? ` --phase ${phase}` : '';
-  return { decision: 'auto', message, next: { skill: 'audit-fix', args: `--source code-health --max ${sel.auto.length}${phaseArg}` } };
+  return { decision: 'auto', message, next: { skill: 'audit-fix', args: `--source code-health --max ${sel.auto.length}` } };
 }
 
 /** Record the selection in the register: auto cards become `taken`, ask cards are queued. */
@@ -329,7 +328,7 @@ export function runLane(opts: LaneRunOptions): { answer: LaneAnswer; selection: 
   const selection = selectLane(read.register, opts.zone.files, opts.cfg, opts.now);
   applySelection(read.register, selection, opts.now);
   if (selection.auto.length > 0 || selection.ask.length > 0) writeRegister(opts.cwd, read.register);
-  return { answer: laneAnswer(selection, opts.phase), selection };
+  return { answer: laneAnswer(selection), selection };
 }
 
 export interface PhaseCloseResult {

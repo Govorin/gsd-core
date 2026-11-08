@@ -571,7 +571,7 @@ flowchart TB
 | `execute:wave:post` | ui | gate | `ui.safety-gate` | `workflow.ui_safety_gate` | `halt` | yes |
 | `execute:wave:post` | external-job | contribution | `executor · fragments/execute-wave-post.md` | `external_job.enabled` | `skip` |  |
 | `execute:wave:post` | mempalace | contribution | `verifier · fragments/capture-problems.md` | `mempalace.enabled` | `skip` |  |
-| `execute:post` | code-health | step | `command:code-health lane` | `code_health.scout` | `skip` |  |
+| `execute:post` | code-health | step | `command:code-health lane` | `code_health.enabled` | `skip` |  |
 | `execute:post` | code-review | step | `skill:code-review` | `workflow.code_review` | `skip` |  |
 | `execute:post` | refactor-trigger | step | `command:refactor evaluate` | `refactor.trigger_enabled` | `skip` |  |
 | `execute:post` | retro | step | `command:retro stage` | `retro.enabled` | `skip` |  |

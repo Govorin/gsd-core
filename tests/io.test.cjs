@@ -684,6 +684,8 @@ const EXPECTED_REASON_OUTCOME_3912 = {
   phase_naming_not_custom: 'USAGE',
   phase_verification_incomplete: 'UNAVAILABLE',
   phase_plan_coverage_incomplete: 'UNAVAILABLE',
+  phase_contract_not_approved: 'UNAVAILABLE',
+  phase_ratchet_grew: 'UNAVAILABLE',
   summary_no_planning: 'NO_INPUT',
   workstream_mode_none_active: 'NO_INPUT',
   workstream_mode_marker_unresolved: 'UNAVAILABLE',

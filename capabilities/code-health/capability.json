@@ -115,7 +115,7 @@
       },
       "produces": [],
       "consumes": [],
-      "when": "code_health.scout",
+      "when": "code_health.enabled",
       "onError": "skip"
     },
     {

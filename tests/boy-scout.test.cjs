@@ -150,20 +150,20 @@ describe('selectLane: what the lane may edit and what goes to the owner', () => 
 });
 
 describe('laneAnswer: the loop-hook stage contract', () => {
-  const answer = (auto, ask, phase = '3') => scout.laneAnswer({ auto, ask, left: [], budget: { maxEdits: 3, maxLines: 60, estimatedLines: 9 } }, phase);
+  const answer = (auto, ask) => scout.laneAnswer({ auto, ask, left: [], budget: { maxEdits: 3, maxLines: 60, estimatedLines: 9 } });
 
   test('something to edit: auto, handing audit-fix the code-health source with a count', () => {
     const a = answer([card(), card()], []);
     assert.equal(a.decision, 'auto');
-    assert.deepEqual(a.next, { skill: 'audit-fix', args: '--source code-health --max 2 --phase 3' });
+    assert.deepEqual(a.next, { skill: 'audit-fix', args: '--source code-health --max 2' });
   });
-  test('the next args stay inside the dispatcher\'s charset, whatever the phase looks like', () => {
-    for (const phase of ['3', '03', '12.1', '3A', 'x; rm -rf /', null]) {
-      const a = answer([card()], [], phase);
+  test('the next args stay inside the dispatcher\'s charset at any count (a skill id and ^[A-Za-z0-9 ._,:/=@+-]*$)', () => {
+    for (const k of [1, 2, 3, 10, 99]) {
+      const a = answer(Array.from({ length: k }, () => card()), []);
       assert.match(a.next.args, /^[A-Za-z0-9 ._,:/=@+-]*$/);
       assert.match(a.next.skill, /^[a-z][a-z0-9-]*$/);
+      assert.equal(a.next.args, `--source code-health --max ${k}`);
     }
-    assert.doesNotMatch(answer([card()], [], 'x; rm -rf /').next.args, /rm/);
   });
   test('only owner items: suggest, nothing is dispatched', () => {
     const a = answer([], [card()]);
@@ -451,7 +451,7 @@ describe('CLI: the lane, end to end, with a detector command that prints knip JS
     assert.equal(res.success, true, res.error);
     const out = JSON.parse(res.output);
     assert.equal(out.decision, 'auto');
-    assert.deepEqual(out.next, { skill: 'audit-fix', args: '--source code-health --max 3 --phase 3' });
+    assert.deepEqual(out.next, { skill: 'audit-fix', args: '--source code-health --max 3' });
     assert.deepEqual(out.selected.map((c) => c.origin).sort(), ['inherited', 'introduced', 'introduced']);
     const reg = ch.readRegister(repo.dir).register;
     assert.equal(Object.keys(reg.cards).length, 4, 'the register holds every finding, the lane takes the zone\'s');

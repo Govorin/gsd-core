@@ -1,4 +1,3 @@
-// allow-test-rule: source-text-is-the-product
 'use strict';
 
 /**
@@ -187,5 +186,31 @@ describe('D5: autonomous passes the same points as the manual path', () => {
   test('phase complete is the one close both paths call: it carries the ratchet check', () => {
     // The check lives in `phase complete` itself (tested above), not in a workflow step either path could skip.
     assert.match(workflow('autonomous.md'), /phase complete/);
+  });
+});
+
+describe('audit-fix takes the lane\'s cards as a source', () => {
+  const root = path.join(__dirname, '..', 'gsd-core');
+
+  test('audit-fix names the code-health source, where its findings come from, and the commit and release rules', () => {
+    const text = fs.readFileSync(path.join(root, 'workflows', 'audit-fix.md'), 'utf8');
+    assert.match(text, /`code-health` — the debt-register cards the boy-scout lane took/);
+    assert.match(text, /Supported sources: audit-uat, window-review, code-health/);
+    assert.match(text, /gsd_run code-health findings/);
+    assert.match(text, /never `fix`/);
+    assert.match(text, /settle \{ID\} --outcome release/);
+  });
+
+  test('the reference the step reads holds the guards the findings carry, and exists where the step points', () => {
+    const ref = fs.readFileSync(path.join(root, 'references', 'code-health-lane.md'), 'utf8');
+    for (const guard of ['One card, one commit', 'Public API unchanged', 'Tests green', 'diff stays in the card']) assert.ok(ref.includes(guard), guard);
+    assert.match(fs.readFileSync(path.join(root, 'workflows', 'audit-fix.md'), 'utf8'), /gsd-core\/references\/code-health-lane\.md/);
+  });
+
+  test('the next args the lane answers with use only flags audit-fix parses (--source, --max), and no other', () => {
+    const text = fs.readFileSync(path.join(root, 'workflows', 'audit-fix.md'), 'utf8');
+    for (const flag of ['--source', '--max']) assert.ok(text.includes(`\`${flag} `), flag);
+    const lane = require('../gsd-core/bin/lib/boy-scout.cjs').laneAnswer({ auto: [{}], ask: [], left: [], budget: { maxEdits: 3, maxLines: 60, estimatedLines: 3 } });
+    assert.deepEqual(lane.next.args.split(' ').filter((t) => t.startsWith('--')), ['--source', '--max']);
   });
 });

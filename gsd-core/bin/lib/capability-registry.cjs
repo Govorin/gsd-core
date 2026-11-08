@@ -1136,7 +1136,7 @@ const capabilities = {
         },
         "produces": [],
         "consumes": [],
-        "when": "code_health.scout",
+        "when": "code_health.enabled",
         "onError": "skip"
       },
       {
@@ -6659,7 +6659,7 @@ const byLoopPoint = {
         },
         "produces": [],
         "consumes": [],
-        "when": "code_health.scout",
+        "when": "code_health.enabled",
         "onError": "skip"
       },
       {
