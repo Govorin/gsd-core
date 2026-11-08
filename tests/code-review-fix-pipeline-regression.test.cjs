@@ -375,7 +375,8 @@ describe('the window step and the capability settle without a person', () => {
   test('milestone:pre settles every window review after review stage and before the gate (steps run before gates)', () => {
     const cap = JSON.parse(read('capabilities', 'code-review', 'capability.json'));
     const commands = cap.steps.filter((s) => s.point === 'milestone:pre').map((s) => s.ref.command);
-    assert.deepEqual(commands, ['review stage', 'review settle-windows']);
+    // `review curate` (F8) reads the settled registry, so it follows the settle step.
+    assert.deepEqual(commands, ['review stage', 'review settle-windows', 'review curate']);
     assert.deepEqual(cap.gates.map((g) => [g.point, g.check.query]), [['milestone:pre', 'milestone-review']]);
   });
 });

@@ -1090,6 +1090,26 @@ const capabilities = {
         "type": "boolean",
         "default": true,
         "description": "At the milestone boundary (complete-milestone, milestone:pre) the window pre-pass over the milestone's change always runs (since the last window review, else the previous v* tag, else where planning began); when this is on, the window review follows with one fresh reviewer per lens (/gsd-code-review --since). Off: the pre-pass summary and the command are printed and nothing more runs. One model pass per milestone, never per phase."
+      },
+      "code_review.curator": {
+        "type": "boolean",
+        "default": true,
+        "description": "Run the review curator (F8) where reviews land: `review curate` after a window review is composed, at phase.complete, and at milestone:pre. It reads the reviews and the WINDOWS.md registry, writes .planning/reviews/CURATOR.json and CURATOR.md (rule classes only a reviewer enforces, noise by lens and rule with a probation, a quality map by dimension with no single score) and hands the review-only classes to retro as evidence. It proposes and applies nothing; false switches it off."
+      },
+      "code_review.noise_percent": {
+        "type": "number",
+        "default": 10,
+        "description": "Share of useless (waived, wontfix) findings, in whole percent, at which a lens goes on probation or a rule gets a noisy-rule card (>=), once code_review.noise_min_sample findings were decided in the last code_review.noise_windows window reviews."
+      },
+      "code_review.noise_min_sample": {
+        "type": "number",
+        "default": 20,
+        "description": "Decided findings (patched, backlog or wontfix) a lens or rule needs in the sampled window reviews before its noise share counts (>=). Below it the share is shown and never acted on."
+      },
+      "code_review.noise_windows": {
+        "type": "number",
+        "default": 3,
+        "description": "Newest window reviews the noise sample is drawn from."
       }
     },
     "steps": [
@@ -1140,6 +1160,16 @@ const capabilities = {
         "produces": [],
         "consumes": [],
         "when": "workflow.code_review",
+        "onError": "skip"
+      },
+      {
+        "point": "milestone:pre",
+        "ref": {
+          "command": "review curate"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_review.curator",
         "onError": "skip"
       }
     ],
@@ -6765,6 +6795,17 @@ const byLoopPoint = {
         "consumes": [],
         "when": "workflow.code_review",
         "onError": "skip"
+      },
+      {
+        "capId": "code-review",
+        "point": "milestone:pre",
+        "ref": {
+          "command": "review curate"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_review.curator",
+        "onError": "skip"
       }
     ],
     "contributions": [],
@@ -6833,6 +6874,10 @@ const configKeys = {
   "code_review.window_max_files_per_batch": "code-review",
   "code_review.milestone_gate": "code-review",
   "code_review.window_at_milestone": "code-review",
+  "code_review.curator": "code-review",
+  "code_review.noise_percent": "code-review",
+  "code_review.noise_min_sample": "code-review",
+  "code_review.noise_windows": "code-review",
   "review.max_prompt_tokens_per_reviewer.coderabbit": "coderabbit",
   "review.models.codex": "codex",
   "review.max_prompt_tokens_per_reviewer.codex": "codex",
@@ -7192,6 +7237,30 @@ const configSchema = {
     "type": "boolean",
     "default": true,
     "description": "At the milestone boundary (complete-milestone, milestone:pre) the window pre-pass over the milestone's change always runs (since the last window review, else the previous v* tag, else where planning began); when this is on, the window review follows with one fresh reviewer per lens (/gsd-code-review --since). Off: the pre-pass summary and the command are printed and nothing more runs. One model pass per milestone, never per phase."
+  },
+  "code_review.curator": {
+    "owner": "code-review",
+    "type": "boolean",
+    "default": true,
+    "description": "Run the review curator (F8) where reviews land: `review curate` after a window review is composed, at phase.complete, and at milestone:pre. It reads the reviews and the WINDOWS.md registry, writes .planning/reviews/CURATOR.json and CURATOR.md (rule classes only a reviewer enforces, noise by lens and rule with a probation, a quality map by dimension with no single score) and hands the review-only classes to retro as evidence. It proposes and applies nothing; false switches it off."
+  },
+  "code_review.noise_percent": {
+    "owner": "code-review",
+    "type": "number",
+    "default": 10,
+    "description": "Share of useless (waived, wontfix) findings, in whole percent, at which a lens goes on probation or a rule gets a noisy-rule card (>=), once code_review.noise_min_sample findings were decided in the last code_review.noise_windows window reviews."
+  },
+  "code_review.noise_min_sample": {
+    "owner": "code-review",
+    "type": "number",
+    "default": 20,
+    "description": "Decided findings (patched, backlog or wontfix) a lens or rule needs in the sampled window reviews before its noise share counts (>=). Below it the share is shown and never acted on."
+  },
+  "code_review.noise_windows": {
+    "owner": "code-review",
+    "type": "number",
+    "default": 3,
+    "description": "Newest window reviews the noise sample is drawn from."
   },
   "review.max_prompt_tokens_per_reviewer.coderabbit": {
     "owner": "coderabbit",

@@ -592,7 +592,7 @@ export interface RetroCandidate {
   /** False when `layer` was defaulted (version-1 file), true when the analyst wrote it. */
   layerDeclared: boolean;
   title: string;
-  /** Evidence refs: signal ids, `inventory:<kind>:<subject>`, `check:<id>`, `lesson:<id>`, `retro:<stem>:<cand>`. */
+  /** Evidence refs: signal ids, `inventory:<kind>:<subject>`, `check:<id>`, `lesson:<id>`, `retro:<stem>:<cand>`, `review-guard:<fp>`. */
   signals: string[];
   /** What already exists that this builds on or replaces (from the inventory), or null. */
   existing: string | null;
@@ -615,6 +615,8 @@ export interface EvidenceIndex {
   lessons?: ReadonlySet<string>;
   /** `<stem>:<cand>` of the earlier proposals the bundle carried as recurring (cited as `retro:<stem>:<cand>`). */
   retros?: ReadonlySet<string>;
+  /** Rule classes only a reviewer enforces, as the review curator listed them (cited whole: `review-guard:<fp>`). */
+  guards?: ReadonlySet<string>;
 }
 
 /** What the layer checks need to know about the machine the retro ran on. */
@@ -718,6 +720,7 @@ function isEvidence(ref: string, ev: EvidenceIndex): boolean {
     const m = LESSON_REF_RE.exec(ref);
     return m !== null && (ev.lessons?.has(m[1]) ?? false);
   }
+  if (ref.startsWith('review-guard:')) return ev.guards?.has(ref) ?? false;
   if (ref.startsWith('retro:')) {
     const m = RETRO_REF_RE.exec(ref);
     return m !== null && (ev.retros?.has(`${m[1]}:${m[2]}`) ?? false);

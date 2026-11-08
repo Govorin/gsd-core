@@ -39,7 +39,7 @@ PREP=$(gsd_run retro prepare "${SELECTION_ARGS[@]}")
 
 - `{"disabled": true}` → print its `message` and stop.
 - A usage error (unknown `--session`, malformed `--since`) → show it and stop.
-- `signals`, `inventoryFindings` and `removalCandidates` all `0` → print "Nothing to retro: no friction signals, no missing or unwired checks, no stale checks." and stop. A model pass with no evidence can only invent advice.
+- `signals`, `inventoryFindings`, `removalCandidates` and `reviewGuards` all `0` → print "Nothing to retro: no friction signals, no missing or unwired checks, no stale checks, no rule only a reviewer enforces." and stop. A model pass with no evidence can only invent advice.
 - `status: "degraded"` → keep going, and tell the user which sources were not read (the bundle's `report.reasons`). On a runtime other than Claude Code the retro works from git, `.planning` and the inventory only.
 - `suggest: false` with signals present → say the friction score is below `retro.signal_threshold` and continue: the user asked for this retro explicitly.
 

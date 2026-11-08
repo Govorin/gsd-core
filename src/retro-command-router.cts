@@ -71,6 +71,7 @@ import {
 } from './retro-signals.cjs';
 import type { RetroSignalReport } from './retro-signals.cjs';
 import { buildRetroInventory } from './retro-inventory.cjs';
+import { guardEvidence, projectGuards } from './review-curator.cjs';
 import type { RetroInventory } from './retro-inventory.cjs';
 import {
   nextRetroPaths,
@@ -691,6 +692,8 @@ function handlePrepare(env: Env): Invalid | undefined {
     const runsRead = readRunsJournal(env.cwd);
     const recurring = recurringFor(env.cwd, paths.stem, current, runsRead.journal.runs, lessonsRead.journal);
     const host = { name: runtime, version: transcript?.hostVersion ?? null };
+    // F8 (CU-2): the rule classes only a reviewer enforces, from the reviews on disk — evidence for a mechanical check.
+    const guards = projectGuards(env.cwd);
     const bundle = {
       version: 2,
       stem: paths.stem,
@@ -705,12 +708,14 @@ function handlePrepare(env: Env): Invalid | undefined {
       checks,
       lessons,
       recurring,
+      guards,
       evidence: {
         signals: [...report.signals.map(s => s.id), ...report.omitted.map(s => s.id)],
         inventory: inventoryRefs(inventory.findings),
         checks: checks ? checks.removalCandidates : [],
         lessons: lessons.items.map(l => l.id),
         retros: recurring.items.map(r => `${r.retro}:${r.candidate}`),
+        guards: guardEvidence(guards),
       },
     };
     writeBundle(env.cwd, paths, bundle);
@@ -721,6 +726,7 @@ function handlePrepare(env: Env): Invalid | undefined {
       inventory: bundle.evidence.inventory,
       checks: bundle.evidence.checks,
       lessons: bundle.evidence.lessons,
+      ...(bundle.evidence.guards.length > 0 ? { guards: bundle.evidence.guards } : {}),
       recurring: recurring.items.map(r => ({
         retro: r.retro,
         candidate: r.candidate,
@@ -745,6 +751,7 @@ function handlePrepare(env: Env): Invalid | undefined {
       signals: report.signals.length,
       omitted: report.omitted.length,
       inventoryFindings: inventory.findings.length,
+      reviewGuards: guards.groups.length,
       removalCandidates: checks ? checks.removalCandidates.length : 0,
       lessons: { status: lessons.status, reason: lessons.reason, count: lessons.items.length, problems: lessons.problems },
       recurring: recurring.items.length,
@@ -766,7 +773,7 @@ function readJsonFile(abs: string): { ok: true; value: unknown } | { ok: false; 
 }
 
 interface BundleView {
-  evidence?: { signals?: string[]; inventory?: string[]; checks?: string[]; lessons?: string[]; retros?: string[] };
+  evidence?: { signals?: string[]; inventory?: string[]; checks?: string[]; lessons?: string[]; retros?: string[]; guards?: string[] };
   report?: unknown;
 }
 
@@ -860,6 +867,7 @@ function loadValidatedRetro(cwd: string, stemArg: string | null, usage: string):
     checks: new Set(snapshot ? snapshot.checks : (ev.checks ?? [])),
     lessons: new Set(shownLessons.filter(id => existingLessons.has(id))),
     retros: new Set(snapshot ? snapshot.recurring.map(r => `${r.retro}:${r.candidate}`) : (bundle.evidence?.retros ?? [])),
+    guards: new Set(snapshot ? (snapshot.guards ?? []) : (ev.guards ?? [])),
   }, { projectRoot: cwd, patchesDir: paths.patches, layer, recurring: refs });
   return { stem, paths, bundleOk: read.ok, run, evidenceSignals, problems, result };
 }

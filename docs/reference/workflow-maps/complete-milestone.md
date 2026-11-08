@@ -72,6 +72,7 @@ flowchart LR
     p_milestone_pre{{"milestone#58;pre<br/>+1 gates, +0 contributions"}}:::point
     c_milestone_pre_code_review_command_review_stage["code-review#58; command review stage"]:::capability
     c_milestone_pre_code_review_command_review_settle_windows["code-review#58; command review settle-windows"]:::capability
+    c_milestone_pre_code_review_command_review_curate["code-review#58; command review curate"]:::capability
     p_milestone_post{{"milestone#58;post"}}:::point
     c_milestone_post_architecture_command_arch_stage["architecture#58; command arch stage"]:::capability
   end
@@ -79,6 +80,7 @@ flowchart LR
   u_step_milestone_post_hooks["milestone_post_hooks"]
   p_milestone_pre -.-> c_milestone_pre_code_review_command_review_stage
   p_milestone_pre -.-> c_milestone_pre_code_review_command_review_settle_windows
+  p_milestone_pre -.-> c_milestone_pre_code_review_command_review_curate
   u_step_milestone_pre_hooks --> p_milestone_pre
   p_milestone_post -.-> c_milestone_post_architecture_command_arch_stage
   u_step_milestone_post_hooks --> p_milestone_post

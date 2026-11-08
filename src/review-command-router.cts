@@ -132,6 +132,7 @@ import type { ResolveCodeReviewDepthInput } from './code-review-depth.cjs';
 import { normalizeFallowReportFile, resolveFallowBinary } from './fallow-runner.cjs';
 import { escapeRegex } from './pattern.cjs';
 import { phaseReviewFiles, settlePhaseReviews, settleWindowReview, settleWindowReviews } from './review-settle.cjs';
+import { computeCard, curate, curateAdvisory, curatorConfig, projectGuards } from './review-curator.cjs';
 import {
   acceptReasonProblem, assessMilestoneReview, formatAcceptRecord, milestoneAcceptPath, milestoneWindowStart, MILESTONE_VERSION_RE,
 } from './milestone-review.cjs';
@@ -143,13 +144,17 @@ const { loadConfig } = configLoaderMod;
 const { planningDir } = planningWorkspaceMod;
 
 export const REVIEW_SUBCOMMANDS: readonly string[] = Object.freeze([
-  'critical-left', 'depth', 'fix-classes', 'fallow-binary', 'fallow-normalize', 'findings', 'invocation', 'milestone-accept', 'plan-coverage', 'record-fixed', 'settle',
-  'settle-windows', 'stage', 'window-compose', 'window-deferred', 'window-mark', 'window-paths', 'window-prepass', 'window-settle',
+  'critical-left', 'curate', 'depth', 'fix-classes', 'fallow-binary', 'fallow-normalize', 'findings', 'guards', 'invocation', 'milestone-accept', 'outcomes', 'plan-coverage',
+  'quality-map', 'record-fixed', 'settle', 'settle-windows', 'stage', 'window-compose', 'window-deferred', 'window-mark', 'window-paths', 'window-prepass', 'window-settle',
 ]);
 
 const USAGE = Object.freeze({
   'window-prepass': 'Usage: gsd-tools review window-prepass --since <7d|YYYY-MM-DD|ref|last> [--until <ref>] [--lens a,b] [--date YYYY-MM-DD] [--max-files N] [--batch-size N]',
   'window-compose': 'Usage: gsd-tools review window-compose --dir <window dir>',
+  curate: 'Usage: gsd-tools review curate [--milestone vX.Y | --phase <N>] [--raw]',
+  guards: 'Usage: gsd-tools review guards [--raw]',
+  outcomes: 'Usage: gsd-tools review outcomes [--raw]',
+  'quality-map': 'Usage: gsd-tools review quality-map [--raw]',
   'window-deferred': 'Usage: gsd-tools review window-deferred --dir <window dir> [--raw]',
   'critical-left': 'Usage: gsd-tools review critical-left (--review <REVIEW.md of a phase or a window> | --phase-dir <phase dir>) [--raw]',
   'fix-classes': 'Usage: gsd-tools review fix-classes --review <REVIEW.md of a phase or a window>',
@@ -400,7 +405,50 @@ function handleCompose(args: string[], cwd: string, raw: boolean, clock: { now()
   });
   const file = path.join(dir, WINDOW_FILES.review);
   writeTextAtomic(file, composed.text);
-  output({ review: rel(cwd, file), status: composed.status, counts: composed.counts, missingReports: composed.missingReports }, raw, `${rel(cwd, file)}\n`);
+  // D5: the curator reads every window review the moment one lands. Advisory: a failure never fails the compose.
+  const curated = curateAdvisory(cwd, new Date((clock ?? Date).now()));
+  output({ review: rel(cwd, file), status: composed.status, counts: composed.counts, missingReports: composed.missingReports, curator: curated }, raw, `${rel(cwd, file)}\n`);
+}
+
+function handleGuards(cwd: string, raw: boolean): void {
+  const guards = projectGuards(cwd);
+  output(guards, raw, `${guards.groups.map((g) => `${g.ref}\t${g.kind}\t${g.findings}\t${g.title}`).join('\n')}${guards.groups.length === 0 ? '' : '\n'}`);
+}
+
+function handleOutcomes(cwd: string, raw: boolean, clock: { now(): number } | undefined): void {
+  const { outcomes } = computeCard(cwd, curatorConfig(cwd).thresholds, new Date((clock ?? Date).now()));
+  output(outcomes, raw, `${outcomes.lenses.map((l) => `${l.name}\t${l.useless}/${l.decided}\t${l.noisy ? 'probation' : 'ok'}`).join('\n')}\n`);
+}
+
+function handleQualityMap(cwd: string, raw: boolean, clock: { now(): number } | undefined): void {
+  const { map } = computeCard(cwd, curatorConfig(cwd).thresholds, new Date((clock ?? Date).now()));
+  output(map, raw, `${map.dimensions.map((d) => `${d.id}\t${d.key}\t${d.value === null ? 'no-source' : d.value}\t${d.trend}`).join('\n')}\n`);
+}
+
+/**
+ * The curator stage (code-review `milestone:pre`; `phase complete` and `window-compose` run the same
+ * `curate`): write the card and report it as a loop-hook stage answer — a suggestion line when there
+ * is something to say, a skip when not. It proposes; nothing is applied.
+ */
+function handleCurate(args: string[], cwd: string, raw: boolean, clock: { now(): number } | undefined): void {
+  const milestone = flagValue(args, 'milestone');
+  if (milestone !== null && !isSafeRefArgument(milestone)) throw new UsageError(`--milestone must be a version like v1.2, got ${milestone}`);
+  const phase = flagValue(args, 'phase');
+  if (phase !== null && !/^[0-9]+[A-Z]?(\.[0-9]+)*$/.test(phase)) throw new UsageError(`--phase must be a phase number, got ${phase}`);
+  const config = curatorConfig(cwd);
+  if (!config.enabled) {
+    output({ decision: 'skip', message: null, disabled: true }, raw, '');
+    return;
+  }
+  const { card, files } = curate(cwd, config.thresholds, new Date((clock ?? Date).now()));
+  output({
+    decision: card.summary === null ? 'skip' : 'suggest',
+    message: card.summary,
+    files,
+    guards: { total: card.guards.total, reviewOnly: card.guards.reviewOnly, weak: card.guards.weak, classes: card.guards.groups.length },
+    probation: card.outcomes.probation,
+    noisyRules: card.outcomes.noisyRules,
+  }, raw, card.summary === null ? '' : `${card.summary}\n`);
 }
 
 function handleDeferred(args: string[], cwd: string, raw: boolean): void {
@@ -705,6 +753,10 @@ function routeReviewCommand({ args, cwd, raw, error, _clock, _execGit, _readStdi
     subcommands: [...REVIEW_SUBCOMMANDS],
     handlers: {
       'critical-left': guarded(() => handleCriticalLeft(args, cwd, raw)),
+      curate: guarded(() => handleCurate(args, cwd, raw, _clock)),
+      guards: guarded(() => handleGuards(cwd, raw)),
+      outcomes: guarded(() => handleOutcomes(cwd, raw, _clock)),
+      'quality-map': guarded(() => handleQualityMap(cwd, raw, _clock)),
       'fix-classes': guarded(() => handleFixClasses(args, cwd, raw)),
       depth: guarded(() => handleDepth(_readStdin ?? (() => fs.readFileSync(0, 'utf-8')), raw)),
       'fallow-binary': guarded(() => handleFallowBinary(cwd, raw)),
