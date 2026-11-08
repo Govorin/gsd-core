@@ -42,6 +42,8 @@ import { guardRef } from './review-curator.cjs';
 import type { GuardGroup, GuardSummary } from './review-curator.cjs';
 import { defaultRunProof, DEFAULT_PROOF_TIMEOUT_MS } from './ratchets.cjs';
 import type { RunProof } from './ratchets.cjs';
+import { readTasteRegistry, tasteClasses } from './taste-catalog.cjs';
+import type { TasteClass } from './taste-catalog.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import planningWorkspaceMod = require('./planning-workspace.cjs');
 
@@ -85,6 +87,18 @@ export interface HealthConfig {
   modes: Readonly<Record<string, string>>;
   /** class id → precision override, out of 10. */
   precision: Readonly<Record<string, string>>;
+  /** Run the taste pass at execute:post (line Q). */
+  taste: boolean;
+  /** Taste cards one pass may put to the owner. */
+  tasteMaxCards: number;
+  /** ... of one smell. */
+  tasteMaxPerClass: number;
+  /** Answers a taste class needs before its reject rate counts. */
+  tasteMinSample: number;
+  /** Reject rate (percent) at which a taste class switches itself off. */
+  tasteDisablePct: number;
+  /** The project's taste catalog as register classes (read from `.planning/taste/`, not from config). */
+  tasteClasses: readonly TasteClass[];
 }
 
 export const HEALTH_DEFAULTS = Object.freeze({
@@ -93,6 +107,10 @@ export const HEALTH_DEFAULTS = Object.freeze({
   scoutMaxLines: 60,
   ownerQueueMax: 10,
   ttlDays: 45,
+  tasteMaxCards: 5,
+  tasteMaxPerClass: 2,
+  tasteMinSample: 10,
+  tasteDisablePct: 30,
 });
 
 function posInt(v: unknown, fallback: number): number {
@@ -116,7 +134,7 @@ export function healthConfig(cwd: string): HealthConfig {
   const { resolveConfigKey } = require('./capability-activation.cjs') as { resolveConfigKey: (key: string, ctx: Record<string, unknown>) => { value: unknown } };
   const config = loadConfig(cwd);
   const get = (key: string): unknown => resolveConfigKey(key, { config, cwd, registry, quiet: true }).value;
-  return resolveHealthConfig(get);
+  return withTaste(resolveHealthConfig(get), tasteClasses(cwd));
 }
 
 /** `healthConfig` over any key reader — the seam the tests use. */
@@ -138,7 +156,33 @@ export function resolveHealthConfig(get: (key: string) => unknown): HealthConfig
     detectors: strMap(get('code_health.detectors')),
     modes: strMap(get('code_health.modes')),
     precision: strMap(get('code_health.precision')),
+    taste: get('code_health.taste') !== false,
+    tasteMaxCards: posInt(get('code_health.taste_max_cards'), HEALTH_DEFAULTS.tasteMaxCards),
+    tasteMaxPerClass: posInt(get('code_health.taste_max_per_class'), HEALTH_DEFAULTS.tasteMaxPerClass),
+    tasteMinSample: posInt(get('code_health.taste_min_sample'), HEALTH_DEFAULTS.tasteMinSample),
+    tasteDisablePct: Math.min(100, posInt(get('code_health.taste_disable_pct'), HEALTH_DEFAULTS.tasteDisablePct)),
+    tasteClasses: [],
   };
+}
+
+/**
+ * The project's taste catalog as part of the config: an `auto-patch` smell with a command becomes a
+ * detector class of the register (`items:taste-<id>`, the project's own mode and precision unless
+ * `code_health.*` says otherwise); the other smells are classes with no register detector — they are
+ * judged by the taste pass, and a card the owner accepted follows the auto path. A class the owner's
+ * answers switched off is `report-only`, and that wins over a mode the config asked for.
+ */
+export function withTaste(cfg: HealthConfig, classes: readonly TasteClass[]): HealthConfig {
+  const detectors: Record<string, string> = {};
+  const modes: Record<string, string> = {};
+  const precision: Record<string, string> = {};
+  for (const c of classes) {
+    if (c.command !== null) detectors[`items:${c.id}`] = c.command;
+    modes[c.id] = c.mode;
+    precision[c.id] = String(c.precision);
+  }
+  const off = Object.fromEntries(classes.filter((c) => c.mode === 'report-only').map((c) => [c.id, 'report-only']));
+  return { ...cfg, detectors: { ...detectors, ...cfg.detectors }, modes: { ...modes, ...cfg.modes, ...off }, precision: { ...precision, ...cfg.precision }, tasteClasses: classes };
 }
 
 // ─── Detector classes ────────────────────────────────────────────────────────
@@ -154,6 +198,8 @@ export interface DetectorClass {
   commitType: CommitType;
   /** The adapter is built in (no project command needed). */
   builtin: boolean;
+  /** A judged class (taste): a judge and a refuter stand in for the precision floor. */
+  judged?: boolean;
 }
 
 /**
@@ -176,7 +222,7 @@ export function effectiveClass(base: DetectorClass, cfg: HealthConfig): Detector
   const asked = cfg.modes[base.id];
   const mode = (DETECTOR_MODES as readonly string[]).includes(asked ?? '') ? (asked as DetectorMode) : base.mode;
   // The floor: a detector measured below it never edits and never asks — it reports.
-  const effectiveMode: DetectorMode = precision < cfg.minPrecision ? 'report-only' : mode;
+  const effectiveMode: DetectorMode = precision < cfg.minPrecision && base.judged !== true ? 'report-only' : mode;
   return { ...base, precision, mode, effectiveMode };
 }
 
@@ -187,7 +233,14 @@ export function classesFor(cfg: HealthConfig): Array<DetectorClass & { effective
     const m = /^items:([a-z][a-z0-9-]*)$/.exec(key);
     if (m === null || BUILTIN_CLASSES[m[1]] !== undefined) continue;
     // A project class states its own precision; without it the floor keeps it `report-only` (8 < 9).
-    out.push(effectiveClass({ id: m[1], title: `Project class ${m[1]}`, detectors: [key], precision: 8, mode: 'report-only', commitType: 'refactor', builtin: false }, cfg));
+    const taste = cfg.tasteClasses.find((c) => c.id === m[1]);
+    out.push(effectiveClass({ id: m[1], title: taste?.title ?? `Project class ${m[1]}`, detectors: [key], precision: 8, mode: 'report-only', commitType: taste?.commitType ?? 'refactor', builtin: false }, cfg));
+  }
+  // A taste smell the register does not detect itself (judged, or off): a class all the same, so the
+  // card the owner accepted finds its mode and its commit type.
+  for (const c of cfg.tasteClasses) {
+    if (c.command !== null || out.some((x) => x.id === c.id)) continue;
+    out.push(effectiveClass({ id: c.id, title: c.title, detectors: [], precision: c.precision, mode: c.mode, commitType: c.commitType, builtin: false, judged: true }, cfg));
   }
   return out;
 }
@@ -738,13 +791,21 @@ export interface RuleGap {
  * hands them to the analyst as `rule-gap:<id>` — a `mechanical` candidate whose closing is the check.
  */
 export function ruleGaps(cwd: string, config: Record<string, unknown> | null): RuleGap[] {
-  const registry = loadRegistry(cwd, config);
-  if (registry === null) return [];
   const out: RuleGap[] = [];
-  for (const r of registry.rules.values()) {
-    if (r.checkable === 'semantic') continue;
-    if (r.enforcement.length > 0 || r.ratchet !== null) continue;
-    out.push({ id: r.id, text: r.text, file: registry.path });
+  const registry = loadRegistry(cwd, config);
+  if (registry !== null) {
+    for (const r of registry.rules.values()) {
+      if (r.checkable === 'semantic') continue;
+      if (r.enforcement.length > 0 || r.ratchet !== null) continue;
+      out.push({ id: r.id, text: r.text, file: registry.path });
+    }
+  }
+  // Line Q, the way back: a review or a retro named an antipattern the catalog does not have. It is a
+  // rule with no check until the owner writes its norm and a detector into the catalog — the same
+  // `rule-gap:<id>` the retro already reads (`taste candidate`, `taste intake`).
+  const taste = readTasteRegistry(cwd);
+  if (taste.ok) {
+    for (const c of Object.values(taste.registry.candidates)) out.push({ id: `taste-candidate:${c.id}`, text: `new smell "${c.title}" (${c.source}): ${c.evidence}`, file: '.planning/taste/registry.json' });
   }
   return out.sort((a, b) => a.id.localeCompare(b.id));
 }

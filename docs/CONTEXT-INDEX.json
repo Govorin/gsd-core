@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 443,
+  "count": 451,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -34,6 +34,7 @@
     "SEAM": 58,
     "SESSION": 9,
     "SETTINGS-HOOKS": 6,
+    "TASTE": 8,
     "TOOL": 5,
     "UAT": 2,
     "UI": 3,
@@ -2022,6 +2023,46 @@
       "id": "SETTINGS-HOOKS.RECONCILE.test-anchors",
       "klass": "SETTINGS-HOOKS",
       "value": "[tests/install-minimal-hooks.test.cjs]"
+    },
+    {
+      "id": "TASTE.answer.values",
+      "klass": "TASTE",
+      "value": "accept (an approved register card, the lane edits it) | reject (silences the place) | conscious with a reason (silences the place and the same symbol under the same smell); stored with the place's fingerprint"
+    },
+    {
+      "id": "TASTE.autopatch.rule",
+      "klass": "TASTE",
+      "value": "only a mechanical class with a catalog norm, a command and a measured precision >= code_health.min_precision; it is a register class and the lane edits it in its budget"
+    },
+    {
+      "id": "TASTE.avoid.list",
+      "klass": "TASTE",
+      "value": "places an accepted card or the owner marked as a smell are kept out of the analogs of gsd-pattern-mapper and the planner (code-health taste avoid); derived, never stored twice"
+    },
+    {
+      "id": "TASTE.card.gate",
+      "klass": "TASTE",
+      "value": "a card is shown only if its quote (<= 12 lines) reproduces in the file, it cites the catalog norm unchanged, and gsd-finding-refuter (mode taste) read its surroundings and did not refute it; no refutation, no card; a refuted card goes to the journal"
+    },
+    {
+      "id": "TASTE.catalog.owner",
+      "klass": "TASTE",
+      "value": "the project: .planning/taste/catalog.json is data (smell, norm with where it was declared, justified-when, smell-when, mode, detector command); the core ships the mechanism and no smell"
+    },
+    {
+      "id": "TASTE.class.disable",
+      "klass": "TASTE",
+      "value": "a taste class with at least code_health.taste_min_sample (10) answers and code_health.taste_disable_pct (30) percent rejected switches itself off, as an owner-list message until acknowledged"
+    },
+    {
+      "id": "TASTE.norm.rule",
+      "klass": "TASTE",
+      "value": "a smell with norm null raises no finding, only one question to the owner (taste norm); the pass never judges by the shape of nearby code"
+    },
+    {
+      "id": "TASTE.pass.trigger",
+      "klass": "TASTE",
+      "value": "code-health taste at execute:post right after the lane, manual run and autonomous alike; files the phase touched only (readPhaseZone); caps code_health.taste_max_cards (5), taste_max_per_class (2), and the owner list"
     },
     {
       "id": "TOOL.PREFLIGHT.agent",

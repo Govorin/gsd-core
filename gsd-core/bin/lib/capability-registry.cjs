@@ -1024,7 +1024,7 @@ const capabilities = {
     "role": "feature",
     "version": "1.19.0",
     "title": "Continuous code health: counters that only fall, a debt register, a boy-scout lane",
-    "description": "Three things the loop does by itself, in a manual run and in /gsd-autonomous alike. (1) Ratchets: `.planning/ratchets.json` holds counters a project reproduces with one command (suppression comments, `as any`, skipped tests, and whatever the project adds); a phase close measures them, lowers a baseline that fell, and reports growth with the command that accepts it (`code-health ratchet accept <id> --reason`). In `gate` mode growth refuses `phase complete`; in autonomous it goes to the owner's list instead, so a run nobody watches is never stopped silently. (2) A debt register, `.planning/health/candidates.json`: findings of detector classes (dead exports, exact duplicates, a rule with no automatic check), each a card with a proof command, an origin (introduced by this phase, inherited, or unknown, from the phase's own diff), a hot spot score from arch metrics, an age and a status; a card past its time to live becomes a decision, not a corpse. The detectors are the project's own tools (knip, fallow, jscpd, or any command printing items) read through adapters; none is built in. (3) The boy-scout lane at execute:post: the cards in the files the phase touched are taken inside a budget (cards and lines), one `refactor:` commit each through the existing audit-fix executor, tests green and the public API unchanged; anything structural goes to the owner's list. A rule of the project's registry with no automatic check is handed to retro as a mechanical candidate. Slow checks of workflow.verify_gates can be moved to milestone:pre (code_health.slow_gates). Off by default; config-advise switches it on at a milestone start.",
+    "description": "Three things the loop does by itself, in a manual run and in /gsd-autonomous alike. (1) Ratchets: `.planning/ratchets.json` holds counters a project reproduces with one command (suppression comments, `as any`, skipped tests, and whatever the project adds); a phase close measures them, lowers a baseline that fell, and reports growth with the command that accepts it (`code-health ratchet accept <id> --reason`). In `gate` mode growth refuses `phase complete`; in autonomous it goes to the owner's list instead, so a run nobody watches is never stopped silently. (2) A debt register, `.planning/health/candidates.json`: findings of detector classes (dead exports, exact duplicates, a rule with no automatic check), each a card with a proof command, an origin (introduced by this phase, inherited, or unknown, from the phase's own diff), a hot spot score from arch metrics, an age and a status; a card past its time to live becomes a decision, not a corpse. The detectors are the project's own tools (knip, fallow, jscpd, or any command printing items) read through adapters; none is built in. (3) The boy-scout lane at execute:post: the cards in the files the phase touched are taken inside a budget (cards and lines), one `refactor:` commit each through the existing audit-fix executor, tests green and the public API unchanged; anything structural goes to the owner's list. After it, the taste pass (line Q): the project's own catalog of smells, each with the norm the project declared and where, judged only in the files the phase touched by the standards reviewer and then read against its surroundings by the refuter; the owner answers accept, reject or conscious-with-a-reason; a class rejected too often switches itself off; a mechanical class is an `auto-patch` class of the register. A place the owner marked is kept out of the analogs the pattern mapper and the planner take. A rule of the project's registry with no automatic check, and a new antipattern a review or retro names, is handed to retro as a mechanical candidate. Slow checks of workflow.verify_gates can be moved to milestone:pre (code_health.slow_gates). Off by default; config-advise switches it on at a milestone start.",
     "tier": "full",
     "requires": [],
     "engines": {
@@ -1118,6 +1118,31 @@ const capabilities = {
         "type": "string-map",
         "default": {},
         "description": "Precision per project detector class, a number from 0 to 10 measured on a hand-checked sample. A class with none is 8 and therefore report-only under code_health.min_precision."
+      },
+      "code_health.taste": {
+        "type": "boolean",
+        "default": true,
+        "description": "Run the taste pass at execute:post, after the boy-scout lane: the project's taste catalog (`.planning/taste/catalog.json`) judged over the files the phase touched (`audit-fix --source taste`). A smell whose norm the project has not written down raises one question to the owner, not findings. False drops only the pass; the catalog's mechanical `auto-patch` classes stay with the lane."
+      },
+      "code_health.taste_max_cards": {
+        "type": "number",
+        "default": 5,
+        "description": "Taste cards one pass may judge and put on the owner's list. Past it the candidates stay unjudged until the next phase touches them."
+      },
+      "code_health.taste_max_per_class": {
+        "type": "number",
+        "default": 2,
+        "description": "Taste cards of one smell in one pass: one smell must not fill the owner's list."
+      },
+      "code_health.taste_min_sample": {
+        "type": "number",
+        "default": 10,
+        "description": "Answers a taste class needs before its reject rate counts toward switching it off."
+      },
+      "code_health.taste_disable_pct": {
+        "type": "number",
+        "default": 30,
+        "description": "A taste class whose share of rejected answers reaches this percent (once it has code_health.taste_min_sample answers) switches itself off and says so on the owner's list. 30, not the 10 of the structural classes: a taste detector measures 0 to 25% precision, and at 10% nothing could ever be enabled."
       }
     },
     "commands": [
@@ -1140,6 +1165,16 @@ const capabilities = {
         "onError": "skip"
       },
       {
+        "point": "execute:post",
+        "ref": {
+          "command": "code-health taste"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_health.enabled",
+        "onError": "skip"
+      },
+      {
         "point": "milestone:pre",
         "ref": {
           "command": "code-health milestone"
@@ -1150,7 +1185,19 @@ const capabilities = {
         "onError": "skip"
       }
     ],
-    "contributions": [],
+    "contributions": [
+      {
+        "point": "plan:pre",
+        "into": "planner",
+        "fragment": {
+          "inline": "<analog_exclusion>\nBefore you name an existing file as the model a task should copy, run `gsd_run code-health taste avoid --raw`. A place on that list is one the owner marked as a smell or as not to be copied: never take it as an analog; `PATTERNS.md` shows the same list under `Do Not Copy`. Nothing printed means nothing is excluded.\n</analog_exclusion>"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_health.enabled",
+        "onError": "skip"
+      }
+    ],
     "gates": []
   },
   "code-review": {
@@ -4541,7 +4588,7 @@ const capabilities = {
         },
         "fragment": {
           "path": "fragments/plan-pre.md",
-          "inline": "<pattern_mapping_context>\n**Phase:** {phase_number} - {phase_name}\n**Phase directory:** {phase_dir}\n**Padded phase:** {padded_phase}\n\n<required_reading>\n- {context_path} (USER DECISIONS from /gsd-discuss-phase)\n- {research_path} (Technical Research)\n</required_reading>\n\n**Output file:** {phase_dir}/{padded_phase}-PATTERNS.md\n\nExtract the list of files to be created/modified from CONTEXT.md and RESEARCH.md. For each file, classify by role and data flow, find the closest existing analog in the codebase, extract concrete code excerpts, and produce PATTERNS.md.\n</pattern_mapping_context>\n"
+          "inline": "<pattern_mapping_context>\n**Phase:** {phase_number} - {phase_name}\n**Phase directory:** {phase_dir}\n**Padded phase:** {padded_phase}\n\n<required_reading>\n- {context_path} (USER DECISIONS from /gsd-discuss-phase)\n- {research_path} (Technical Research)\n</required_reading>\n\n**Output file:** {phase_dir}/{padded_phase}-PATTERNS.md\n\nRun `gsd_run code-health taste avoid --raw` first: the places it lists are ones the owner marked as a smell or as not to be copied. Never choose one as an analog (take the next-closest), and name each you passed over under `## Do Not Copy` in PATTERNS.md. Nothing printed, or the command failing, means no exclusions.\n\nExtract the list of files to be created/modified from CONTEXT.md and RESEARCH.md. For each file, classify by role and data flow, find the closest existing analog in the codebase, extract concrete code excerpts, and produce PATTERNS.md.\n</pattern_mapping_context>\n"
         },
         "produces": [
           "PATTERNS.md"
@@ -6101,7 +6148,7 @@ const byLoopPoint = {
         },
         "fragment": {
           "path": "fragments/plan-pre.md",
-          "inline": "<pattern_mapping_context>\n**Phase:** {phase_number} - {phase_name}\n**Phase directory:** {phase_dir}\n**Padded phase:** {padded_phase}\n\n<required_reading>\n- {context_path} (USER DECISIONS from /gsd-discuss-phase)\n- {research_path} (Technical Research)\n</required_reading>\n\n**Output file:** {phase_dir}/{padded_phase}-PATTERNS.md\n\nExtract the list of files to be created/modified from CONTEXT.md and RESEARCH.md. For each file, classify by role and data flow, find the closest existing analog in the codebase, extract concrete code excerpts, and produce PATTERNS.md.\n</pattern_mapping_context>\n"
+          "inline": "<pattern_mapping_context>\n**Phase:** {phase_number} - {phase_name}\n**Phase directory:** {phase_dir}\n**Padded phase:** {padded_phase}\n\n<required_reading>\n- {context_path} (USER DECISIONS from /gsd-discuss-phase)\n- {research_path} (Technical Research)\n</required_reading>\n\n**Output file:** {phase_dir}/{padded_phase}-PATTERNS.md\n\nRun `gsd_run code-health taste avoid --raw` first: the places it lists are ones the owner marked as a smell or as not to be copied. Never choose one as an analog (take the next-closest), and name each you passed over under `## Do Not Copy` in PATTERNS.md. Nothing printed, or the command failing, means no exclusions.\n\nExtract the list of files to be created/modified from CONTEXT.md and RESEARCH.md. For each file, classify by role and data flow, find the closest existing analog in the codebase, extract concrete code excerpts, and produce PATTERNS.md.\n</pattern_mapping_context>\n"
         },
         "produces": [
           "PATTERNS.md"
@@ -6144,6 +6191,18 @@ const byLoopPoint = {
           "CONTEXT.md"
         ],
         "when": "workflow.assumption_delta",
+        "onError": "skip"
+      },
+      {
+        "capId": "code-health",
+        "point": "plan:pre",
+        "into": "planner",
+        "fragment": {
+          "inline": "<analog_exclusion>\nBefore you name an existing file as the model a task should copy, run `gsd_run code-health taste avoid --raw`. A place on that list is one the owner marked as a smell or as not to be copied: never take it as an analog; `PATTERNS.md` shows the same list under `Do Not Copy`. Nothing printed means nothing is excluded.\n</analog_exclusion>"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_health.enabled",
         "onError": "skip"
       },
       {
@@ -6704,6 +6763,17 @@ const byLoopPoint = {
         "onError": "skip"
       },
       {
+        "capId": "code-health",
+        "point": "execute:post",
+        "ref": {
+          "command": "code-health taste"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_health.enabled",
+        "onError": "skip"
+      },
+      {
         "capId": "code-review",
         "point": "execute:post",
         "ref": {
@@ -7220,6 +7290,11 @@ const configKeys = {
   "code_health.detectors": "code-health",
   "code_health.modes": "code-health",
   "code_health.precision": "code-health",
+  "code_health.taste": "code-health",
+  "code_health.taste_max_cards": "code-health",
+  "code_health.taste_max_per_class": "code-health",
+  "code_health.taste_min_sample": "code-health",
+  "code_health.taste_disable_pct": "code-health",
   "workflow.code_review": "code-review",
   "workflow.code_review_depth": "code-review",
   "workflow.code_review_point": "code-review",
@@ -7637,6 +7712,36 @@ const configSchema = {
     "type": "string-map",
     "default": {},
     "description": "Precision per project detector class, a number from 0 to 10 measured on a hand-checked sample. A class with none is 8 and therefore report-only under code_health.min_precision."
+  },
+  "code_health.taste": {
+    "owner": "code-health",
+    "type": "boolean",
+    "default": true,
+    "description": "Run the taste pass at execute:post, after the boy-scout lane: the project's taste catalog (`.planning/taste/catalog.json`) judged over the files the phase touched (`audit-fix --source taste`). A smell whose norm the project has not written down raises one question to the owner, not findings. False drops only the pass; the catalog's mechanical `auto-patch` classes stay with the lane."
+  },
+  "code_health.taste_max_cards": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 5,
+    "description": "Taste cards one pass may judge and put on the owner's list. Past it the candidates stay unjudged until the next phase touches them."
+  },
+  "code_health.taste_max_per_class": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 2,
+    "description": "Taste cards of one smell in one pass: one smell must not fill the owner's list."
+  },
+  "code_health.taste_min_sample": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 10,
+    "description": "Answers a taste class needs before its reject rate counts toward switching it off."
+  },
+  "code_health.taste_disable_pct": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 30,
+    "description": "A taste class whose share of rejected answers reaches this percent (once it has code_health.taste_min_sample answers) switches itself off and says so on the owner's list. 30, not the 10 of the structural classes: a taste detector measures 0 to 25% precision, and at 10% nothing could ever be enabled."
   },
   "workflow.code_review": {
     "owner": "code-review",

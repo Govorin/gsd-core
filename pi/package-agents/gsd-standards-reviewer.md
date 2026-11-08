@@ -10,6 +10,7 @@ tools: read, write, bash, grep, find
 You review the work that landed in a window of commits along ONE axis, named by `lens` in the prompt's `<config>`:
 
 - **`standards`** — does the changed code follow this repository's documented standards?
+- **`taste`** — which hits of the project's own smell catalog are smells here, and which the project's norm justifies (read `gsd-core/references/taste-pass.md`; you write JSON, not this report)
 - **`simplify`** — what did the window accumulate that no single change showed: the same logic added twice by different commits, a migration left half-done (old path and new path both live), the remains of a replaced path, a layer that only forwards?
 
 You are not the correctness reviewer (bugs and security belong to another lens) and you do not judge against plans (the spec lens does). Other lenses run beside you, each in its own context; you never see their findings and your report is never merged with theirs.
@@ -48,6 +49,10 @@ For `lens: simplify`, look ACROSS the window's commits:
 
 A simplify finding cites BOTH sides: both duplicated hunks, the old and the new path, the replacement and the remains.
 </simplify_focus>
+
+<taste_focus>
+For `lens: taste` the candidates are in `pass.json`; judge only those. Cite the project's norm (its `cite`, unchanged), apply `smellWhen` against `justifiedWhen`, and drop what the norm justifies, what `allow` lists, or what a docblock or `CLAUDE.md` beside the code explains. A smell with no recorded norm has no candidate: never invent one. An antipattern you meet that the catalog lacks goes under `candidates`, never as a card.
+</taste_focus>
 
 <finding_rules>
 - **Cite or drop.** Every finding quotes its source — the rule (file and the sentence) or the smell's name — and the hunk (`file:line` plus the lines). A finding without both is not written. The window's findings are checked by a refuter that drops any citation that does not reproduce.

@@ -11,7 +11,7 @@ any of them changes without regeneration.
 This map answers "what happens at a point, and in what order". Where a capability attaches is the
 `capability-matrix.md` question; this document does not repeat it.
 
-94 registered hook(s) at 16 of 16 points.
+96 registered hook(s) at 16 of 16 points.
 
 ## Overview
 
@@ -52,19 +52,20 @@ flowchart LR
     n_hook_plan_pre_gate_ui_10{"ui#58; check ui.plan-gate"}:::crit
     n_hook_plan_pre_contribution_ai_integration_11["ai-integration#58; into planner · fragments/api-coverage-plan-pre.md"]:::contribution
     n_hook_plan_pre_contribution_assumption_delta_12["assumption-delta#58; into planner · fragments/plan-pre.md"]:::contribution
-    n_hook_plan_pre_contribution_contract_first_13["contract-first#58; into planner · inline"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_14["mn-verify-gate#58; into planner · fragments/plan-pre-design.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_15["mn-verify-gate#58; into planner · fragments/plan-pre-typemodel.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_16["mn-verify-gate#58; into planner · fragments/plan-pre-fieldtable.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_17["mn-verify-gate#58; into planner · fragments/plan-pre-user-route.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_18["mn-verify-gate#58; into planner · fragments/plan-pre-migration.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_19["mn-verify-gate#58; into planner · fragments/plan-pre-design-registry.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_20["mn-verify-gate#58; into checker · fragments/plan-pre-refute-findings.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_21["mn-verify-gate#58; into planner · fragments/plan-pre-restate-goal.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_22["mn-verify-gate#58; into planner · fragments/plan-pre-failure-paths.md"]:::contribution
-    n_hook_plan_pre_contribution_schema_gate_23["schema-gate#58; into planner · fragments/plan-pre.md"]:::contribution
-    n_hook_plan_pre_contribution_security_24["security#58; into planner · inline"]:::contribution
-    n_hook_plan_pre_contribution_tdd_25["tdd#58; into planner · inline"]:::contribution
+    n_hook_plan_pre_contribution_code_health_13["code-health#58; into planner · inline"]:::contribution
+    n_hook_plan_pre_contribution_contract_first_14["contract-first#58; into planner · inline"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_15["mn-verify-gate#58; into planner · fragments/plan-pre-design.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_16["mn-verify-gate#58; into planner · fragments/plan-pre-typemodel.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_17["mn-verify-gate#58; into planner · fragments/plan-pre-fieldtable.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_18["mn-verify-gate#58; into planner · fragments/plan-pre-user-route.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_19["mn-verify-gate#58; into planner · fragments/plan-pre-migration.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_20["mn-verify-gate#58; into planner · fragments/plan-pre-design-registry.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_21["mn-verify-gate#58; into checker · fragments/plan-pre-refute-findings.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_22["mn-verify-gate#58; into planner · fragments/plan-pre-restate-goal.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_23["mn-verify-gate#58; into planner · fragments/plan-pre-failure-paths.md"]:::contribution
+    n_hook_plan_pre_contribution_schema_gate_24["schema-gate#58; into planner · fragments/plan-pre.md"]:::contribution
+    n_hook_plan_pre_contribution_security_25["security#58; into planner · inline"]:::contribution
+    n_hook_plan_pre_contribution_tdd_26["tdd#58; into planner · inline"]:::contribution
     n_hook_plan_post_step_mempalace_0["mempalace#58; skill#58;mempalace-capture"]:::step
     n_hook_plan_post_gate_architecture_1{"architecture#58; check architecture.diagrams"}:::crit
     n_hook_plan_post_gate_gap_analysis_2{"gap-analysis#58; check gap-analysis.plan-post"}:::gate
@@ -100,10 +101,11 @@ flowchart LR
     n_hook_execute_wave_post_contribution_external_job_12["external-job#58; into executor · fragments/execute-wave-post.md"]:::contribution
     n_hook_execute_wave_post_contribution_mempalace_13["mempalace#58; into verifier · fragments/capture-problems.md"]:::contribution
     n_hook_execute_post_step_code_health_0["code-health#58; command#58;code-health lane"]:::step
-    n_hook_execute_post_step_code_review_1["code-review#58; skill#58;code-review"]:::step
-    n_hook_execute_post_step_refactor_trigger_2["refactor-trigger#58; command#58;refactor evaluate"]:::step
-    n_hook_execute_post_step_retro_3["retro#58; command#58;retro stage"]:::step
-    n_hook_execute_post_gate_tdd_4{"tdd#58; check tdd.review-checkpoint"}:::gate
+    n_hook_execute_post_step_code_health_1["code-health#58; command#58;code-health taste"]:::step
+    n_hook_execute_post_step_code_review_2["code-review#58; skill#58;code-review"]:::step
+    n_hook_execute_post_step_refactor_trigger_3["refactor-trigger#58; command#58;refactor evaluate"]:::step
+    n_hook_execute_post_step_retro_4["retro#58; command#58;retro stage"]:::step
+    n_hook_execute_post_gate_tdd_5{"tdd#58; check tdd.review-checkpoint"}:::gate
   end
   subgraph n_step_verify["verify"]
     n_point_verify_pre(["verify#58;pre"]):::point
@@ -177,19 +179,20 @@ flowchart LR
   n_point_plan_pre ==> n_hook_plan_pre_gate_ui_10
   n_hook_plan_pre_contribution_ai_integration_11 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_assumption_delta_12 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_contract_first_13 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_mn_verify_gate_14 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_code_health_13 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_contract_first_14 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_15 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_16 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_17 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_18 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_19 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_mn_verify_gate_20 -.->|"checker"| n_point_plan_pre
-  n_hook_plan_pre_contribution_mn_verify_gate_21 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_mn_verify_gate_20 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_mn_verify_gate_21 -.->|"checker"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_22 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_schema_gate_23 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_security_24 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_tdd_25 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_mn_verify_gate_23 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_schema_gate_24 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_security_25 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_tdd_26 -.->|"planner"| n_point_plan_pre
   n_point_plan_post --> n_hook_plan_post_step_mempalace_0
   n_point_plan_post ==> n_hook_plan_post_gate_architecture_1
   n_point_plan_post --> n_hook_plan_post_gate_gap_analysis_2
@@ -223,10 +226,11 @@ flowchart LR
   n_hook_execute_wave_post_contribution_external_job_12 -.->|"executor"| n_point_execute_wave_post
   n_hook_execute_wave_post_contribution_mempalace_13 -.->|"verifier"| n_point_execute_wave_post
   n_point_execute_post --> n_hook_execute_post_step_code_health_0
-  n_point_execute_post --> n_hook_execute_post_step_code_review_1
-  n_point_execute_post --> n_hook_execute_post_step_refactor_trigger_2
-  n_point_execute_post --> n_hook_execute_post_step_retro_3
-  n_point_execute_post --> n_hook_execute_post_gate_tdd_4
+  n_point_execute_post --> n_hook_execute_post_step_code_health_1
+  n_point_execute_post --> n_hook_execute_post_step_code_review_2
+  n_point_execute_post --> n_hook_execute_post_step_refactor_trigger_3
+  n_point_execute_post --> n_hook_execute_post_step_retro_4
+  n_point_execute_post --> n_hook_execute_post_gate_tdd_5
   n_point_verify_pre --> n_core_verify
   n_core_verify --> n_point_verify_post
   n_point_execute_post ==> n_point_verify_pre
@@ -536,6 +540,7 @@ flowchart TB
 | `plan:pre` | ui | gate | `ui.plan-gate` | `workflow.ui_safety_gate` | `halt` | yes |
 | `plan:pre` | ai-integration | contribution | `planner · fragments/api-coverage-plan-pre.md` | `workflow.api_coverage_gate` | `skip` |  |
 | `plan:pre` | assumption-delta | contribution | `planner · fragments/plan-pre.md` | `workflow.assumption_delta` | `skip` |  |
+| `plan:pre` | code-health | contribution | `planner · inline` | `code_health.enabled` | `skip` |  |
 | `plan:pre` | contract-first | contribution | `planner · inline` | `workflow.contract_first` | `skip` |  |
 | `plan:pre` | mn-verify-gate | contribution | `planner · fragments/plan-pre-design.md` | `workflow.design_phase` | `skip` |  |
 | `plan:pre` | mn-verify-gate | contribution | `planner · fragments/plan-pre-typemodel.md` | `workflow.type_model` | `skip` |  |
@@ -577,6 +582,7 @@ flowchart TB
 | `execute:wave:post` | external-job | contribution | `executor · fragments/execute-wave-post.md` | `external_job.enabled` | `skip` |  |
 | `execute:wave:post` | mempalace | contribution | `verifier · fragments/capture-problems.md` | `mempalace.enabled` | `skip` |  |
 | `execute:post` | code-health | step | `command:code-health lane` | `code_health.enabled` | `skip` |  |
+| `execute:post` | code-health | step | `command:code-health taste` | `code_health.enabled` | `skip` |  |
 | `execute:post` | code-review | step | `skill:code-review` | `workflow.code_review` | `skip` |  |
 | `execute:post` | refactor-trigger | step | `command:refactor evaluate` | `refactor.trigger_enabled` | `skip` |  |
 | `execute:post` | retro | step | `command:retro stage` | `retro.enabled` | `skip` |  |

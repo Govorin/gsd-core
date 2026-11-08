@@ -144,11 +144,11 @@ describe('the owner\'s list counts what the mechanism queued (audit-uat owner_de
 });
 
 describe('D5: the steps sit at the points the hosts dispatch, in manual and autonomous alike', () => {
-  test('the capability is declared with its command family and two steps', () => {
+  test('the capability is declared with its command family and its steps (the taste pass right after the lane)', () => {
     const raw = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'capabilities', 'code-health', 'capability.json'), 'utf8'));
     assert.equal(raw.activationKey, 'code_health.enabled');
     assert.deepEqual(raw.commands.map((c) => c.family), ['code-health']);
-    assert.deepEqual(raw.steps.map((s) => [s.point, s.ref.command]), [['execute:post', 'code-health lane'], ['milestone:pre', 'code-health milestone']]);
+    assert.deepEqual(raw.steps.map((s) => [s.point, s.ref.command]), [['execute:post', 'code-health lane'], ['execute:post', 'code-health taste'], ['milestone:pre', 'code-health milestone']]);
   });
 
   test('the loop resolver lists the lane at execute:post once the mechanism is on, and nothing when it is off', () => {
@@ -156,14 +156,14 @@ describe('D5: the steps sit at the points the hosts dispatch, in manual and auto
     const off = project({});
     const hooks = (dir, point) => JSON.parse(gsd(dir, ['loop', 'render-hooks', point, '--raw']).output).activeHooks
       .filter((h) => h.kind === 'step' && /^code-health /.test(h.ref.command ?? ''));
-    assert.deepEqual(hooks(on, 'execute:post').map((h) => h.ref.command), ['code-health lane']);
+    assert.deepEqual(hooks(on, 'execute:post').map((h) => h.ref.command), ['code-health lane', 'code-health taste']);
     assert.deepEqual(hooks(on, 'milestone:pre').map((h) => h.ref.command), ['code-health milestone']);
     assert.deepEqual(hooks(off, 'execute:post'), []);
     assert.deepEqual(hooks(off, 'milestone:pre'), []);
   });
 
   test('every dotted step command passes the dispatcher\'s in-context validation', () => {
-    for (const command of ['code-health lane', 'code-health milestone']) assert.match(command, /^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$/);
+    for (const command of ['code-health lane', 'code-health taste', 'code-health milestone']) assert.match(command, /^[a-z][a-z0-9-]*( [a-z][a-z0-9-]*)*$/);
   });
 });
 

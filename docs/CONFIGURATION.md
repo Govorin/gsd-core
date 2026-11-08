@@ -1448,6 +1448,13 @@ The continuous code-health mechanism (line P of the November 2026 usage review):
 | `code_health.detectors` | string map | `{}` | Command per adapter: `knip`, `fallow`, `jscpd`, or `items:<class>` for a project class (a command printing `{"items":[{"file","line"?,"symbol"?,"files"?,"detail"?}]}`). Unset, knip and jscpd run with a default command when the project depends on them. |
 | `code_health.modes` | string map | `{}` | Mode per class: `auto-patch`, `ask-owner` or `report-only`. Built-in `dead-export` and `duplicate-exact` are `ask-owner`. |
 | `code_health.precision` | string map | `{}` | Precision per project class, 0 to 10; a class without one is 8 and so report-only. |
+| `code_health.taste` | boolean | `true` | The taste pass at `execute:post`, after the lane: the project's `.planning/taste/catalog.json` judged over the files the phase touched (`audit-fix --source taste`). `false` drops only the pass. |
+| `code_health.taste_max_cards` | number | `5` | Taste cards one pass may judge and put on the owner's list. |
+| `code_health.taste_max_per_class` | number | `2` | Taste cards of one smell in one pass. |
+| `code_health.taste_min_sample` | number | `10` | Answers a taste class needs before its reject rate counts. |
+| `code_health.taste_disable_pct` | number | `30` | Reject share (percent of answers) at which a taste class switches itself off and says so on the owner's list. |
+
+Taste (line Q): the project's own catalog of smells, `.planning/taste/catalog.json` — each with the norm the project declared and where (`norm: null` means "not written down": no findings, one question to the owner), when a hit is justified and when it is a smell, a mode, and a detector command. A mechanical `auto-patch` smell is a class of the register (the lane edits it, in its budget). The others are judged by `gsd-standards-reviewer` (lens `taste`) and read against their surroundings by `gsd-finding-refuter` (mode `taste`) before the owner sees them; the answer is `code-health taste answer <id> --verdict accept|reject|conscious`. State: `.planning/taste/registry.json`; the places not to copy: `code-health taste avoid`. See `gsd-core/references/taste-pass.md`.
 
 Files: `.planning/ratchets.json` (class, `proof_cmd`, baseline, last value, age, the owner's accepted bumps with their reasons), `.planning/health/candidates.json` (the debt register). Ratchet commands: `code-health ratchet list | check [--tighten] | add <id> --cmd <proof> | accept <id> --reason <why> | seed`. Card commands: `code-health status | sync | findings | settle <id> --outcome approve|not-fixing|release|fixed`. A rule of the rules registry with no automatic check becomes a retro candidate of category `mechanical` (`retro prepare`); adding the check closes its card.
 

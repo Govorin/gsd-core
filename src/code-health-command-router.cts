@@ -15,11 +15,16 @@
  *   settle <id> --outcome  approve | not-fixing --reason | release | fixed.
  *   ratchet <sub>          list | check [--tighten] | add <id> --class C --cmd CMD | accept <id> --reason R | seed.
  *   rules                  rules of the registry with no automatic check (what retro turns into candidates).
+ *   taste --phase N        execute:post step, after the lane. The catalog's detectors over the phase's files,
+ *                          the owner's answers applied, a capped candidate list for the judge (`audit-fix
+ *                          --source taste`); `taste <sub>`: submit | answer | norm | avoid | candidate |
+ *                          ack | reenable | metrics (line Q; see gsd-core/references/taste-pass.md).
  *
  * ADR-457 build-at-publish: source in src/code-health-command-router.cts, compiled to
  * gsd-core/bin/lib/code-health-command-router.cjs (gitignored).
  */
 
+import fs from 'node:fs';
 import path from 'node:path';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import io = require('./io.cjs');
@@ -39,6 +44,8 @@ import { acceptRatchet, addRatchet, checkRatchets, readRatchets, seedRatchets } 
 import { healthDecisions, laneFindings, readPhaseZone, runLane, settleCard, MILESTONE_GATES_FILE } from './boy-scout.cjs';
 import type { Outcome } from './boy-scout.cjs';
 import { writeRegister } from './code-health.cjs';
+import { AVOID_FILE, readCatalog, readTasteRegistry, setNorm, tastePath, writeTasteRegistry } from './taste-catalog.cjs';
+import { ackClass, addAvoid, addCandidate, answerCard, avoidEntries, avoidHits, dropAvoid, preparePass, reenableClass, submitPass, tasteMetrics, writeAvoid } from './taste.cjs';
 
 const { output, ERROR_REASON } = io;
 const { routeHubCommandFamily } = cjsCommandRouterAdapter;
@@ -47,7 +54,7 @@ const { loadConfig } = configLoaderMod;
 const { planningDir } = planningWorkspaceMod;
 
 const CAPABILITY_ID = 'code-health';
-export const SUBCOMMANDS = ['findings', 'lane', 'milestone', 'ratchet', 'rules', 'settle', 'status', 'sync'] as const;
+export const SUBCOMMANDS = ['findings', 'lane', 'milestone', 'ratchet', 'rules', 'settle', 'status', 'sync', 'taste'] as const;
 const OUTCOMES: readonly string[] = ['approve', 'not-fixing', 'release', 'fixed'];
 const PHASE_RE = /^[0-9]+[A-Za-z]?(\.[0-9]+)*$/;
 const MILESTONE_RE = /^v?[0-9][0-9A-Za-z._-]*$/;
@@ -269,6 +276,145 @@ function handleRatchet(args: string[], cwd: string, raw: boolean, now: Date): vo
   throw new Usage('usage: code-health ratchet list | check [--tighten] | add <id> --cmd ... | accept <id> --reason ... | seed');
 }
 
+// ─── Taste (line Q) ──────────────────────────────────────────────────────────
+
+function readJson(file: string, what: string): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    throw new Usage(`${what} cannot be read: ${(e as Error).message}`);
+  }
+}
+
+function handleTasteStep(args: string[], cwd: string, raw: boolean, now: Date): void {
+  const cfg = healthConfig(cwd);
+  if (!cfg.enabled || !cfg.taste) return disabled(raw);
+  const phase = phaseArg(args);
+  if (phase === null) throw new Usage('usage: code-health taste --phase <N>');
+  const zone = readPhaseZone(cwd, phase);
+  const res = preparePass(cwd, cfg, { phase, zoneFiles: zone.files, now });
+  if ('error' in res) throw new Usage(res.error);
+  output({
+    ...res.answer,
+    phase,
+    zone: { files: zone.files.length, resolved: zone.diff !== null },
+    candidates: res.pass.candidates.map((c) => ({ id: c.id, smell: c.smell, file: c.file, line: c.line })),
+    left: res.pass.left,
+    reported: res.pass.reported,
+    unmeasured: res.pass.unmeasured,
+    norm_questions: res.normQuestions,
+    intake: res.intake,
+    problems: res.problems,
+  }, raw);
+}
+
+function handleTaste(args: string[], cwd: string, raw: boolean, now: Date): void {
+  const sub = args[2];
+  if (sub === undefined || sub.startsWith('--')) return handleTasteStep(args, cwd, raw, now);
+  const cfg = healthConfig(cwd);
+  if (sub === 'submit') {
+    const cards = flag(args, 'cards');
+    const refutation = flag(args, 'refutation');
+    if (cards === null || refutation === null) throw new Usage('usage: code-health taste submit --cards <judged.json> --refutation <REFUTATION.md> [--tokens N]');
+    const tokens = flag(args, 'tokens');
+    if (tokens !== null && !/^[0-9]+$/.test(tokens)) throw new Usage('--tokens must be a whole number');
+    const res = submitPass(cwd, cfg, { now, tokens: tokens === null ? null : Number(tokens), judged: readJson(path.resolve(cwd, cards), cards), refutation: fs.readFileSync(path.resolve(cwd, refutation), 'utf8') });
+    if ('error' in res) throw new Usage(res.error);
+    output(res, raw, `${res.shown.length} shown, ${res.refuted.length} refuted, ${res.skipped.length} skipped\n`);
+    return;
+  }
+  if (sub === 'answer') {
+    const id = positional(args, 3)[0];
+    const verdict = flag(args, 'verdict');
+    if (id === undefined || verdict === null) throw new Usage('usage: code-health taste answer <card-id> --verdict accept|reject|conscious [--reason <why>]');
+    const res = answerCard(cwd, cfg, id, verdict, flag(args, 'reason'), now);
+    if ('error' in res) throw new Usage(res.error);
+    output({ id, status: res.card.status, class_disabled: res.disabled }, raw, `${id}: ${res.card.status}${res.disabled ? ` (class ${res.card.smell} switched itself off: too many rejections)` : ''}\n`);
+    return;
+  }
+  if (sub === 'norm') {
+    const smell = positional(args, 3)[0];
+    const text = flag(args, 'text');
+    const cite = flag(args, 'cite');
+    if (smell === undefined || text === null || cite === null) throw new Usage('usage: code-health taste norm <smell> --text "<the norm>" --cite "<where the project declared it>"');
+    const res = setNorm(cwd, smell, { text, cite });
+    if (!res.ok) throw new Usage(res.reason);
+    output({ smell, norm: { text, cite } }, raw, `${smell}: norm recorded\n`);
+    return;
+  }
+  if (sub === 'ack' || sub === 'reenable') {
+    const smell = positional(args, 3)[0];
+    if (smell === undefined) throw new Usage(`usage: code-health taste ${sub} <smell>`);
+    const res = sub === 'ack' ? ackClass(cwd, smell) : reenableClass(cwd, smell, now);
+    if (!res.ok) throw new Usage(res.reason);
+    output({ smell, [sub]: true }, raw, `${smell}: ${sub}\n`);
+    return;
+  }
+  if (sub === 'avoid') {
+    const op = args[3];
+    if (op === 'add') {
+      const target = positional(args, 4)[0];
+      const reason = flag(args, 'reason');
+      if (target === undefined || reason === null) throw new Usage('usage: code-health taste avoid add <path>[#symbol] --reason "<why this is not to be copied>"');
+      const res = addAvoid(cwd, target, reason, now);
+      if (!res.ok) throw new Usage(res.reason);
+      output({ added: target }, raw, `${target}: not to be copied\n`);
+      return;
+    }
+    if (op === 'drop') {
+      const target = positional(args, 4)[0];
+      if (target === undefined) throw new Usage('usage: code-health taste avoid drop <path>[#symbol]');
+      const res = dropAvoid(cwd, target);
+      if (!res.ok) throw new Usage(res.reason);
+      output({ dropped: res.dropped }, raw, `${res.dropped}\n`);
+      return;
+    }
+    const entries = cfg.enabled ? writeAvoid(cwd) : avoidEntries(cwd);
+    const check = flag(args, 'check');
+    if (check !== null) {
+      const hits = avoidHits(entries, fs.readFileSync(path.resolve(cwd, check), 'utf8'));
+      output({ file: check, hits }, raw, hits.map((h) => `${h.path}${h.symbol === null ? '' : `#${h.symbol}`}\t${h.reason}`).join('\n'));
+      return;
+    }
+    output({ entries, file: path.relative(cwd, tastePath(cwd, AVOID_FILE)).split(path.sep).join('/') }, raw, entries.map((e) => `${e.path}${e.symbol === null ? '' : `#${e.symbol}`}\t${e.reason}`).join('\n'));
+    return;
+  }
+  if (sub === 'candidate') {
+    const op = args[3];
+    const read = readTasteRegistry(cwd);
+    if (!read.ok) throw new Usage(read.reason);
+    if (op === 'list' || op === undefined) {
+      const list = Object.values(read.registry.candidates);
+      output(list, raw, list.map((c) => `${c.id}\t${c.title}\t${c.source}`).join('\n'));
+      return;
+    }
+    const id = positional(args, 4)[0];
+    if (id === undefined) throw new Usage('usage: code-health taste candidate add <id> --title <T> --evidence <E> [--source retro|review] | drop <id> | list');
+    if (op === 'drop') {
+      delete read.registry.candidates[id];
+    } else if (op === 'add') {
+      const title = flag(args, 'title');
+      const evidence = flag(args, 'evidence');
+      const cat = readCatalog(cwd);
+      if (title === null || evidence === null || !/^[a-z][a-z0-9-]{0,47}$/.test(id)) throw new Usage('usage: code-health taste candidate add <id> --title <T> --evidence <E> (id: lowercase letters, digits, hyphens)');
+      if (cat.ok && cat.catalog.smells.some((s) => s.id === id)) throw new Usage(`${id} is already in the catalog`);
+      addCandidate(read.registry, { id, title, evidence }, flag(args, 'source') ?? 'retro', now);
+    } else {
+      throw new Usage('usage: code-health taste candidate add|drop|list');
+    }
+    writeTasteRegistry(cwd, read.registry);
+    output({ [op]: id }, raw, `${id}: ${op}\n`);
+    return;
+  }
+  if (sub === 'metrics') {
+    const m = tasteMetrics(cwd);
+    if ('error' in m) throw new Usage(m.error);
+    output(m, raw, m.classes.map((c) => `${c.smell}\taccepted ${c.accepted}\trejected ${c.rejected}\tconscious ${c.conscious}\trefuted ${c.refuted}\tnoise ${c.noise_pct ?? '-'}%${c.disabled ? '\tOFF' : ''}`).join('\n'));
+    return;
+  }
+  throw new Usage('usage: code-health taste [--phase N] | submit | answer | norm | avoid | candidate | ack | reenable | metrics');
+}
+
 // ─── Dispatch ────────────────────────────────────────────────────────────────
 
 function routeCodeHealthCommand({ args, cwd, raw, error, _clock }: RouteOptions): void {
@@ -295,6 +441,7 @@ function routeCodeHealthCommand({ args, cwd, raw, error, _clock }: RouteOptions)
       settle: guarded(() => handleSettle(args, cwd, raw, now())),
       status: guarded(() => handleStatus(cwd, raw, now())),
       sync: guarded(() => handleSync(args, cwd, raw, now())),
+      taste: guarded(() => (args[2] === undefined || args[2].startsWith('--') ? stepOnly(() => handleTaste(args, cwd, raw, now()))() : handleTaste(args, cwd, raw, now()))),
     },
     unknownMessage: (_s: string, available: string[]) => `Unknown code-health subcommand. Available: ${available.join(', ')}`,
     error,

@@ -61,6 +61,14 @@ Architecture survey candidates from `refuter-input.md` (written by `gsd-tools ar
 - **Verdict heading:** `### Finding {N}: {the candidate's title, verbatim}`. `gsd-tools arch report` maps verdicts back by number and title; a mismatch leaves the candidate unverified.
 </mode>
 
+<mode name="taste">
+Taste cards (`judged.json`, candidates in `pass.json`) of a phase's taste pass, spawned by `/gsd:audit-fix --source taste` before the owner sees any. The judge reads the code; you read what stands around it.
+- **Checked against, before any verdict:** the docblock and the comments within 15 lines of the quote; `CLAUDE.md` and `README` of the nearest directories up to the root; `.planning/` and `docs/adr/` entries that name the file or the symbol; the `allow` list of `pass.json`; callers (`git grep -n -w`).
+- **Refutes, besides the general list:** a decision recorded beside the code that covers this exact case (quote it — a docblock saying the seam is deliberate, a plan or ADR that calls the shape temporary or required); the card's quote does not match the file; the cited rule is not what the project's norm says; the proposal breaks a caller or a published name you can show.
+- **Does not refute:** that you would have written it the same way; cost; low confidence (shown as it is).
+- **Verdict heading:** `### {card id}: {the card's proposal, short}`. The orchestrator writes your output to `refutation.md`; a card with no verdict is not shown.
+</mode>
+
 <mode name="retro">
 Retro candidates of category `mechanical` or `retire-check` (from `.planning/retro/RETRO-<date>.json`), spawned by `/gsd:retro` before the candidates are presented. For each the question is: **is the proposed check real?**
 - **Checked against:** the retro bundle (`.planning/retro/.work/<stem>.bundle.json`, its `evidence`), the candidate's `verify` command run as written, and `gsd_run retro checks`.

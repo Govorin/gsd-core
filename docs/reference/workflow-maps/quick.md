@@ -49,7 +49,7 @@ flowchart LR
     a_gsd_verifier[["gsd-verifier"]]:::agent
   end
   subgraph g_points["Точки цикла и капабилити"]
-    p_plan_pre{{"plan#58;pre<br/>+3 gates, +15 contributions"}}:::point
+    p_plan_pre{{"plan#58;pre<br/>+3 gates, +16 contributions"}}:::point
     c_plan_pre_ai_integration_skill_ai_integration_phase["ai-integration#58; skill ai-integration-phase"]:::capability
     c_plan_pre_architecture_agent_gsd_system_architect["architecture#58; agent gsd-system-architect"]:::capability
     c_plan_pre_intel_command_intel_api_surface["intel#58; command intel api-surface"]:::capability
@@ -60,6 +60,7 @@ flowchart LR
     c_plan_pre_pattern_mapper_agent_gsd_pattern_mapper["pattern-mapper#58; agent gsd-pattern-mapper"]:::capability
     p_execute_post{{"execute#58;post<br/>+1 gates, +0 contributions"}}:::point
     c_execute_post_code_health_command_code_health_lane["code-health#58; command code-health lane"]:::capability
+    c_execute_post_code_health_command_code_health_taste["code-health#58; command code-health taste"]:::capability
     c_execute_post_code_review_skill_code_review["code-review#58; skill code-review"]:::capability
     c_execute_post_refactor_trigger_command_refactor_evaluate["refactor-trigger#58; command refactor evaluate"]:::capability
     c_execute_post_retro_command_retro_stage["retro#58; command retro stage"]:::capability
@@ -87,6 +88,7 @@ flowchart LR
   p_plan_pre -.-> c_plan_pre_pattern_mapper_agent_gsd_pattern_mapper
   wf_root --> p_plan_pre
   p_execute_post -.-> c_execute_post_code_health_command_code_health_lane
+  p_execute_post -.-> c_execute_post_code_health_command_code_health_taste
   p_execute_post -.-> c_execute_post_code_review_skill_code_review
   p_execute_post -.-> c_execute_post_refactor_trigger_command_refactor_evaluate
   p_execute_post -.-> c_execute_post_retro_command_retro_stage

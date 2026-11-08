@@ -32,6 +32,7 @@ import {
 } from './code-health.cjs';
 import type { Card, DiffIndex, HealthConfig, Register } from './code-health.cjs';
 import { checkRatchets, isJsProject, readRatchets, seedRatchets } from './ratchets.cjs';
+import { readCatalog, readTasteRegistry } from './taste-catalog.cjs';
 import type { CheckRow, RunProof } from './ratchets.cjs';
 import { execGit } from './shell-command-projection.cjs';
 import { resolveEvaluationScope } from './gate-evaluation-scope.cjs';
@@ -249,7 +250,7 @@ export function settleCard(register: Register, id: string, outcome: Outcome, rea
 // ─── The owner's list ────────────────────────────────────────────────────────
 
 export interface HealthDecision {
-  kind: 'ratchet-grew' | 'card-queued' | 'card-over-ttl' | 'gate-red';
+  kind: 'ratchet-grew' | 'card-queued' | 'card-over-ttl' | 'gate-red' | 'taste-card' | 'taste-norm' | 'taste-disabled';
   id: string;
   /** One line a person reads. */
   text: string;
@@ -259,7 +260,7 @@ export interface HealthDecision {
 }
 
 /** Minutes an owner needs per item: reading a counter is quick, a card needs a look at the code. */
-export const HEALTH_MINUTES: Readonly<Record<HealthDecision['kind'], number>> = Object.freeze({ 'ratchet-grew': 2, 'card-queued': 3, 'card-over-ttl': 3, 'gate-red': 5 });
+export const HEALTH_MINUTES: Readonly<Record<HealthDecision['kind'], number>> = Object.freeze({ 'ratchet-grew': 2, 'card-queued': 3, 'card-over-ttl': 3, 'gate-red': 5, 'taste-card': 3, 'taste-norm': 2, 'taste-disabled': 1 });
 
 /**
  * What waits on the owner from this mechanism, derived from the files (nothing is stored twice): a
@@ -287,6 +288,7 @@ export function healthDecisions(cwd: string, cfg: HealthConfig, now: Date = new 
       }
     }
   }
+  out.push(...tasteDecisions(cwd));
   // The last milestone-tier run of `code_health.slow_gates` (`code-health milestone`): a check that is not green waits on someone.
   try {
     const gates = JSON.parse(fs.readFileSync(path.join(planningDir(cwd), HEALTH_DIR, MILESTONE_GATES_FILE), 'utf8')) as { checks?: Array<{ name?: unknown; status?: unknown }> };
@@ -297,6 +299,34 @@ export function healthDecisions(cwd: string, cfg: HealthConfig, now: Date = new 
     }
   } catch {
     /* no milestone run yet, or an unreadable record: nothing waits */
+  }
+  return out;
+}
+
+/**
+ * What waits on the owner from the taste pass (line Q): a card that survived the refuter, a smell whose
+ * norm the project never wrote down (one question, not a finding), and a class that switched itself off
+ * because its reject rate crossed the threshold — told here, not silently, until the owner reads it.
+ */
+export function tasteDecisions(cwd: string): HealthDecision[] {
+  const out: HealthDecision[] = [];
+  const cat = readCatalog(cwd);
+  if (cat.ok) {
+    for (const sm of cat.catalog.smells) {
+      if (sm.norm === null) {
+        out.push({ kind: 'taste-norm', id: sm.id, text: `taste: "${sm.title}" has no recorded norm, so it raises no findings — write the norm down and say where it is declared`, command: `gsd_run code-health taste norm ${sm.id} --text "<the norm>" --cite "<where it is declared>"`, minutes: HEALTH_MINUTES['taste-norm'] });
+      }
+    }
+  }
+  const reg = readTasteRegistry(cwd);
+  if (!reg.ok) return out;
+  for (const c of Object.values(reg.registry.cards)) {
+    if (c.status !== 'open') continue;
+    out.push({ kind: 'taste-card', id: c.id, text: `taste [${c.smell}] ${c.file}${c.line === null ? '' : `:${c.line}`}: ${c.proposal} (rule: ${c.rule.cite}; confidence ${c.confidence})`, command: `gsd_run code-health taste answer ${c.id} --verdict accept|reject|conscious --reason "<why>"`, minutes: HEALTH_MINUTES['taste-card'] });
+  }
+  for (const [smell, d] of Object.entries(reg.registry.disabled)) {
+    if (d.acked) continue;
+    out.push({ kind: 'taste-disabled', id: smell, text: `taste class ${smell} switched itself off: ${d.reject} of ${d.total} answers were rejections — it is report-only until you re-enable it`, command: `gsd_run code-health taste ack ${smell}`, minutes: HEALTH_MINUTES['taste-disabled'] });
   }
   return out;
 }

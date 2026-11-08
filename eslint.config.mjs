@@ -579,6 +579,8 @@ export default tseslint.config(
       'gsd-core/bin/lib/ratchets.cjs',
       'gsd-core/bin/lib/code-health.cjs',
       'gsd-core/bin/lib/boy-scout.cjs',
+      'gsd-core/bin/lib/taste-catalog.cjs',
+      'gsd-core/bin/lib/taste.cjs',
       'gsd-core/bin/lib/code-health-command-router.cjs',
       'gsd-core/bin/lib/gate-milestone-review.cjs',
       'gsd-core/bin/lib/arch-metrics.cjs',

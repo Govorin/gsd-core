@@ -23,18 +23,20 @@ Extract flags from the user's invocation:
 - `--source <audit>` — which audit to run (default: **audit-uat**)
 - `--review <path>` — `window-review` only: the window's REVIEW.md
   (`.planning/reviews/<date>-window/REVIEW.md`; default: the newest window)
+- `--phase N` — `taste` only: the phase whose files the pass judges
 
 Validate `--source` is a supported audit. Currently supported:
 - `audit-uat` — findings parsed from the phases' UAT and VERIFICATION files
 - `window-review` — the findings of a window review that no fix has reached
 - `code-health` — the debt-register cards the boy-scout lane took (`gsd_run code-health lane`); the lane starts this source itself at `execute:post`
+- `taste` — a judgement pass over the project's taste catalog in the files the phase touched (`gsd_run code-health taste`); it edits nothing
 
 If `--source` is not supported, stop with an error:
 ```
-Error: Unsupported audit source "{source}". Supported sources: audit-uat, window-review, code-health
+Error: Unsupported audit source "{source}". Supported sources: audit-uat, window-review, code-health, taste
 ```
 
-`--review` with any other source is an error:
+`--review` with any other source is an error (and `--phase` outside `taste`):
 ```
 Error: --review applies only to --source window-review
 ```
@@ -81,6 +83,9 @@ with the reason — stop and show it (the user runs `/gsd:code-review --since �
 
 For `code-health` source, read `gsd-core/references/code-health-lane.md` first and follow it; the findings come from
 `gsd_run code-health findings`, each with its own `commit_type`, `proof_cmd` and `constraints`.
+
+For `taste` source, read `gsd-core/references/taste-pass.md` and follow it: judge, refute, submit. Nothing is edited, so after
+`taste submit` print its counts and stop; the classify and fix steps do not run. The lane cleans what the owner accepts.
 </step>
 
 <step name="classify-findings">
