@@ -1,4 +1,3 @@
-// allow-test-rule: source-text-is-the-product
 // The rule "when an instruction file and the code disagree about the code, believe the code and report
 // it" is prompt text. It reaches an agent two ways: inside the `<instruction_files>` block the CLI
 // renders (executor, reviewers, fixer, quick), and through the shared preamble
