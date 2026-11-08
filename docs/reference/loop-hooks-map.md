@@ -11,7 +11,7 @@ any of them changes without regeneration.
 This map answers "what happens at a point, and in what order". Where a capability attaches is the
 `capability-matrix.md` question; this document does not repeat it.
 
-90 registered hook(s) at 16 of 16 points.
+91 registered hook(s) at 16 of 16 points.
 
 ## Overview
 
@@ -86,18 +86,19 @@ flowchart LR
     n_hook_execute_pre_gate_mn_verify_gate_2{"mn-verify-gate#58; check mn-tool-preflight"}:::crit
     n_hook_execute_wave_pre_step_drift_0["drift#58; command#58;verify plan-refresh"]:::step
     n_hook_execute_wave_post_step_code_review_0["code-review#58; skill#58;code-review"]:::step
-    n_hook_execute_wave_post_step_live_dom_uat_1["live-dom-uat#58; agent#58;gsd-dom-verifier"]:::step
-    n_hook_execute_wave_post_gate_contract_first_2{"contract-first#58; check mn-contract-freeze"}:::crit
-    n_hook_execute_wave_post_gate_drift_3{"drift#58; check verify.schema-drift"}:::crit
-    n_hook_execute_wave_post_gate_drift_4{"drift#58; check verify.codebase-drift"}:::gate
-    n_hook_execute_wave_post_gate_mn_verify_gate_5{"mn-verify-gate#58; check mn-migration-safety"}:::crit
+    n_hook_execute_wave_post_step_drift_1["drift#58; command#58;verify scope-drift"]:::step
+    n_hook_execute_wave_post_step_live_dom_uat_2["live-dom-uat#58; agent#58;gsd-dom-verifier"]:::step
+    n_hook_execute_wave_post_gate_contract_first_3{"contract-first#58; check mn-contract-freeze"}:::crit
+    n_hook_execute_wave_post_gate_drift_4{"drift#58; check verify.schema-drift"}:::crit
+    n_hook_execute_wave_post_gate_drift_5{"drift#58; check verify.codebase-drift"}:::gate
     n_hook_execute_wave_post_gate_mn_verify_gate_6{"mn-verify-gate#58; check mn-migration-safety"}:::crit
-    n_hook_execute_wave_post_gate_mn_verify_gate_7{"mn-verify-gate#58; check mn-plan-status"}:::crit
-    n_hook_execute_wave_post_gate_mn_verify_gate_8{"mn-verify-gate#58; check mn-undeclared-exports"}:::gate
-    n_hook_execute_wave_post_gate_mn_verify_gate_9{"mn-verify-gate#58; check mn-undeclared-exports"}:::crit
-    n_hook_execute_wave_post_gate_ui_10{"ui#58; check ui.safety-gate"}:::crit
-    n_hook_execute_wave_post_contribution_external_job_11["external-job#58; into executor · fragments/execute-wave-post.md"]:::contribution
-    n_hook_execute_wave_post_contribution_mempalace_12["mempalace#58; into verifier · fragments/capture-problems.md"]:::contribution
+    n_hook_execute_wave_post_gate_mn_verify_gate_7{"mn-verify-gate#58; check mn-migration-safety"}:::crit
+    n_hook_execute_wave_post_gate_mn_verify_gate_8{"mn-verify-gate#58; check mn-plan-status"}:::crit
+    n_hook_execute_wave_post_gate_mn_verify_gate_9{"mn-verify-gate#58; check mn-undeclared-exports"}:::gate
+    n_hook_execute_wave_post_gate_mn_verify_gate_10{"mn-verify-gate#58; check mn-undeclared-exports"}:::crit
+    n_hook_execute_wave_post_gate_ui_11{"ui#58; check ui.safety-gate"}:::crit
+    n_hook_execute_wave_post_contribution_external_job_12["external-job#58; into executor · fragments/execute-wave-post.md"]:::contribution
+    n_hook_execute_wave_post_contribution_mempalace_13["mempalace#58; into verifier · fragments/capture-problems.md"]:::contribution
     n_hook_execute_post_step_code_review_0["code-review#58; skill#58;code-review"]:::step
     n_hook_execute_post_step_refactor_trigger_1["refactor-trigger#58; command#58;refactor evaluate"]:::step
     n_hook_execute_post_step_retro_2["retro#58; command#58;retro stage"]:::step
@@ -205,18 +206,19 @@ flowchart LR
   n_point_execute_pre ==> n_hook_execute_pre_gate_mn_verify_gate_2
   n_point_execute_wave_pre --> n_hook_execute_wave_pre_step_drift_0
   n_point_execute_wave_post --> n_hook_execute_wave_post_step_code_review_0
-  n_point_execute_wave_post --> n_hook_execute_wave_post_step_live_dom_uat_1
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_contract_first_2
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_drift_3
-  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_drift_4
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_5
+  n_point_execute_wave_post --> n_hook_execute_wave_post_step_drift_1
+  n_point_execute_wave_post --> n_hook_execute_wave_post_step_live_dom_uat_2
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_contract_first_3
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_drift_4
+  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_drift_5
   n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_6
   n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_7
-  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_mn_verify_gate_8
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_9
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_ui_10
-  n_hook_execute_wave_post_contribution_external_job_11 -.->|"executor"| n_point_execute_wave_post
-  n_hook_execute_wave_post_contribution_mempalace_12 -.->|"verifier"| n_point_execute_wave_post
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_8
+  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_mn_verify_gate_9
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_10
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_ui_11
+  n_hook_execute_wave_post_contribution_external_job_12 -.->|"executor"| n_point_execute_wave_post
+  n_hook_execute_wave_post_contribution_mempalace_13 -.->|"verifier"| n_point_execute_wave_post
   n_point_execute_post --> n_hook_execute_post_step_code_review_0
   n_point_execute_post --> n_hook_execute_post_step_refactor_trigger_1
   n_point_execute_post --> n_hook_execute_post_step_retro_2
@@ -555,6 +557,7 @@ flowchart TB
 | `execute:pre` | mn-verify-gate | gate | `mn-tool-preflight` | `workflow.tool_preflight` | `skip` | yes |
 | `execute:wave:pre` | drift | step | `command:verify plan-refresh` | `workflow.plan_refresh` | `skip` |  |
 | `execute:wave:post` | code-review | step | `skill:code-review` | `workflow.code_review` | `skip` |  |
+| `execute:wave:post` | drift | step | `command:verify scope-drift` | `workflow.scope_drift` | `skip` |  |
 | `execute:wave:post` | live-dom-uat | step | `agent:gsd-dom-verifier` | `workflow.live_dom_uat` | `skip` |  |
 | `execute:wave:post` | contract-first | gate | `mn-contract-freeze` | `workflow.contract_first` | `halt` | yes |
 | `execute:wave:post` | drift | gate | `verify.schema-drift` | `workflow.schema_drift_gate` | `skip` | yes |

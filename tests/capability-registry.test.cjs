@@ -7557,6 +7557,7 @@ describe('#1592 — drift plan:pre codebase-drift gate (registry, behavioral)', 
         'workflow.plan_drift_precheck',
         'workflow.plan_refresh',
         'workflow.schema_drift_gate',
+        'workflow.scope_drift',
       ],
       // The fork's execute:wave:pre plan refresh (F4) adds workflow.plan_refresh, unrelated to #1592.
       // #3348 (separately) adds its own plan:pre context-drift gate's two dedicated

@@ -94,6 +94,7 @@ flowchart LR
     c_execute_wave_pre_drift_command_verify_plan_refresh["drift#58; command verify plan-refresh"]:::capability
     p_execute_wave_post{{"execute#58;wave#58;post<br/>+9 gates, +2 contributions"}}:::point
     c_execute_wave_post_code_review_skill_code_review["code-review#58; skill code-review"]:::capability
+    c_execute_wave_post_drift_command_verify_scope_drift["drift#58; command verify scope-drift"]:::capability
     c_execute_wave_post_live_dom_uat_agent_gsd_dom_verifier["live-dom-uat#58; agent gsd-dom-verifier"]:::capability
     p_verify_post{{"verify#58;post"}}:::point
     c_verify_post_mempalace_skill_mempalace_capture["mempalace#58; skill mempalace-capture"]:::capability
@@ -125,6 +126,7 @@ flowchart LR
   p_execute_wave_pre -.-> c_execute_wave_pre_drift_command_verify_plan_refresh
   u_step_execute_waves --> p_execute_wave_pre
   p_execute_wave_post -.-> c_execute_wave_post_code_review_skill_code_review
+  p_execute_wave_post -.-> c_execute_wave_post_drift_command_verify_scope_drift
   p_execute_wave_post -.-> c_execute_wave_post_live_dom_uat_agent_gsd_dom_verifier
   u_step_execute_waves --> p_execute_wave_post
   u_step_verify_phase_goal -->|"через execute-phase/steps/verify-phase-goal.md"| p_execute_post

@@ -1936,6 +1936,11 @@ const capabilities = {
         "default": true,
         "description": "Re-check the next wave's plans against HEAD before the wave is sent, at execute:wave:pre (`verify plan-refresh`): every <read_first> path and every <interfaces> name the plan cites, minus what the plan or another unsummarized plan creates. A reference that no longer resolves is printed as a needs-acknowledgement advisory (ADR-22 severity; the wave still runs) naming the plan and the reference. Runs in /gsd-execute-phase and /gsd-autonomous alike."
       },
+      "workflow.scope_drift": {
+        "type": "boolean",
+        "default": true,
+        "description": "Compare, after each wave, the files each finished plan's commits changed with the files that plan declares (`files_modified` and its task `<files>`), at `execute:wave:post` (`verify scope-drift`). A file declared by no plan of the phase, or only by another plan, is printed as a needs-acknowledgement advisory (ADR-22 severity; nothing is blocked, an autonomous run goes on) and recorded as a \"## Scope drift (advisory)\" section in the plan's SUMMARY.md, where verification and the window review read it. `check mn-blast-radius` judges the whole phase at verify:pre; this one judges each plan while the edit is still one commit."
+      },
       "workflow.context_drift_precheck": {
         "type": "boolean",
         "default": true,
@@ -1952,6 +1957,16 @@ const capabilities = {
       }
     },
     "steps": [
+      {
+        "point": "execute:wave:post",
+        "ref": {
+          "command": "verify scope-drift"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.scope_drift",
+        "onError": "skip"
+      },
       {
         "point": "execute:wave:pre",
         "ref": {
@@ -6371,6 +6386,17 @@ const byLoopPoint = {
         "onError": "skip"
       },
       {
+        "capId": "drift",
+        "point": "execute:wave:post",
+        "ref": {
+          "command": "verify scope-drift"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.scope_drift",
+        "onError": "skip"
+      },
+      {
         "capId": "live-dom-uat",
         "point": "execute:wave:post",
         "ref": {
@@ -7021,6 +7047,7 @@ const configKeys = {
   "workflow.schema_drift_gate": "drift",
   "workflow.plan_drift_precheck": "drift",
   "workflow.plan_refresh": "drift",
+  "workflow.scope_drift": "drift",
   "workflow.context_drift_precheck": "drift",
   "workflow.context_drift_action": "drift",
   "external_job.enabled": "external-job",
@@ -7475,6 +7502,12 @@ const configSchema = {
     "type": "boolean",
     "default": true,
     "description": "Re-check the next wave's plans against HEAD before the wave is sent, at execute:wave:pre (`verify plan-refresh`): every <read_first> path and every <interfaces> name the plan cites, minus what the plan or another unsummarized plan creates. A reference that no longer resolves is printed as a needs-acknowledgement advisory (ADR-22 severity; the wave still runs) naming the plan and the reference. Runs in /gsd-execute-phase and /gsd-autonomous alike."
+  },
+  "workflow.scope_drift": {
+    "owner": "drift",
+    "type": "boolean",
+    "default": true,
+    "description": "Compare, after each wave, the files each finished plan's commits changed with the files that plan declares (`files_modified` and its task `<files>`), at `execute:wave:post` (`verify scope-drift`). A file declared by no plan of the phase, or only by another plan, is printed as a needs-acknowledgement advisory (ADR-22 severity; nothing is blocked, an autonomous run goes on) and recorded as a \"## Scope drift (advisory)\" section in the plan's SUMMARY.md, where verification and the window review read it. `check mn-blast-radius` judges the whole phase at verify:pre; this one judges each plan while the edit is still one commit."
   },
   "workflow.context_drift_precheck": {
     "owner": "drift",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 425,
+  "count": 430,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -28,6 +28,7 @@
     "RULES": 5,
     "RULESET": 65,
     "RUNSTATE": 6,
+    "SCOPE": 5,
     "SEAM": 56,
     "SESSION": 9,
     "SETTINGS-HOOKS": 6,
@@ -1583,6 +1584,31 @@
       "id": "RUNSTATE.SEAM.gsd-run-dir",
       "klass": "RUNSTATE",
       "value": "<project>/.gsd/ is the tool-owned run directory (src/gsd-run-dir.cts ensureGsdRunDir + writeJsonAtomic); state that belongs to one run of a workflow lives there, never in versioned .planning/config.json; the owner refuses a symlinked or escaping .gsd, seeds .gsd/.gitignore with '*' or adds its own rules once, by rename, under '# gsd-core <marker>' in an existing one; writers: the dispatch-isolation sentinel (gsd-tools.cjs) and the auto-chain state"
+    },
+    {
+      "id": "SCOPE.DRIFT.declared",
+      "klass": "SCOPE",
+      "value": "files_modified plus every task <files> body, as exact path, directory prefix or glob (matchesDeclaration, a port of the prohibition guard's, parity-tested); .planning/** and lockfiles never count; a file another plan of the phase declared is reported apart (elsewhere)"
+    },
+    {
+      "id": "SCOPE.DRIFT.evidence",
+      "klass": "SCOPE",
+      "value": "a plan's commits are the reachable commits whose subject is <type>(<phase>-<plan>): (the evaluation-scope resolver), else the shas its SUMMARY lists under ## Task Commits; neither found, or a plan that declares nothing = unchecked, never a pass"
+    },
+    {
+      "id": "SCOPE.DRIFT.severity",
+      "klass": "SCOPE",
+      "value": "ADR-22 needs-acknowledgement; result is a stage answer (decision suggest + message), exit 0; the finding is also written as \"## Scope drift (advisory)\" in the plan's SUMMARY.md (replaced on re-run, removed when clean) where verify, window review and extract-learnings read it"
+    },
+    {
+      "id": "SCOPE.DRIFT.trigger",
+      "klass": "SCOPE",
+      "value": "capabilities/drift step at execute:wave:post, ref.command \"verify scope-drift\", when workflow.scope_drift (default true, absent = on), onError skip; autonomous.md runs Skill gsd-execute-phase, which dispatches the point, so both paths pass it"
+    },
+    {
+      "id": "SCOPE.DRIFT.wave",
+      "klass": "SCOPE",
+      "value": "the highest wave with a summarized plan, or --wave N; each summarized plan of it is judged against its own declaration"
     },
     {
       "id": "SEAM.bracket-roadmap-normalization.enforced-by",

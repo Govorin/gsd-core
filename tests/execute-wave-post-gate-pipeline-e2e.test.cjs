@@ -57,7 +57,9 @@ function gitAddCommit(dir, message) {
 // The fork's mn-verify-gate capability adds default-on advisory gates at this point (the
 // undeclared-exports report); the upstream pipeline under test is what is left once they are set apart.
 const FORK_CAP_ID = 'mn-verify-gate';
-const upstreamHooks = (hooks) => hooks.filter((h) => h.capId !== FORK_CAP_ID);
+// Line N's scope-drift step is a fork step of the drift capability, not one of the upstream gates counted here.
+const isScopeDriftStep = (h) => h.kind === 'step' && h.ref && h.ref.command === 'verify scope-drift';
+const upstreamHooks = (hooks) => hooks.filter((h) => h.capId !== FORK_CAP_ID && !isScopeDriftStep(h));
 
 // ─── GSD CLI runner ──────────────────────────────────────────────────────────
 
@@ -145,7 +147,7 @@ describe('A. loop render-hooks execute:wave:post — resolution', () => {
     fs.mkdirSync(path.join(dir, '.planning'), { recursive: true });
     fs.writeFileSync(
       path.join(dir, '.planning', 'config.json'),
-      JSON.stringify({ workflow: { schema_drift_gate: false, ui_safety_gate: false, undeclared_exports: false } }),
+      JSON.stringify({ workflow: { schema_drift_gate: false, ui_safety_gate: false, undeclared_exports: false, scope_drift: false } }),
     );
 
     const r = runTool(['loop', 'render-hooks', 'execute:wave:post', '--raw'], { cwd: dir });
@@ -167,7 +169,7 @@ describe('A. loop render-hooks execute:wave:post — resolution', () => {
     // ui_safety_gate defaults to true so ui.safety-gate stays active
     fs.writeFileSync(
       path.join(dir, '.planning', 'config.json'),
-      JSON.stringify({ workflow: { schema_drift_gate: false, ui_safety_gate: true, undeclared_exports: false } }),
+      JSON.stringify({ workflow: { schema_drift_gate: false, ui_safety_gate: true, undeclared_exports: false, scope_drift: false } }),
     );
 
     const r = runTool(['loop', 'render-hooks', 'execute:wave:post', '--raw'], { cwd: dir });
@@ -664,9 +666,13 @@ describe('F. Real registry execute:wave:post shape — guard against accidental 
 
   test('[happy] real registry: execute:wave:post has exactly 2 steps (#3661 code-review ref.skill:code-review pointFrom:workflow.code_review_point onError:skip; #2856 live-dom-uat gsd-dom-verifier, onError:skip) and 2 contributions (external-job executor + mempalace capture-problems)', () => {
     const point = realRegistry.byLoopPoint['execute:wave:post'];
-    assert.strictEqual(point.steps.length, 2,
-      `execute:wave:post must have exactly 2 steps; got ${point.steps.length}`);
-    const [codeReviewStep, domUatStep] = point.steps;
+    // Line N adds the drift capability's scope-drift step (advisory, default on); the two below are the originals.
+    assert.deepStrictEqual(point.steps.filter(s => s.capId === 'drift').map(s => s.ref.command), ['verify scope-drift'],
+      'the drift capability registers exactly the scope-drift step at execute:wave:post');
+    const upstreamSteps = point.steps.filter(s => s.capId !== 'drift');
+    assert.strictEqual(upstreamSteps.length, 2,
+      `execute:wave:post must have exactly 2 steps besides the drift step; got ${upstreamSteps.length}`);
+    const [codeReviewStep, domUatStep] = upstreamSteps;
     // #3661: code-review's execute:wave:post step is config-gated (inactive by default)
     // and can also live at execute:post via workflow.code_review_point.
     assert.strictEqual(codeReviewStep.capId, 'code-review',
