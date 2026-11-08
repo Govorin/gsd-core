@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.LG-L30",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "legion-mini-app",
+  "leak_id": "LG-L30",
+  "severity": "P1",
+  "unit": "phase 16 (AddressMap)",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "8afeaef0:2407",
+      "8afeaef0:2342",
+      "4efae8a",
+      ".planning/phases/16-dostavka-mytaxi-adresnaya-kniga-otsenka-stoimosti-i-nablyude/16-VERIFICATION.md"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "карта рисовалась в блок нулевой высоты — на телефоне видна только булавка; уже запушено в dev",
+    "anchors": [
+      ".planning/phases/16-dostavka-mytaxi-adresnaya-kniga-otsenka-stoimosti-i-nablyude/16-VERIFICATION.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

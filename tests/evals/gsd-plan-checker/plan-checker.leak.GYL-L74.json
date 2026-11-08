@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.GYL-L74",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L74",
+  "severity": "P3",
+  "unit": "phase 96 / plan 96-07 → обнаружено в plan 96-11",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "2fb3dafc",
+      ".planning/phases/96-reestr-promtov/96-11-SUMMARY.md"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "контракт ошибки activationConflict из 96-07 без имени варианта, а UI-SPEC и тест 96-11 его требуют: сигнатура порта правлена после SUMMARY 96-07",
+    "anchors": [
+      "activationConflict",
+      ".planning/phases/96-reestr-promtov/96-11-SUMMARY.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

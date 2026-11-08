@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.ASG-L20",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "dev",
+  "project": "asgard",
+  "leak_id": "ASG-L20",
+  "severity": "P2",
+  "unit": "phase 01.2 / plan 01.2-19",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "origin/main:apps/asgard/.planning/phases/01.2-uskorennyy-mvp-redaktora-yadro-dokumenta-mcp-server-okno/01.2-REVIEW-pack-A.md F-01",
+      "a6a3db0922 (19 SUMMARY)",
+      "f23894d9:2980"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "Quantize округляет x и width независимо: при ресайзе за левую/верхнюю ручку на Retina противоположная сторона сдвигается на 1 px",
+    "anchors": [
+      "apps/asgard/.planning/phases/01.2-uskorennyy-mvp-redaktora-yadro-dokumenta-mcp-server-okno/01.2-REVIEW-pack-A.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

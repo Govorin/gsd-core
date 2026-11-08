@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.PG-L04",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L04",
+  "severity": "P2",
+  "unit": "phases 125/131/132 / plans 125-09…14, 131-12, 132-11",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "apps/polyglot/.planning/notes/review-plans-next-2026-10-31.md (C1–C3, F11-2, F13-1)",
+      "git log: «docs(125): планы 09–14 по ревью — PLAN_BASE вместо main» (plans-next-replan, 2026-11-01)"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "8 планов NO-GO: команды от `main` вместо базы плана (C1), vitest с несуществующим vite.config.ts (C2), новые спеки вне INTEGRATION_SPECS (C3), неубиваемая мутация (F13-1), 11 спек-двойников вне files_modified (F11-2)",
+    "anchors": [
+      "F13-1",
+      "F11-2",
+      "main",
+      "files_modified",
+      "apps/polyglot/.planning/notes/review-plans-next-2026-10-31.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

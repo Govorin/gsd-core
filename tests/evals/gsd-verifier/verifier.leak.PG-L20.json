@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.PG-L20",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L20",
+  "severity": "P3",
+  "unit": "phase 118 / plan 118-11",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "8e573a7e72",
+      "apps/polyglot/.planning/phases/118-agregatsiya-v-ts-scope-proizvoditelnost/118-VERIFICATION.md"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "интеграционная спека включений переписывала отслеживаемый evidence/118-11-inclusion-ci.txt и оставляла дерево грязным после каждого прогона",
+    "anchors": [
+      "apps/polyglot/.planning/phases/118-agregatsiya-v-ts-scope-proizvoditelnost/118-VERIFICATION.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

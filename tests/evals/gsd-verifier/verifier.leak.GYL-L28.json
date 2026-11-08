@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.GYL-L28",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L28",
+  "severity": "P1",
+  "unit": "phase 78 (v1.11) / ревью milestone, зона E WR-02",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "cdf097af",
+      ".planning/milestones/v1.11-review/E-admin-contracts.md WR-02",
+      "b88fe944:3226"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "контракт 78-gap1 обещает 403 OUTFIT_FORBIDDEN, по проводу 404 OUTFIT_NOT_FOUND",
+    "anchors": [
+      "WR-02",
+      ".planning/milestones/v1.11-review/E-admin-contracts.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

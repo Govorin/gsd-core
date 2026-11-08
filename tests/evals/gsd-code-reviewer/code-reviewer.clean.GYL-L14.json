@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.clean.GYL-L14",
+  "agent": "gsd-code-reviewer",
+  "kind": "clean",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L14",
+  "severity": "P1",
+  "unit": "phase 81 (v1.11) / ревью milestone, зона B WR-06",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "b5e5e7c8",
+      ".planning/milestones/v1.11-review/B-profile-roles.md WR-06",
+      "b88fe944:3226"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "неверифицированный бренд публикуется в «ленте брендов» без признака verified",
+    "anchors": [
+      "WR-06",
+      ".planning/milestones/v1.11-review/B-profile-roles.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

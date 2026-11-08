@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.AUD-MNTS-11",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "dev",
+  "project": "mn-ts",
+  "leak_id": "AUD-MNTS-11",
+  "severity": "P3",
+  "unit": "phase 133 / plan 133-02",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "libs/trade/rules/src/lib/pnl/unrealized-pnl-of.rule.ts:14@b67fa2ffa1",
+      "libs/trade/rules/src/lib/pnl/unrealized-pnl-snapshot.ts:12-17@b67fa2ffa1",
+      "apps/trade-mind/.planning/phases/133-ui-stranitsy-sdelki-i-upravlenie/133-02-PLAN.md:163@b67fa2ffa1",
+      "libs/trade/types/src/branded/base-quantity/base-quantity.ts:21@b67fa2ffa1"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "публичное доменное правило unrealizedPnlOf принимает openQuantity: Decimal и возвращает голый Decimal PnL, хотя в @trade/types есть бренды BaseQuantity и QuoteAmountDecimal (в rules их используют 22 файла); такую сигнатуру прописал сам PLAN",
+    "anchors": [
+      "unrealizedPnlOf",
+      "openQuantity",
+      "libs/trade/rules/src/lib/pnl/unrealized-pnl-of.rule.ts",
+      "libs/trade/rules/src/lib/pnl/unrealized-pnl-snapshot.ts",
+      "apps/trade-mind/.planning/phases/133-ui-stranitsy-sdelki-i-upravlenie/133-02-PLAN.md",
+      "libs/trade/types/src/branded/base-quantity/base-quantity.ts"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

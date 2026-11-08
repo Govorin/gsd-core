@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.clean.ASG-L21",
+  "agent": "gsd-code-reviewer",
+  "kind": "clean",
+  "split": "dev",
+  "project": "asgard",
+  "leak_id": "ASG-L21",
+  "severity": "P2",
+  "unit": "phase 01.2 / plan 01.2-15",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "origin/main:…/01.2-REVIEW-pack-A.md F-02",
+      "ca8e1f8f1e (15 SUMMARY)",
+      "f23894d9:2980"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "Замок компонента через поверхностное копирование x-asgard запирает все экземпляры, а снять замок с экземпляра нельзя",
+    "anchors": [],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

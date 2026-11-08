@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.ASG-L11",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "dev",
+  "project": "asgard",
+  "leak_id": "ASG-L11",
+  "severity": "P2",
+  "unit": "phase 01.2 / plans 01.2-01..04",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "apps/asgard/.planning/research/architecture-review-editor.md §1.6",
+      "apps/asgard/docs/decisions.md §11.0"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "Записи и соглашения обещали то, чего нет в коде: check_invariants после каждого пакета, tests/editor_docs.rs, инструменты variables_get/set, правило lint «перекрытия»",
+    "anchors": [
+      "check_invariants",
+      "editor_docs",
+      "variables_get",
+      "apps/asgard/.planning/research/architecture-review-editor.md",
+      "apps/asgard/docs/decisions.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

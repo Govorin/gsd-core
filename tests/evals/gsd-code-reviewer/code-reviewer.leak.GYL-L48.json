@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.GYL-L48",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L48",
+  "severity": "P1",
+  "unit": "phase 91-04 (v1.12) / ревью окна 2026-10-30",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "7013e59a",
+      ".planning/reviews/2026-10-30-window/REVIEW.md WR-09"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "попадание первой страницы в кэш не пишет ключ ids версии: курсоры умирают с cursor_expired на следующей смене снимка",
+    "anchors": [
+      "cursor_expired",
+      ".planning/reviews/2026-10-30-window/REVIEW.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

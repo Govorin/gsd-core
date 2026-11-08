@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.TM-L06",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "dev",
+  "project": "trade-mind",
+  "leak_id": "TM-L06",
+  "severity": "P1",
+  "unit": "phase 131 / plan 131-05",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "e71f6c4797",
+      "apps/trade-mind/.planning/phases/131-aftereverytakeprofit-po-resheniyu-v/131-REVIEW.md:198",
+      "apps/trade-mind/.planning/phases/131-aftereverytakeprofit-po-resheniyu-v/131-REVIEW-FIX.md:22,58"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "the executability check accepts afterEveryTakeProfit on routes where no take-profit can be placed, the 'silently never executes' case FORM-02 exists to prevent; review-fix skipped it as an owner decision",
+    "anchors": [
+      "FORM-02",
+      "afterEveryTakeProfit",
+      "apps/trade-mind/.planning/phases/131-aftereverytakeprofit-po-resheniyu-v/131-REVIEW.md",
+      "apps/trade-mind/.planning/phases/131-aftereverytakeprofit-po-resheniyu-v/131-REVIEW-FIX.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

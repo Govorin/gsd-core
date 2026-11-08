@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "plan-checker.clean.ASG-L13",
+  "agent": "gsd-plan-checker",
+  "kind": "clean",
+  "split": "dev",
+  "project": "asgard",
+  "leak_id": "ASG-L13",
+  "severity": "P2",
+  "unit": "phase 01.2 / requirement MVP-08 (get_selection)",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "8ef1717348",
+      "apps/asgard/.planning/research/architecture-review-editor.md §0 п.7",
+      "f96165a74f",
+      "origin/main:…/01.2-REVIEW-pack-A.md F-06"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "Требование get_selection не имело источника данных: окно и MCP — два процесса с двумя Document; решение пришлось искать у владельца (файл-спутник), а ревью пачки А потом нашло, что спутник врёт после аварии",
+    "anchors": [
+      "MVP-08",
+      "get_selection",
+      "apps/asgard/.planning/research/architecture-review-editor.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

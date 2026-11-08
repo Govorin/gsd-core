@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.GYL-L18",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L18",
+  "severity": "P1",
+  "unit": "phase 83 (v1.11) / ревью milestone, зона C WR-02",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "1546a064",
+      ".planning/milestones/v1.11-review/C-generation.md WR-02",
+      "b88fe944:3226"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "приватные и чужие вещи уходят модели и в изображение — пропущенная часть CR-01 фазы 83",
+    "anchors": [
+      "WR-02",
+      "CR-01",
+      ".planning/milestones/v1.11-review/C-generation.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

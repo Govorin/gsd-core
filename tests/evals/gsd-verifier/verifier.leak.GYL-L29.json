@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.GYL-L29",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L29",
+  "severity": "P1",
+  "unit": "phase 80 (v1.11) / ревью milestone, зона E WR-03",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "56a2b6c5",
+      ".planning/milestones/v1.11-review/E-admin-contracts.md WR-03",
+      "b88fe944:3226"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "контракт называет коды ошибок постов и «нет профиля» без доменного префикса",
+    "anchors": [
+      "WR-03",
+      ".planning/milestones/v1.11-review/E-admin-contracts.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

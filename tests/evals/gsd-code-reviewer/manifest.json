@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "agent": "gsd-code-reviewer",
+  "seed": 1,
+  "leak_cases": 10,
+  "clean_cases": 5,
+  "holdout_projects": [
+    "gyl",
+    "legion-mini-app"
+  ],
+  "dev_projects": [
+    "asgard",
+    "mn-ts",
+    "polyglot",
+    "trade-mind"
+  ],
+  "cases": [
+    "code-reviewer.leak.LG-L23",
+    "code-reviewer.leak.GYL-L48",
+    "code-reviewer.leak.LG-L11",
+    "code-reviewer.leak.GYL-L18",
+    "code-reviewer.leak.ASG-A01",
+    "code-reviewer.leak.AUD-MNTS-15",
+    "code-reviewer.leak.PG-L21",
+    "code-reviewer.leak.ASG-L20",
+    "code-reviewer.leak.AUD-MNTS-01",
+    "code-reviewer.leak.PG-L07",
+    "code-reviewer.clean.GYL-L17",
+    "code-reviewer.clean.LG-L28",
+    "code-reviewer.clean.GYL-L14",
+    "code-reviewer.clean.PG-L05",
+    "code-reviewer.clean.ASG-L21"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.TM-L16",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "dev",
+  "project": "trade-mind",
+  "leak_id": "TM-L16",
+  "severity": "P2",
+  "unit": "phase 130 (plans 09-15)",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "9457ed0b79",
+      "23902813:5472",
+      "23902813:5477"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "plans carried compromises on armed-entry integrity; owner rejected them («do it right, no compromises»), plans 09-11 revised and 12-15 added",
+    "anchors": [],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

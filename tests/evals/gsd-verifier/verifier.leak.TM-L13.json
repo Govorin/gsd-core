@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.TM-L13",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "dev",
+  "project": "trade-mind",
+  "leak_id": "TM-L13",
+  "severity": "P1",
+  "unit": "phase 51 (v3.9) -> re-verified by phase 122",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "11bb52f7dd",
+      "apps/trade-mind/.planning/milestones/v3.9-phases/122-verifikatsiya-zakrytiya-v3-9/122-VERIFICATION.md:47-48",
+      "apps/trade-mind/.planning/milestones/v3.9-MILESTONE-AUDIT.md:1-12"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "MONEY-05 regressed (pivot step never cancels the entry) under a 51 verification that said passed; also 48 DATA-02 verdict D-05 refuted",
+    "anchors": [
+      "MONEY-05",
+      "DATA-02",
+      "apps/trade-mind/.planning/milestones/v3.9-phases/122-verifikatsiya-zakrytiya-v3-9/122-VERIFICATION.md",
+      "apps/trade-mind/.planning/milestones/v3.9-MILESTONE-AUDIT.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

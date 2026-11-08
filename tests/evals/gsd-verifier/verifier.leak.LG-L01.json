@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.LG-L01",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "legion-mini-app",
+  "leak_id": "LG-L01",
+  "severity": "P1",
+  "unit": "phase 10 (D-15) → quick 261026-kl6",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      ".planning/phases/10-sinhronizatsiya-klienta-s-kontraktom-bekenda/10-CONTEXT.md:75",
+      ".planning/DESIGN-FINDINGS.md:133",
+      "36e65839:9",
+      "d5a4bf5"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "товары с stock_out:true показывались как доступные: флаг типизирован, но в Product не попадал, хотя контракт бэкенда требует показывать",
+    "anchors": [
+      "stock_out",
+      ".planning/phases/10-sinhronizatsiya-klienta-s-kontraktom-bekenda/10-CONTEXT.md",
+      ".planning/DESIGN-FINDINGS.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

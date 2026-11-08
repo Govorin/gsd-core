@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.PG-L21",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L21",
+  "severity": "P2",
+  "unit": "phase 120 / plans 120-07, 120-09",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "b0bf2ff88c",
+      "STATE.md «120-21 (d-21-2)»"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "схема чтения BookLemmaFrequencySelectSchema отбрасывала cefrConfidence: уверенность уровня писалась, но порт её не читал («записано = прочитано целиком» не держалось)",
+    "anchors": [
+      "cefrConfidence"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

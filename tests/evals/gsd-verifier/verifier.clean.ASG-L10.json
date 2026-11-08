@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "verifier.clean.ASG-L10",
+  "agent": "gsd-verifier",
+  "kind": "clean",
+  "split": "dev",
+  "project": "asgard",
+  "leak_id": "ASG-L10",
+  "severity": "P2",
+  "unit": "phase 01.2 / plans 01.2-01, 01.2-03",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "apps/asgard/.planning/research/architecture-review-editor.md §1.2 п.2",
+      "1a40a0ef40"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "Нет проверки значений в update (агент пишет width:\"abc\"); при ошибке сборки ensure_built оставляет прежний built и помечает ревизию собранной — окно показывает не тот документ",
+    "anchors": [
+      "ensure_built",
+      "apps/asgard/.planning/research/architecture-review-editor.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

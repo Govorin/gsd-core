@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.AUD-MNTS-15",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "dev",
+  "project": "mn-ts",
+  "leak_id": "AUD-MNTS-15",
+  "severity": "P2",
+  "unit": "phase 133 / plans 133-02, 133-05, 133-08, 133-10, 133-12",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "apps/trade-mind/client/src/app/pages/trade/trade-item/trade-item.page.ts (318@b67fa2ffa1 → 544@1b5a02d6d1 → 803@2354fe14e7 → 893@3547f88fee)",
+      "apps/trade-mind/.planning/phases/133-ui-stranitsy-sdelki-i-upravlenie/133-REVIEW.md:308-312 (IN-01)",
+      "apps/trade-mind/.planning/phases/133-ui-stranitsy-sdelki-i-upravlenie/133-REVIEW-FIX.md:17"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "страница trade-item.page.ts выросла за фазу с 318 до 803 строк (893 после фиксов): машина чтения, продажа, журнал, паника — всё в одном классе; 133-08 добавил 369→544. Ревью связало это с гонками WR-01..04",
+    "anchors": [
+      "WR-01",
+      "apps/trade-mind/client/src/app/pages/trade/trade-item/trade-item.page.ts",
+      "apps/trade-mind/.planning/phases/133-ui-stranitsy-sdelki-i-upravlenie/133-REVIEW.md",
+      "apps/trade-mind/.planning/phases/133-ui-stranitsy-sdelki-i-upravlenie/133-REVIEW-FIX.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}
