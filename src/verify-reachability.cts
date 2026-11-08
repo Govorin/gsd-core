@@ -190,7 +190,11 @@ export interface ReachabilityAnalysis {
 export function analyzeReachability(input: ReachabilityInput): ReachabilityAnalysis {
   const { added, graph, isNew, entryFiles } = input;
   const incoming = new Map<string, ImportGraph['edges']>();
-  for (const e of graph.edges) incoming.set(e.to, [...(incoming.get(e.to) ?? []), e]);
+  for (const e of graph.edges) {
+    const list = incoming.get(e.to);
+    if (list === undefined) incoming.set(e.to, [e]);
+    else list.push(e);
+  }
 
   // Module-level liveness of the files the phase added: reached by a live product file, or an entry.
   const live = new Set<string>();
