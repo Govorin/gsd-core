@@ -716,7 +716,7 @@ PATTERNS_PATH="${PHASE_DIR}/${PADDED_PHASE}-PATTERNS.md"
 
 ## 7.85. Contract Wave
 
-If `PLAN_PRE_HOOKS_JSON` has an active `contract-first` step hook, run `gsd-core/references/contract-first.md` (its loop ends at state `none` or `done`).
+If `PLAN_PRE_HOOKS_JSON` has an active `contract-first` step hook (`verify contract-need`), run `gsd-core/references/contract-first.md` (its loop ends at state `none` or `done`).
 
 ## 7.9. Regenerate API-SURFACE.md (intel gate)
 
