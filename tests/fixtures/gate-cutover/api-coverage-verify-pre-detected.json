@@ -5,7 +5,7 @@
     ".planning/phases/01-detected"
   ],
   "fixture": "api",
-  "stdout": "{\n  \"block\": true,\n  \"passed\": false,\n  \"coverage_present\": false,\n  \"detected\": true,\n  \"signals\": [\n    {\n      \"verb\": \"integrate\",\n      \"noun\": \"api\"\n    },\n    {\n      \"verb\": \"(surface)\",\n      \"noun\": \"api\"\n    }\n  ],\n  \"message\": \"api-coverage: external-API integration detected without a coverage matrix. Produce COVERAGE.md enumerating the API surface (every capability INTEGRATE or OPT-OUT with a reason) before sealing. Full coverage is the default.\"\n}",
+  "stdout": "{\n  \"block\": true,\n  \"passed\": false,\n  \"coverage_present\": false,\n  \"detected\": true,\n  \"signals\": [\n    {\n      \"verb\": \"integrate\",\n      \"noun\": \"api\"\n    },\n    {\n      \"verb\": \"(surface)\",\n      \"noun\": \"api\"\n    }\n  ],\n  \"message\": \"api-coverage: external-API integration detected without a coverage matrix. Produce COVERAGE.md enumerating the API surface (every capability INTEGRATE or OPT-OUT with a reason) before sealing. Full coverage is the default.\",\n  \"fix\": \"Produce COVERAGE.md listing every capability of the external API as INTEGRATE or OPT-OUT with a reason (consolidate duplicates into one file), then re-run the gate.\"\n}",
   "stderr": "",
   "exitCode": 0
 }

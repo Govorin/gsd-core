@@ -5,7 +5,7 @@
     "records/not-json.json"
   ],
   "fixture": "red",
-  "stdout": "{\n  \"passed\": false,\n  \"block\": true,\n  \"verdict\": \"INVALID_RED\",\n  \"reason\": \"unreadable_record\",\n  \"record\": \"<TMP>/records/not-json.json\",\n  \"readError\": \"record is not valid JSON: <TMP>/records/not-json.json\"\n}",
+  "stdout": "{\n  \"passed\": false,\n  \"block\": true,\n  \"verdict\": \"INVALID_RED\",\n  \"reason\": \"unreadable_record\",\n  \"record\": \"<TMP>/records/not-json.json\",\n  \"readError\": \"record is not valid JSON: <TMP>/records/not-json.json\",\n  \"fix\": \"Re-run the target test to record an intentional RED failure before writing the GREEN code, then re-run the gate.\"\n}",
   "stderr": "",
   "exitCode": 0
 }

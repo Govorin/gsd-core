@@ -336,6 +336,17 @@ export const VERIFY_COMMAND_ALIASES: CommandAlias[] = [
     "mutation": false
   },
   {
+    // Line N: did each plan of the finished wave touch only the files it declared? The `drift`
+    // capability's execute:wave:post step; advisory, never blocks. Writes the finding into the
+    // plan's SUMMARY.md ("## Scope drift (advisory)").
+    "canonical": "verify.scope-drift",
+    "aliases": [
+      "verify scope-drift"
+    ],
+    "subcommand": "scope-drift",
+    "mutation": true
+  },
+  {
     // Read-only (F1): where the phase is on the way to an approved contract (a state machine the
     // planning workflow follows). The `contract-first` capability's plan:pre step.
     "canonical": "verify.contract-need",

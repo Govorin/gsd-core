@@ -5,7 +5,7 @@
     "records/absent.json"
   ],
   "fixture": "red",
-  "stdout": "{\n  \"passed\": false,\n  \"block\": true,\n  \"verdict\": \"INVALID_RED\",\n  \"reason\": \"unreadable_record\",\n  \"record\": \"<TMP>/records/absent.json\",\n  \"readError\": \"record not found or unreadable: <TMP>/records/absent.json\"\n}",
+  "stdout": "{\n  \"passed\": false,\n  \"block\": true,\n  \"verdict\": \"INVALID_RED\",\n  \"reason\": \"unreadable_record\",\n  \"record\": \"<TMP>/records/absent.json\",\n  \"readError\": \"record not found or unreadable: <TMP>/records/absent.json\",\n  \"fix\": \"Re-run the target test to record an intentional RED failure before writing the GREEN code, then re-run the gate.\"\n}",
   "stderr": "",
   "exitCode": 0
 }

@@ -41,6 +41,12 @@
  * classifier (#4692): `evidence` gains `matched_test`, `format` and
  * `report_errors`, and `record.failing_test` names only the matched target.
  * Verdicts, reasons, stderr and exit codes are unchanged.
+ *
+ * Every golden whose gate BLOCKS was re-captured once for line N (November 2026 usage review): the
+ * router appends the verb's `fix` (src/gate-fix-hints.cts) as the LAST key of a blocking payload
+ * that names none, so a blocked agent is told what to do. The re-capture script checked that each
+ * changed arm differs from its old golden by that one appended key and nothing else (49 arms);
+ * non-blocking arms are byte-identical, and tests/check-fix-contract.test.cjs pins the contract.
  */
 
 const { describe, test, after } = require('node:test');

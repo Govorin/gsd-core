@@ -5,7 +5,7 @@
     ".planning/phases/04-matrix-bad"
   ],
   "fixture": "api",
-  "stdout": "{\n  \"block\": true,\n  \"passed\": false,\n  \"coverage_present\": true,\n  \"matrix\": \"COVERAGE.md\",\n  \"error_count\": 1,\n  \"errors\": [\n    \"row[0]: OPT-OUT missing reason\"\n  ],\n  \"message\": \"api-coverage: COVERAGE.md has 1 problem(s) — fix the matrix (every capability INTEGRATE or OPT-OUT with a reason) before sealing\"\n}",
+  "stdout": "{\n  \"block\": true,\n  \"passed\": false,\n  \"coverage_present\": true,\n  \"matrix\": \"COVERAGE.md\",\n  \"error_count\": 1,\n  \"errors\": [\n    \"row[0]: OPT-OUT missing reason\"\n  ],\n  \"message\": \"api-coverage: COVERAGE.md has 1 problem(s) — fix the matrix (every capability INTEGRATE or OPT-OUT with a reason) before sealing\",\n  \"fix\": \"Produce COVERAGE.md listing every capability of the external API as INTEGRATE or OPT-OUT with a reason (consolidate duplicates into one file), then re-run the gate.\"\n}",
   "stderr": "",
   "exitCode": 0
 }
