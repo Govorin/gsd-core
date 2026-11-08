@@ -61,6 +61,7 @@ type Diagnostic = healthDiagnosticMod.Diagnostic;
 type Rule = healthDiagnosticMod.Rule;
 
 import { VALID_PROFILES, VALID_TIERS, VALID_PHASE_TYPES } from '../model-catalog.cjs';
+import { instructionHealthLine } from '../instruction-health.cjs';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import planningScopeMod = require('../planning-scope.cjs');
@@ -333,6 +334,29 @@ const RULE_I011: Rule = {
   check: checkI011,
 };
 
+// ─── I012 — instruction files against the code ───────────────────────────────
+
+/**
+ * I012: CLAUDE.md / AGENTS.md / `.planning` docs name paths, scripts or symbols that are not there,
+ * are stale, or are oversized (`src/instruction-health.cts`). Info only and advisory: candidates with
+ * proof commands, never a verdict. Computed from `snapshot.cwd` when the rule runs (the pass reads git
+ * and the code, so it is not a snapshot field every consumer would pay for); a pass that fails is silent.
+ */
+function checkI012(snapshot: PlanningSnapshot): Diagnostic[] {
+  if (typeof snapshot.cwd !== 'string' || snapshot.cwd === '') return [];
+  const line = instructionHealthLine(snapshot.cwd);
+  if (line === null) return [];
+  return [{ code: 'I012', severity: SEVERITY.INFO, message: line, remedy: adviseRemedy('gsd-tools validate instructions') }];
+}
+
+const RULE_I012: Rule = {
+  code: 'I012',
+  severity: SEVERITY.INFO,
+  description: 'Instruction files (CLAUDE.md, AGENTS.md, `.planning` docs) that name things the code no longer has, or are stale or oversized (see `validate instructions`)',
+  repairable: false,
+  check: checkI012,
+};
+
 const RULES: Rule[] = [
   { code: 'W003', severity: SEVERITY.WARNING, description: 'config.json not found', repairable: true, check: checkW003 },
   { code: 'E005', severity: SEVERITY.ERROR, description: 'config.json parse error', repairable: false, check: checkE005 },
@@ -395,6 +419,7 @@ const RULES: Rule[] = [
     check: checkW029,
   },
   RULE_I011,
+  RULE_I012,
 ];
 
 export = { RULES };

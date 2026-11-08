@@ -26,6 +26,7 @@ import cjsCommandRouterAdapter = require('./cjs-command-router-adapter.cjs');
 const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
 import { parseNamedArgsOrExit } from './command-arg-projection.cjs';
 import { classifyContextUtilization, STATES } from './context-utilization.cjs';
+import { cmdValidateInstructions } from './instruction-health.cjs';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -69,6 +70,8 @@ function routeValidateCommand({ verify, args, cwd, raw, output: outputFn, error 
         verify.cmdValidateHealth(cwd, { repair: opts['repair'] === true, backfill: opts['backfill'] === true, only }, raw);
       },
       agents: () => verify.cmdValidateAgents(cwd, raw),
+      // Advisory health of the instruction files (src/instruction-health.cts): candidates, each with its proof command.
+      instructions: () => cmdValidateInstructions(cwd, args.slice(2), raw),
       // context: CJS-only — complex inline logic using classifyContextUtilization
       // with custom output formatting that has no direct SDK counterpart.
       context: () => {

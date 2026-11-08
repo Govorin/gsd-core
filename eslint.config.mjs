@@ -548,6 +548,7 @@ export default tseslint.config(
       'gsd-core/bin/lib/requirements-review-command-router.cjs',
       'gsd-core/bin/lib/tool-preflight.cjs',
       'gsd-core/bin/lib/instruction-files.cjs',
+      'gsd-core/bin/lib/instruction-health.cjs',
       'gsd-core/bin/lib/config-advise.cjs',
       'gsd-core/bin/lib/ui-signals.cjs',
       'gsd-core/bin/lib/ui-skills.cjs',

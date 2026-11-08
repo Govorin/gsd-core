@@ -729,6 +729,15 @@ export const VALIDATE_COMMAND_ALIASES: CommandAlias[] = [
     "mutation": false
   },
   {
+    // Read-only, advisory: CLAUDE.md / AGENTS.md / .planning docs against the code — candidates with a proof command.
+    "canonical": "validate.instructions",
+    "aliases": [
+      "validate instructions"
+    ],
+    "subcommand": "instructions",
+    "mutation": false
+  },
+  {
     "canonical": "validate.context",
     "aliases": [
       "validate context"

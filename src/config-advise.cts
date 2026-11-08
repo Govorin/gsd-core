@@ -58,6 +58,7 @@ import planScanMod = require('./plan-scan.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config.cjs is an export= CommonJS module
 import configMod = require('./config.cjs');
 import { runtimeCommand } from './runtime-slash.cjs';
+import { instructionHealthLine } from './instruction-health.cjs';
 import { detectStorybook, storyGateCommand } from './ui-signals.cjs';
 import { installedGlobalSkills } from './ui-skills.cjs';
 import { scanFencedBlocks, scanInlineCodeSpans } from './markdown-sectionizer.cjs';
@@ -1144,8 +1145,11 @@ export function cmdConfigAdvise(cwd: string, args: readonly string[], raw: boole
   }
   if (args.includes('--apply')) {
     const result = applyConfigAdvice(cwd);
-    if (args.includes('--json')) output(result, raw);
-    else output(null, true, result.line === null ? '' : `${result.line}\n`);
+    // D5: the same call that switches knobs on at a phase start also says whether the instruction files
+    // still hold (advisory, one line, null when clean): the manual path and autonomous both run it.
+    const instructions = instructionHealthLine(cwd);
+    if (args.includes('--json')) output({ ...result, instructions }, raw);
+    else output(null, true, [result.line, instructions].filter((l): l is string => l !== null).map((l) => `${l}\n`).join(''));
     return;
   }
   const advice = adviseConfig(cwd);

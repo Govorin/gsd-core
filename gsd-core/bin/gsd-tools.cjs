@@ -123,6 +123,7 @@
  *   validate consistency               Check phase numbering, disk/roadmap sync
  *   validate health [--repair]         Check .planning/ integrity, optionally repair
  *   validate agents                    Check GSD agent installation status
+ *   validate instructions [--json]     CLAUDE.md/AGENTS.md/.planning docs vs the code: candidates + proof commands
  *
  * Planning Snapshot:
  *   planning inspect                   Read-only schema-v1 canonical planning snapshot

@@ -181,6 +181,7 @@ import milestoneLockMod = require('./milestone-lock.cjs');
 import planDocumentMod = require('./plan-document.cjs');
 import { settlePhaseReviews } from './review-settle.cjs';
 import { curateAdvisory } from './review-curator.cjs';
+import { instructionHealthLine } from './instruction-health.cjs';
 import type { PhaseReviewSettlement } from './review-settle.cjs';
 const { parsePlanDocument, planIdFromFile } = planDocumentMod;
 const {
@@ -8139,6 +8140,9 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
     /* intentionally empty — auto-prune is best-effort */
   }
 
+  // D5: the instruction files are checked against the code at every phase close, manual or autonomous. Advisory.
+  const instructionHealth = instructionHealthLine(cwd);
+
   const result = {
     completed_phase: phaseNum,
     phase_name: phaseInfo['phase_name'],
@@ -8164,6 +8168,8 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
     ...(reviewSettle.settlements.length > 0 ? { review_findings: summarizeReviewSettlements(reviewSettle.settlements) } : {}),
     // F8: the curator's one line (rule classes only a reviewer enforces, a lens on probation); absent when it has none.
     ...(reviewCurator.summary !== null ? { review_curator: reviewCurator.summary } : {}),
+    // Advisory one line (instruction files with references that are gone, stale, oversized); absent when clean.
+    ...(instructionHealth !== null ? { instruction_health: instructionHealth } : {}),
     milestone_conflict: milestoneConflict,
     preservation_warnings: preservationWarnings,
   };
