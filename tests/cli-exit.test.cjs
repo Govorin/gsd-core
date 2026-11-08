@@ -655,7 +655,7 @@ describe('regressions', () => {
       //
       // #5186 adds typed phase collision, ambiguous-owner and naming refusals.
       // Keep all previous members while checking the three intentional additions.
-      assert.strictEqual(seen.reasonCount, 34, 'ERROR_REASON must keep all 34 members (27 + #5186 three phase refusals + DIAGRAMS_SOURCE_UNAVAILABLE + WINDOW_REVIEW_UNRESOLVABLE + ARCH_INPUT_UNAVAILABLE + RETRO_LESSONS_INVALID)');
+      assert.strictEqual(seen.reasonCount, 36, 'ERROR_REASON must keep all 36 members (34 + PHASE_CONTRACT_NOT_APPROVED + PHASE_RATCHET_GREW)');
       assert.deepEqual(seen.keys, [
         'CONFIG_KEY_NOT_FOUND', 'CONFIG_NO_FILE', 'CONFIG_PARSE_FAILED', 'CONFIG_INVALID_KEY',
         'SDK_FAIL_FAST', 'SDK_UNKNOWN_COMMAND', 'SDK_MISSING_ARG', 'PHASE_NOT_FOUND',
@@ -666,7 +666,7 @@ describe('regressions', () => {
         'COMMIT_DOCS_GUARD_HOOKS_PATH_SET', 'SECURITY_SCAN_FAILED', 'PICK_FIELD_ABSENT',
         'PICK_OUTPUT_NOT_JSON', 'SUMMARY_EXTRACT_UNPARSEABLE', 'VERIFICATION_STATUS_INVALID',
         'USAGE', 'UNKNOWN', 'PHASE_ID_COLLISION', 'AMBIGUOUS_PHASE_OWNER', 'PHASE_NAMING_NOT_CUSTOM',
-        'DIAGRAMS_SOURCE_UNAVAILABLE', 'WINDOW_REVIEW_UNRESOLVABLE', 'ARCH_INPUT_UNAVAILABLE', 'RETRO_LESSONS_INVALID',
+        'DIAGRAMS_SOURCE_UNAVAILABLE', 'WINDOW_REVIEW_UNRESOLVABLE', 'ARCH_INPUT_UNAVAILABLE', 'RETRO_LESSONS_INVALID', 'PHASE_CONTRACT_NOT_APPROVED', 'PHASE_RATCHET_GREW',
       ].sort());
       assert.deepEqual(seen.phaseReasons, ['phase_id_collision', 'ambiguous_phase_owner', 'phase_naming_not_custom']);
       assert.ok(

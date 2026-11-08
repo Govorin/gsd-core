@@ -3,7 +3,7 @@
 Read by plan-phase §7.85, by execute-phase's partial-wave step and by autonomous's contract-wait step,
 and only while the `contract-first` capability is active (`workflow.contract_first`). The state is the
 CLI's (`src/contract-first.cts`); this file says what to do in each state. The manual path and
-`/gsd-autonomous` walk the same states in the same order: they differ only in who decides.
+`/gsd:autonomous` walk the same states in the same order: they differ only in who decides.
 
 A phase whose DESIGN.md `## Contracts` declares a signature that crosses a plan boundary gets ONE plan of
 `type: contract` (wave 0), executed and gated before the other plans are planned. The planner of those
