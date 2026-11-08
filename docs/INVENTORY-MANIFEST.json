@@ -747,6 +747,7 @@
       "verify-command-router.cjs",
       "verify-gates.cjs",
       "verify-mutation.cjs",
+      "verify-reachability.cjs",
       "verify.cjs",
       "window-review.cjs",
       "workflow-fragments.cjs",

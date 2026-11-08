@@ -91,6 +91,7 @@ flowchart LR
     c_verify_pre_architecture_agent_gsd_architect_reviewer["architecture#58; agent gsd-architect-reviewer"]:::capability
     c_verify_pre_mn_verify_gate_command_verify_gates["mn-verify-gate#58; command verify gates"]:::capability
     c_verify_pre_mn_verify_gate_command_verify_mutation["mn-verify-gate#58; command verify mutation"]:::capability
+    c_verify_pre_mn_verify_gate_command_verify_reachability_from_prod["mn-verify-gate#58; command verify reachability-from-prod"]:::capability
   end
   subgraph g_files["Другие workflows и файлы"]
     w_gsd_core_workflows_transition_md(["workflow#58; transition"]):::workflow
@@ -110,6 +111,7 @@ flowchart LR
   p_verify_pre -.-> c_verify_pre_architecture_agent_gsd_architect_reviewer
   p_verify_pre -.-> c_verify_pre_mn_verify_gate_command_verify_gates
   p_verify_pre -.-> c_verify_pre_mn_verify_gate_command_verify_mutation
+  p_verify_pre -.-> c_verify_pre_mn_verify_gate_command_verify_reachability_from_prod
   u_step_execute_phase -->|"через autonomous/steps/blocking-gates.md"| p_verify_pre
   u_section_blocking_gates -->|"через autonomous/steps/blocking-gates.md"| p_ship_pre
   u_section_blocking_gates -->|"через autonomous/steps/blocking-gates.md"| p_verify_pre

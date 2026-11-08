@@ -15,6 +15,7 @@ const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
 import checkCommandRouter = require('./check-command-router.cjs');
 import { cmdVerifyToolPreflight } from './tool-preflight.cjs';
 import { cmdVerifyPlanRefresh } from './plan-refresh.cjs';
+import { cmdVerifyReachability } from './verify-reachability.cjs';
 import { cmdVerifyContractNeed, cmdVerifyContractGate, cmdVerifyContractDecide, cmdVerifyContractFreeze } from './contract-first.cjs';
 const { routeCheckCommand } = checkCommandRouter;
 
@@ -143,6 +144,8 @@ function routeVerifyCommand({ verify, args, cwd, raw, error }: RouteVerifyComman
       'contract-gate': () => cmdVerifyContractGate(cwd, args.slice(2), raw),
       'contract-decide': () => cmdVerifyContractDecide(cwd, args.slice(2), raw),
       'contract-freeze': () => cmdVerifyContractFreeze(cwd, args.slice(2), raw),
+      // mn-verify-gate's verify:pre step: is the code the phase created reached by anything but a test or a demo? Records, advisory.
+      'reachability-from-prod': () => cmdVerifyReachability(cwd, args.slice(2), raw),
     },
   });
   return pending;

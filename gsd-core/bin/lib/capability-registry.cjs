@@ -3458,6 +3458,11 @@ const capabilities = {
         "default": false,
         "description": "Block verification when a mutant survives in code the phase declared: the source is changed in one place (>= to >, === to !==, true to false), the project's own test command runs, and a suite that stays green proves nothing checks that behaviour. workflow.assertion_ratchet catches a check that was DELETED; it cannot catch one that never checked anything, since expect(true).toBe(true) counts the same as a real assertion. This project has the case on record — a summary reading \"my own test was a false green, caught by mutation\" — found by hand, and left as a technique someone has to remember rather than a step that runs. Runs as a verify:pre step (`gsd_run verify mutation`, bounded to nine minutes) that records a mutation: block in VERIFICATION.md; the gate reads that record and blocks on a survivor, on a missing or stale record, or when the step could not check. Requires workflow.mutation_test_command. Refuses (rather than reporting kills) on an already-red suite, where a killed mutant cannot be told from a pre-existing failure."
       },
+      "workflow.reachability_from_prod": {
+        "type": "boolean",
+        "default": true,
+        "description": "Before the verifier runs (verify:pre), record in the phase's VERIFICATION.md `reachability:` block which of the exports the phase added are imported by product code, only by tests and demos (`test-only`), or by nothing (`unconsumed`): the signature of code built to pass a test while the product never calls it. Read from the import graph and the phase's commits (`gsd_run verify reachability-from-prod`). Advisory: the verifier reads the block and judges; it blocks nothing. A language the graph does not read, a file a framework loads by convention and a dynamic import are named in `not_measured`."
+      },
       "workflow.mutation_test_command": {
         "type": "string",
         "default": "",
@@ -3673,6 +3678,16 @@ const capabilities = {
         "produces": [],
         "consumes": [],
         "when": "workflow.mutation_spot_check",
+        "onError": "skip"
+      },
+      {
+        "point": "verify:pre",
+        "ref": {
+          "command": "verify reachability-from-prod"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.reachability_from_prod",
         "onError": "skip"
       }
     ],
@@ -6614,6 +6629,17 @@ const byLoopPoint = {
         "consumes": [],
         "when": "workflow.mutation_spot_check",
         "onError": "skip"
+      },
+      {
+        "capId": "mn-verify-gate",
+        "point": "verify:pre",
+        "ref": {
+          "command": "verify reachability-from-prod"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.reachability_from_prod",
+        "onError": "skip"
       }
     ],
     "contributions": [],
@@ -7076,6 +7102,7 @@ const configKeys = {
   "workflow.tool_preflight": "mn-verify-gate",
   "workflow.verify_gates_enforce": "mn-verify-gate",
   "workflow.mutation_spot_check": "mn-verify-gate",
+  "workflow.reachability_from_prod": "mn-verify-gate",
   "workflow.mutation_test_command": "mn-verify-gate",
   "workflow.mutation_max_mutants": "mn-verify-gate",
   "workflow.worktree_provision": "mn-verify-gate",
@@ -7817,6 +7844,12 @@ const configSchema = {
     "type": "boolean",
     "default": false,
     "description": "Block verification when a mutant survives in code the phase declared: the source is changed in one place (>= to >, === to !==, true to false), the project's own test command runs, and a suite that stays green proves nothing checks that behaviour. workflow.assertion_ratchet catches a check that was DELETED; it cannot catch one that never checked anything, since expect(true).toBe(true) counts the same as a real assertion. This project has the case on record — a summary reading \"my own test was a false green, caught by mutation\" — found by hand, and left as a technique someone has to remember rather than a step that runs. Runs as a verify:pre step (`gsd_run verify mutation`, bounded to nine minutes) that records a mutation: block in VERIFICATION.md; the gate reads that record and blocks on a survivor, on a missing or stale record, or when the step could not check. Requires workflow.mutation_test_command. Refuses (rather than reporting kills) on an already-red suite, where a killed mutant cannot be told from a pre-existing failure."
+  },
+  "workflow.reachability_from_prod": {
+    "owner": "mn-verify-gate",
+    "type": "boolean",
+    "default": true,
+    "description": "Before the verifier runs (verify:pre), record in the phase's VERIFICATION.md `reachability:` block which of the exports the phase added are imported by product code, only by tests and demos (`test-only`), or by nothing (`unconsumed`): the signature of code built to pass a test while the product never calls it. Read from the import graph and the phase's commits (`gsd_run verify reachability-from-prod`). Advisory: the verifier reads the block and judges; it blocks nothing. A language the graph does not read, a file a framework loads by convention and a dynamic import are named in `not_measured`."
   },
   "workflow.mutation_test_command": {
     "owner": "mn-verify-gate",

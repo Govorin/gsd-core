@@ -146,9 +146,9 @@ interface GitExtra {
 /** The runner the gate drives: the evaluation-scope seam plus stdin, an output encoding and a buffer cap. */
 export type GateGitRunner = (args: string[], opts?: { cwd?: string } & GitExtra) => ReturnType<GitRunner>;
 
-type GitOut = { kind: 'ok'; out: string } | { kind: 'fail' } | { kind: 'overflow' } | { kind: 'error' };
+export type GitOut = { kind: 'ok'; out: string } | { kind: 'fail' } | { kind: 'overflow' } | { kind: 'error' };
 
-interface Git {
+export interface Git {
   (args: string[], extra?: GitExtra): GitOut;
 }
 
@@ -156,7 +156,7 @@ interface Git {
  * `fail`: git answered no (an absent path). `overflow`: the output outgrew `maxBuffer` (ENOBUFS).
  * `error`: it could not answer (timeout, spawn).
  */
-function makeGit(projectDir: string, run: GateGitRunner): Git {
+export function makeGit(projectDir: string, run: GateGitRunner): Git {
   return (args, extra = {}) => {
     const r = run(args, { cwd: projectDir, ...extra });
     if ((r.error as { code?: string } | null)?.code === 'ENOBUFS') return { kind: 'overflow' };

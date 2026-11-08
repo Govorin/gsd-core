@@ -11,7 +11,7 @@ any of them changes without regeneration.
 This map answers "what happens at a point, and in what order". Where a capability attaches is the
 `capability-matrix.md` question; this document does not repeat it.
 
-90 registered hook(s) at 16 of 16 points.
+91 registered hook(s) at 16 of 16 points.
 
 ## Overview
 
@@ -110,12 +110,13 @@ flowchart LR
     n_hook_verify_pre_step_architecture_0["architecture#58; agent#58;gsd-architect-reviewer"]:::step
     n_hook_verify_pre_step_mn_verify_gate_1["mn-verify-gate#58; command#58;verify gates"]:::step
     n_hook_verify_pre_step_mn_verify_gate_2["mn-verify-gate#58; command#58;verify mutation"]:::step
-    n_hook_verify_pre_gate_ai_integration_3{"ai-integration#58; check api-coverage.verify-pre"}:::crit
-    n_hook_verify_pre_gate_mn_verify_gate_4{"mn-verify-gate#58; check mn-mutation-spot-check"}:::crit
-    n_hook_verify_pre_gate_mn_verify_gate_5{"mn-verify-gate#58; check mn-assertion-ratchet"}:::crit
-    n_hook_verify_pre_gate_mn_verify_gate_6{"mn-verify-gate#58; check mn-blast-radius"}:::crit
-    n_hook_verify_pre_gate_mn_verify_gate_7{"mn-verify-gate#58; check mn-contract-drift"}:::crit
-    n_hook_verify_pre_gate_mn_verify_gate_8{"mn-verify-gate#58; check mn-orphan-plans"}:::crit
+    n_hook_verify_pre_step_mn_verify_gate_3["mn-verify-gate#58; command#58;verify reachability-from-prod"]:::step
+    n_hook_verify_pre_gate_ai_integration_4{"ai-integration#58; check api-coverage.verify-pre"}:::crit
+    n_hook_verify_pre_gate_mn_verify_gate_5{"mn-verify-gate#58; check mn-mutation-spot-check"}:::crit
+    n_hook_verify_pre_gate_mn_verify_gate_6{"mn-verify-gate#58; check mn-assertion-ratchet"}:::crit
+    n_hook_verify_pre_gate_mn_verify_gate_7{"mn-verify-gate#58; check mn-blast-radius"}:::crit
+    n_hook_verify_pre_gate_mn_verify_gate_8{"mn-verify-gate#58; check mn-contract-drift"}:::crit
+    n_hook_verify_pre_gate_mn_verify_gate_9{"mn-verify-gate#58; check mn-orphan-plans"}:::crit
     n_hook_verify_post_step_mempalace_0["mempalace#58; skill#58;mempalace-capture"]:::step
     n_hook_verify_post_step_nyquist_1["nyquist#58; skill#58;validate-phase"]:::step
     n_hook_verify_post_step_security_2["security#58; skill#58;secure-phase"]:::step
@@ -227,12 +228,13 @@ flowchart LR
   n_point_verify_pre --> n_hook_verify_pre_step_architecture_0
   n_point_verify_pre --> n_hook_verify_pre_step_mn_verify_gate_1
   n_point_verify_pre --> n_hook_verify_pre_step_mn_verify_gate_2
-  n_point_verify_pre ==> n_hook_verify_pre_gate_ai_integration_3
-  n_point_verify_pre ==> n_hook_verify_pre_gate_mn_verify_gate_4
+  n_point_verify_pre --> n_hook_verify_pre_step_mn_verify_gate_3
+  n_point_verify_pre ==> n_hook_verify_pre_gate_ai_integration_4
   n_point_verify_pre ==> n_hook_verify_pre_gate_mn_verify_gate_5
   n_point_verify_pre ==> n_hook_verify_pre_gate_mn_verify_gate_6
   n_point_verify_pre ==> n_hook_verify_pre_gate_mn_verify_gate_7
   n_point_verify_pre ==> n_hook_verify_pre_gate_mn_verify_gate_8
+  n_point_verify_pre ==> n_hook_verify_pre_gate_mn_verify_gate_9
   n_point_verify_post --> n_hook_verify_post_step_mempalace_0
   n_point_verify_post --> n_hook_verify_post_step_nyquist_1
   n_point_verify_post --> n_hook_verify_post_step_security_2
@@ -574,6 +576,7 @@ flowchart TB
 | `verify:pre` | architecture | step | `agent:gsd-architect-reviewer` | `workflow.architecture_review` | `skip` |  |
 | `verify:pre` | mn-verify-gate | step | `command:verify gates` | `workflow.verify_gates_record` | `skip` |  |
 | `verify:pre` | mn-verify-gate | step | `command:verify mutation` | `workflow.mutation_spot_check` | `skip` |  |
+| `verify:pre` | mn-verify-gate | step | `command:verify reachability-from-prod` | `workflow.reachability_from_prod` | `skip` |  |
 | `verify:pre` | ai-integration | gate | `api-coverage.verify-pre` | `workflow.api_coverage_gate` | `halt` | yes |
 | `verify:pre` | mn-verify-gate | gate | `mn-mutation-spot-check` | `workflow.mutation_spot_check` | `halt` | yes |
 | `verify:pre` | mn-verify-gate | gate | `mn-assertion-ratchet` | `workflow.assertion_ratchet` | `halt` | yes |
