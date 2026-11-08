@@ -31,6 +31,8 @@
  *                      `UI_SKILL_CANDIDATES` names are installed → `ui.skills` (only the installed ones)
  *   contract_first     the project has a `ports` or `dtos` directory, or stories (F1) → `workflow.contract_first`
  *                      with `workflow.architecture_design`, whose DESIGN.md says whether a phase needs a contract
+ *   test_tamper_guard  the project has test files AND a gate that runs them (`workflow.verify_gates`,
+ *                      `workflow.exit_gate`, or a `test` script) → `workflow.test_tamper_guard: ask`
  *   ui_stories         the project uses Storybook and defines a script that runs the stories as
  *                      tests → a `stories` check in `workflow.verify_gates` (D2)
  *
@@ -120,6 +122,7 @@ export const ADVICE_RULE = Object.freeze({
   UI_SKILLS: 'ui_skills',
   UI_STORIES: 'ui_stories',
   CONTRACT_FIRST: 'contract_first',
+  TEST_TAMPER_GUARD: 'test_tamper_guard',
 } as const);
 export type AdviceRule = (typeof ADVICE_RULE)[keyof typeof ADVICE_RULE];
 
@@ -713,13 +716,18 @@ const CONTRACT_WALK_SKIP: ReadonlySet<string> = new Set(['node_modules', 'dist',
 export const CONTRACT_WALK_MAX_ENTRIES = 20000;
 export const CONTRACT_WALK_MAX_DEPTH = 8;
 
-/** The first `ports` / `dtos` directory and the first story file under `cwd` (breadth first, bounded, dot-directories skipped). */
-export function contractLayerEvidence(cwd: string): { layer: string | null; story: string | null; truncated: boolean } {
-  const found: { layer: string | null; story: string | null } = { layer: null, story: null };
+/**
+ * Breadth-first walk of `cwd`, bounded in entries and depth, dot-directories and build output skipped.
+ * `visit` sees every directory and file (relative path, name); it returns `true` once the caller has all it wants.
+ */
+function boundedWalk(
+  cwd: string,
+  visit: (rel: string, name: string, isDirectory: boolean) => boolean,
+): { truncated: boolean } {
   let seen = 0;
   let truncated = false;
   let level: string[] = [''];
-  for (let depth = 0; depth <= CONTRACT_WALK_MAX_DEPTH && level.length > 0 && (found.layer === null || found.story === null); depth++) {
+  for (let depth = 0; depth <= CONTRACT_WALK_MAX_DEPTH && level.length > 0; depth++) {
     const next: string[] = [];
     for (const rel of level) {
       let entries: fs.Dirent[];
@@ -729,20 +737,31 @@ export function contractLayerEvidence(cwd: string): { layer: string | null; stor
         continue;
       }
       for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-        if (++seen > CONTRACT_WALK_MAX_ENTRIES) return { ...found, truncated: true };
+        if (++seen > CONTRACT_WALK_MAX_ENTRIES) return { truncated: true };
         const here = rel === '' ? entry.name : `${rel}/${entry.name}`;
-        if (entry.isDirectory()) {
-          if (entry.name.startsWith('.') || CONTRACT_WALK_SKIP.has(entry.name)) continue;
-          if (found.layer === null && CONTRACT_DIR_NAMES.has(entry.name)) found.layer = here;
-          next.push(here);
-        } else if (found.story === null && STORY_FILE_RE.test(entry.name)) {
-          found.story = here;
-        }
+        const isDirectory = entry.isDirectory();
+        if (isDirectory && (entry.name.startsWith('.') || CONTRACT_WALK_SKIP.has(entry.name))) continue;
+        if (visit(here, entry.name, isDirectory)) return { truncated };
+        if (isDirectory) next.push(here);
       }
     }
     level = next;
     if (depth === CONTRACT_WALK_MAX_DEPTH && next.length > 0) truncated = true;
   }
+  return { truncated };
+}
+
+/** The first `ports` / `dtos` directory and the first story file under `cwd` (breadth first, bounded, dot-directories skipped). */
+export function contractLayerEvidence(cwd: string): { layer: string | null; story: string | null; truncated: boolean } {
+  const found: { layer: string | null; story: string | null } = { layer: null, story: null };
+  const { truncated } = boundedWalk(cwd, (here, name, isDirectory) => {
+    if (isDirectory) {
+      if (found.layer === null && CONTRACT_DIR_NAMES.has(name)) found.layer = here;
+    } else if (found.story === null && STORY_FILE_RE.test(name)) {
+      found.story = here;
+    }
+    return found.layer !== null && found.story !== null;
+  });
   return { ...found, truncated };
 }
 
@@ -770,6 +789,57 @@ function ruleContractFirst(cwd: string, config: Record<string, unknown>): { outc
       rule: ADVICE_RULE.CONTRACT_FIRST,
       settings,
       reason: `${where} — a phase whose DESIGN.md declares a signature that crosses a plan boundary gets one contract plan, written as compiled code and approved before the rest is planned, so executors fill shapes in instead of inventing them; a phase that declares none is unchanged`,
+      command: configSetCommand(settings),
+    },
+  };
+}
+
+const TEST_FILE_RE = /\.(spec|test)\.[cm]?[jt]sx?$/;
+
+/** The first test file under `cwd`, bounded like the contract-layer walk. */
+export function testFileEvidence(cwd: string): { file: string | null; truncated: boolean } {
+  let file: string | null = null;
+  const { truncated } = boundedWalk(cwd, (here, name, isDirectory) => {
+    if (!isDirectory && TEST_FILE_RE.test(name)) file = here;
+    return file !== null;
+  });
+  return { file, truncated };
+}
+
+/** What would run the tests at the gate: a recorded verify gate, an exit gate, or a root `test` script. */
+function testGateEvidence(cwd: string, config: Record<string, unknown>): string | null {
+  const gates = configValue(config, 'workflow.verify_gates');
+  if (gates !== null && typeof gates === 'object' && !Array.isArray(gates) && Object.keys(gates).length > 0) return 'workflow.verify_gates';
+  const exitGate = configValue(config, 'workflow.exit_gate');
+  if (typeof exitGate === 'string' && exitGate.trim() !== '') return 'workflow.exit_gate';
+  return projectScripts(cwd).has('test') ? 'package.json scripts.test' : null;
+}
+
+/**
+ * `ask`, not `deny`: while an owner is at the terminal a flagged write is one approval (a restructure
+ * that merges cases can lower the assertion count honestly), and in an auto-chain the hook answers `ask`
+ * as `deny` by itself (hooks/lib/unattended-ask.js), so it never stalls a run. `deny` is the owner's step up.
+ */
+function ruleTestTamperGuard(cwd: string, config: Record<string, unknown>): { outcome: RuleOutcome; rec: Recommendation | null } {
+  const tests = testFileEvidence(cwd);
+  const gate = testGateEvidence(cwd, config);
+  const fired = tests.file !== null && gate !== null;
+  const mode = configValue(config, 'workflow.test_tamper_guard');
+  const already = mode === 'ask' || mode === 'deny';
+  const outcome: RuleOutcome = {
+    rule: ADVICE_RULE.TEST_TAMPER_GUARD,
+    fired,
+    already_enabled: already,
+    evidence: { test_file: tests.file, gate, truncated: tests.truncated },
+  };
+  if (!fired || already) return { outcome, rec: null };
+  const settings = { 'workflow.test_tamper_guard': 'ask' };
+  return {
+    outcome,
+    rec: {
+      rule: ADVICE_RULE.TEST_TAMPER_GUARD,
+      settings,
+      reason: `${tests.file ?? 'a test file'} exists and ${gate ?? 'a gate'} runs the tests — a write that removes assertions or newly skips tests is stopped at the write (asked while you are here, denied in an unattended run) instead of reverted after verification; adding or restructuring tests is never blocked`,
       command: configSetCommand(settings),
     },
   };
@@ -906,6 +976,7 @@ const AUTO_APPLY_RULES: ReadonlySet<AdviceRule> = new Set<AdviceRule>([
   ADVICE_RULE.UI_SKILLS,
   ADVICE_RULE.UI_STORIES,
   ADVICE_RULE.CONTRACT_FIRST,
+  ADVICE_RULE.TEST_TAMPER_GUARD,
 ]);
 
 /**
@@ -920,6 +991,7 @@ function explicitlyRefused(rule: AdviceRule, config: Record<string, unknown>): b
     case ADVICE_RULE.LIVE_DOM_UAT: return configValue(config, 'workflow.live_dom_uat') === false;
     case ADVICE_RULE.CONTRACT_FIRST: return configValue(config, 'workflow.contract_first') === false;
     case ADVICE_RULE.SPEC_PHASE: return configValue(config, 'workflow.spec_phase') === false;
+    case ADVICE_RULE.TEST_TAMPER_GUARD: return configValue(config, 'workflow.test_tamper_guard') === 'off';
     case ADVICE_RULE.UI_SKILLS: {
       const v = configValue(config, 'ui.skills');
       return Array.isArray(v) && v.length === 0;
@@ -969,6 +1041,7 @@ export function adviseConfig(cwd: string): ConfigAdvice {
     ruleUiSkills(cwd, config),
     ruleUiStories(cwd, config),
     ruleContractFirst(cwd, config),
+    ruleTestTamperGuard(cwd, config),
   ];
   const { declined } = ownerOffRules(config, evaluated.map((e) => e.outcome));
   for (const e of evaluated) e.outcome.declined = declined.includes(e.outcome.rule);
@@ -1011,6 +1084,7 @@ export interface ApplyResult {
 function offValue(key: string, value: unknown): unknown {
   if (typeof value === 'boolean') return false;
   if (key === 'workflow.code_review_point') return 'execute:post';
+  if (key === 'workflow.test_tamper_guard') return 'off';
   if (value !== null && typeof value === 'object') return {};
   return null;
 }

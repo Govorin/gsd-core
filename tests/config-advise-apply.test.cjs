@@ -805,3 +805,116 @@ describe('config-advise contract_first', () => {
     assert.equal(readConfig(dir).workflow.contract_first, false);
   });
 });
+
+/**
+ * Rule `test_tamper_guard` (D5/D6): the guard that stops a write dropping assertions or newly skipping tests
+ * ships off, so no project ever had it. A project with test files AND a gate that runs them gets it in `ask`
+ * (one approval while the owner is there; the hook answers `deny` itself in an auto-chain), and an explicit
+ * `off` is the owner's refusal. The test-file walk shares the bounded walk of `contract_first`, tested at
+ * limit-1 / limit / limit+1 below.
+ */
+const tamperRule = (advice) => ruleOf(advice, 'test_tamper_guard');
+const tamperRec = (advice) => recOf(advice, 'test_tamper_guard');
+
+describe('config-advise test_tamper_guard', () => {
+  let dir;
+  beforeEach(() => {
+    dir = createTempGitProject('gsd-advise-tamper-');
+  });
+  afterEach(() => cleanup(dir));
+
+  const mk = (rel, body) => {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, body ?? '');
+  };
+  const withTestScript = () => mk('package.json', JSON.stringify({ scripts: { test: 'node --test' } }));
+
+  test('tests without a gate that runs them: silent', () => {
+    mk('src/a.spec.ts', 'it("x", () => {})\n');
+    const a = advise.adviseConfig(dir);
+    assert.equal(tamperRule(a).fired, false);
+    assert.equal(tamperRec(a), undefined);
+  });
+
+  test('a gate with no test files: silent', () => {
+    withTestScript();
+    assert.equal(tamperRule(advise.adviseConfig(dir)).fired, false);
+  });
+
+  test('test files and a test script: recommends ask, with the evidence', () => {
+    withTestScript();
+    mk('src/a.spec.ts', 'it("x", () => {})\n');
+    const a = advise.adviseConfig(dir);
+    assert.equal(tamperRule(a).fired, true);
+    assert.deepEqual(tamperRule(a).evidence, { test_file: 'src/a.spec.ts', gate: 'package.json scripts.test', truncated: false });
+    assert.deepEqual(tamperRec(a).settings, { 'workflow.test_tamper_guard': 'ask' });
+  });
+
+  test('a recorded verify gate or an exit gate counts as the gate', () => {
+    mk('a.test.cjs', '');
+    writeConfig(dir, { workflow: { exit_gate: 'npm run lint' } });
+    assert.equal(tamperRule(advise.adviseConfig(dir)).evidence.gate, 'workflow.exit_gate');
+    writeConfig(dir, { workflow: { verify_gates: { unit: 'npm test' } } });
+    assert.equal(tamperRule(advise.adviseConfig(dir)).evidence.gate, 'workflow.verify_gates');
+  });
+
+  test('node_modules and dot directories hold no project tests', () => {
+    withTestScript();
+    mk('node_modules/pkg/x.spec.js', '');
+    mk('.hidden/x.test.js', '');
+    assert.equal(tamperRule(advise.adviseConfig(dir)).fired, false);
+  });
+
+  test(`the walk is bounded: a test file at depth ${advise.CONTRACT_WALK_MAX_DEPTH + 1} is found, one level deeper is not`, () => {
+    const probe = (levels) => {
+      const project = createTempGitProject('gsd-advise-tamper-depth-');
+      const nested = [...Array(levels - 1).fill('d')].join('/');
+      fs.mkdirSync(path.join(project, nested), { recursive: true });
+      fs.writeFileSync(path.join(project, nested, 'x.spec.ts'), '');
+      fs.writeFileSync(path.join(project, 'package.json'), JSON.stringify({ scripts: { test: 'x' } }));
+      const fired = tamperRule(advise.adviseConfig(project)).fired;
+      cleanup(project);
+      return fired;
+    };
+    const limit = advise.CONTRACT_WALK_MAX_DEPTH + 1;
+    assert.deepEqual([probe(limit - 1), probe(limit), probe(limit + 1)], [true, true, false]);
+  });
+
+  test('already ask or deny: fired, not recommended again', () => {
+    withTestScript();
+    mk('a.spec.ts', '');
+    for (const mode of ['ask', 'deny']) {
+      runGsdTools(['config-set', 'workflow.test_tamper_guard', mode], dir);
+      const a = advise.adviseConfig(dir);
+      assert.deepEqual([tamperRule(a).fired, tamperRule(a).already_enabled, tamperRec(a)], [true, true, undefined]);
+    }
+  });
+
+  test('an explicit off is the owner\'s refusal: never recommended, never applied', () => {
+    withTestScript();
+    mk('a.spec.ts', '');
+    runGsdTools(['config-set', 'workflow.test_tamper_guard', 'off'], dir);
+    const a = advise.adviseConfig(dir);
+    assert.equal(tamperRule(a).declined, true);
+    assert.equal(tamperRec(a), undefined);
+    const result = JSON.parse(runGsdTools(['config-advise', '--apply', '--json'], dir).output);
+    assert.deepEqual(result.applied, []);
+    assert.equal(readConfig(dir).workflow.test_tamper_guard, 'off');
+  });
+
+  test('--apply switches it to ask, says why and how back, and a later off is remembered', () => {
+    withTestScript();
+    mk('a.spec.ts', '');
+    const result = JSON.parse(runGsdTools(['config-advise', '--apply', '--json'], dir).output);
+    assert.deepEqual(result.applied.map((a) => a.rule), ['test_tamper_guard']);
+    assert.equal(readConfig(dir).workflow.test_tamper_guard, 'ask');
+    assert.match(result.line, /enabled workflow\.test_tamper_guard because a\.spec\.ts exists/);
+    assert.match(result.line, /roll back with `gsd_run config-set workflow\.test_tamper_guard off`/);
+
+    runGsdTools(['config-set', 'workflow.test_tamper_guard', 'off'], dir);
+    const again = JSON.parse(runGsdTools(['config-advise', '--apply', '--json'], dir).output);
+    assert.deepEqual(again.applied, []);
+    assert.equal(readConfig(dir).workflow.test_tamper_guard, 'off');
+  });
+});

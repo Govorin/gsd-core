@@ -86,7 +86,7 @@ describe('config-advise rules', () => {
     const a = advise.adviseConfig(projectDir);
     assert.equal(a.count, 0);
     assert.equal(a.summary, null);
-    assert.deepEqual(a.rules.map((r) => r.rule), ['plan_chunked', 'code_review_point', 'verify_work', 'verify_gates', 'agent_tools', 'live_dom_uat', 'spec_phase', 'ui_skills', 'ui_stories', 'contract_first']);
+    assert.deepEqual(a.rules.map((r) => r.rule), ['plan_chunked', 'code_review_point', 'verify_work', 'verify_gates', 'agent_tools', 'live_dom_uat', 'spec_phase', 'ui_skills', 'ui_stories', 'contract_first', 'test_tamper_guard']);
   });
 
   // ── plan_chunked ──────────────────────────────────────────────────────────
@@ -416,7 +416,7 @@ describe('config-advise CLI and surfaces', () => {
     assert.equal(json.recommendations[0].rule, 'plan_chunked');
     assert.equal(typeof json.recommendations[0].reason, 'string');
     assert.equal(typeof json.recommendations[0].command, 'string');
-    assert.equal(json.rules.length, 10);
+    assert.equal(json.rules.length, 11);
     assert.equal(typeof json.summary, 'string');
   });
 
