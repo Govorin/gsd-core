@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.clean.PG-L05",
+  "agent": "gsd-code-reviewer",
+  "kind": "clean",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L05",
+  "severity": "P2",
+  "unit": "phase 125 / plans 125-03, 125-05 → fix-план 125-15",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "apps/polyglot/.planning/phases/125-model-znaniy-p-known/125-13-REVIEW.md:157 (D-1)",
+      "apps/polyglot/.planning/phases/125-model-znaniy-p-known/125-15-PLAN.md",
+      "4598ce5abc"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "решение «писать ли вердикт» (decided_by, source, история) зависело от порядка поступления свидетельств",
+    "anchors": [
+      "decided_by",
+      "apps/polyglot/.planning/phases/125-model-znaniy-p-known/125-13-REVIEW.md",
+      "apps/polyglot/.planning/phases/125-model-znaniy-p-known/125-15-PLAN.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

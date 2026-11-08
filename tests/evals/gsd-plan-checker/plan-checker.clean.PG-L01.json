@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "plan-checker.clean.PG-L01",
+  "agent": "gsd-plan-checker",
+  "kind": "clean",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L01",
+  "severity": "P2",
+  "unit": "phase 122 / plans 122-03, 122-07, 122-10, 122-12, 122-13",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "apps/polyglot/.planning/notes/review-plans-122-2026-10-31.md (B1, B2, B5)",
+      "apps/polyglot/.planning/phases/122-etalony-geyt-zadachi-j2/122-PLAN-CHECK.md",
+      "405193de:250"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "планы 122 написаны по PLAN-ам 121, а не по коду: регистрация модели не там, где сказано (B1), три таблицы Record<AiTask> не учтены (B2), неверное имя контракта (B5)",
+    "anchors": [
+      "apps/polyglot/.planning/notes/review-plans-122-2026-10-31.md",
+      "apps/polyglot/.planning/phases/122-etalony-geyt-zadachi-j2/122-PLAN-CHECK.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

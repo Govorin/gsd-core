@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "verifier.clean.LG-L21",
+  "agent": "gsd-verifier",
+  "kind": "clean",
+  "split": "holdout",
+  "project": "legion-mini-app",
+  "leak_id": "LG-L21",
+  "severity": "P2",
+  "unit": "quick 261029-gbc → phase 15 (StorePickerSheet)",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "36e65839:9875",
+      "ac8cbc3",
+      ".planning/DESIGN-FINDINGS.md:1707"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "длинный адрес магазина раздувал список до 507 px на экране 390 px, строки обрезаны справа (V2-212)",
+    "anchors": [
+      "V2-212",
+      ".planning/DESIGN-FINDINGS.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

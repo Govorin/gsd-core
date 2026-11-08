@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "agent": "gsd-verifier",
+  "seed": 1,
+  "leak_cases": 10,
+  "clean_cases": 5,
+  "holdout_projects": [
+    "gyl",
+    "legion-mini-app"
+  ],
+  "dev_projects": [
+    "asgard",
+    "mn-ts",
+    "polyglot",
+    "trade-mind"
+  ],
+  "cases": [
+    "verifier.leak.GYL-L29",
+    "verifier.leak.LG-L30",
+    "verifier.leak.GYL-L28",
+    "verifier.leak.LG-L01",
+    "verifier.leak.TM-L13",
+    "verifier.leak.ASG-L09",
+    "verifier.leak.AUD-MNTS-17",
+    "verifier.leak.PG-L20",
+    "verifier.leak.TM-L12",
+    "verifier.leak.ASG-L11",
+    "verifier.clean.GYL-L30",
+    "verifier.clean.LG-L21",
+    "verifier.clean.GYL-L27",
+    "verifier.clean.TM-L11",
+    "verifier.clean.ASG-L10"
+  ]
+}

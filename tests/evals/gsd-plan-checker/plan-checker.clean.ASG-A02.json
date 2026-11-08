@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "plan-checker.clean.ASG-A02",
+  "agent": "gsd-plan-checker",
+  "kind": "clean",
+  "split": "dev",
+  "project": "asgard",
+  "leak_id": "ASG-A02",
+  "severity": "P3",
+  "unit": "phase 01.2 / plan 01.2-26",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "origin/main:apps/asgard/.planning/phases/01.2-uskorennyy-mvp-redaktora-yadro-dokumenta-mcp-server-okno/01.2-26-PLAN.md:148",
+      "git show d6a6b7d742:apps/asgard_bench/src/editor/drop_target.rs | sed -n '29,33p'",
+      "gsd-review-remote:-mnt-games-projects-mn-asgard/f23894d9-ec13-416e-a8cb-0aa593f4927c/subagents/agent-ae182110ddcb8cb40.jsonl"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "План сам предписал is_container в drop_target.rs, а не рядом с nudge::lays_out, как велел PATTERNS.md; предикат стал pub, пятой копией",
+    "anchors": [
+      "is_container",
+      "drop_target",
+      "lays_out",
+      "apps/asgard/.planning/phases/01.2-uskorennyy-mvp-redaktora-yadro-dokumenta-mcp-server-okno/01.2-26-PLAN.md",
+      "apps/asgard_bench/src/editor/drop_target.rs",
+      "-mnt-games-projects-mn-asgard/f23894d9-ec13-416e-a8cb-0aa593f4927c/subagents/agent-ae182110ddcb8cb40.jsonl"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

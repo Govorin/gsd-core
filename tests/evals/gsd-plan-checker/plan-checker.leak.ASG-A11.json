@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.ASG-A11",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "dev",
+  "project": "asgard",
+  "leak_id": "ASG-A11",
+  "severity": "P3",
+  "unit": "phase 01.2 / plan 01.2-27",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "origin/main:apps/asgard/.planning/phases/01.2-uskorennyy-mvp-redaktora-yadro-dokumenta-mcp-server-okno/01.2-27-PLAN.md:126",
+      "git show 0c6af57470:apps/asgard_bench/src/editor/layer_drop.rs | sed -n '52,58p'"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "Тип pub struct Drop затеняет трейт Drop из прелюдии во всём модуле layer_drop и у импортёров (actions.rs)",
+    "anchors": [
+      "layer_drop",
+      "apps/asgard/.planning/phases/01.2-uskorennyy-mvp-redaktora-yadro-dokumenta-mcp-server-okno/01.2-27-PLAN.md",
+      "apps/asgard_bench/src/editor/layer_drop.rs"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "verifier.clean.TM-L11",
+  "agent": "gsd-verifier",
+  "kind": "clean",
+  "split": "dev",
+  "project": "trade-mind",
+  "leak_id": "TM-L11",
+  "severity": "P1",
+  "unit": "older trade adapter work (pre-window) -> found 2026-10-20",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "dead548226",
+      "c16685d7b4",
+      "098eeafa:19312"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "six exchange-adapter defects hidden by handwritten mocks, e.g. Binance spot fills read as price 0, spot WS ticker never produced a price, USDⓈ-M exchangeInfo always refused, Bybit spot Market qty in quote coin",
+    "anchors": [
+      "exchangeInfo"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

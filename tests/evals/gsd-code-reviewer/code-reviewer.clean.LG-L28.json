@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.clean.LG-L28",
+  "agent": "gsd-code-reviewer",
+  "kind": "clean",
+  "split": "holdout",
+  "project": "legion-mini-app",
+  "leak_id": "LG-L28",
+  "severity": "P2",
+  "unit": "phase 16",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      ".planning/phases/16-dostavka-mytaxi-adresnaya-kniga-otsenka-stoimosti-i-nablyude/16-REVIEW.md",
+      "c3a23b7"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "булавка в безымянном месте оставляет прежние улицу и дом (WR-05)",
+    "anchors": [
+      "WR-05",
+      ".planning/phases/16-dostavka-mytaxi-adresnaya-kniga-otsenka-stoimosti-i-nablyude/16-REVIEW.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

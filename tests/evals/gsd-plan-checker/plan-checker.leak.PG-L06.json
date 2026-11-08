@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.PG-L06",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L06",
+  "severity": "P1",
+  "unit": "phase 125 / plan 125-06 (legacy backfill) → план 126-14",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "apps/polyglot/.planning/phases/126-chtenie-anki-i-import-istorii/126-11-REVIEW.md:22 (MED-1)",
+      "apps/polyglot/.planning/phases/126-chtenie-anki-i-import-istorii/126-14-PLAN.md",
+      "a7ceb12cce"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "legacy-отметка 125-06 датирована updated_at старого anki_sync, позже revlog; по правилу 125 «в ранге решает позднее» она перекрывает lapses истории — ANKI-02 и KNOW-09 на реальных данных владельца не выполняются",
+    "anchors": [
+      "ANKI-02",
+      "KNOW-09",
+      "updated_at",
+      "anki_sync",
+      "apps/polyglot/.planning/phases/126-chtenie-anki-i-import-istorii/126-11-REVIEW.md",
+      "apps/polyglot/.planning/phases/126-chtenie-anki-i-import-istorii/126-14-PLAN.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

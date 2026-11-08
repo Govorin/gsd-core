@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "verifier.clean.GYL-L27",
+  "agent": "gsd-verifier",
+  "kind": "clean",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L27",
+  "severity": "P1",
+  "unit": "phase 82 (v1.11) / ревью milestone, зона E WR-01",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "56a2b6c5",
+      ".planning/milestones/v1.11-review/E-admin-contracts.md WR-01",
+      "b88fe944:3226"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "контракт 82-07 называет код ALREADY_EXISTS, по проводу APPLICATION_ALREADY_EXISTS",
+    "anchors": [
+      "WR-01",
+      ".planning/milestones/v1.11-review/E-admin-contracts.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

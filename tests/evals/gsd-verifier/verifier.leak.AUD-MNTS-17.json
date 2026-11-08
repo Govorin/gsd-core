@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.AUD-MNTS-17",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "dev",
+  "project": "mn-ts",
+  "leak_id": "AUD-MNTS-17",
+  "severity": "P3",
+  "unit": "phase 128 / plan 128-03",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "libs/trade/services/src/lib/saga/create-trade/steps/place-exchange-order.withdraw.ts:46-57,95-100@a037ed4249"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "ветка «нет записи о входе» выражена тернарником entry === undefined ? right(undefined) : settle(…), а не fromNullable/match; тройка id контекста собрана вложенными .chain(x => requireY(ctx).map(…)) вместо merge",
+    "anchors": [
+      "fromNullable",
+      "libs/trade/services/src/lib/saga/create-trade/steps/place-exchange-order.withdraw.ts"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

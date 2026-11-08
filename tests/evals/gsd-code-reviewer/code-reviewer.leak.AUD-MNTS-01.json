@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.AUD-MNTS-01",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "dev",
+  "project": "mn-ts",
+  "leak_id": "AUD-MNTS-01",
+  "severity": "P2",
+  "unit": "phase 127 / plan 127-05",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "libs/polyglot/services/src/lib/user-word-knowledge/knowledge-ledger.service.ts:181-622@41152b2565",
+      "same file:136-474@d1660e1443~1 (339 строк класса до плана)",
+      "apps/polyglot/.planning/phases/127-bystraya-otmetka/127-05-REVIEW.md (о размере ни слова)",
+      "transcript agent-abcd9c18cd1cd2ed7 (ревьюер, 0 Skill quality-typescript)"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "KnowledgeLedgerService вырос с 339 до 442 строк класса (файл 474→622) и перешёл порог «Class >400 — Error»; retract, приор по рангу и источник строки легли в тот же класс, а 126-14 довёл его до 529 строк",
+    "anchors": [
+      "libs/polyglot/services/src/lib/user-word-knowledge/knowledge-ledger.service.ts",
+      "apps/polyglot/.planning/phases/127-bystraya-otmetka/127-05-REVIEW.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

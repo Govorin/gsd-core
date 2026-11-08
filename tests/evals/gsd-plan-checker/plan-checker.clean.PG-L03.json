@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "plan-checker.clean.PG-L03",
+  "agent": "gsd-plan-checker",
+  "kind": "clean",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L03",
+  "severity": "P2",
+  "unit": "phase 121 → 122 / передачи ревью 121-09",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "apps/polyglot/.planning/notes/review-plans-122-2026-10-31.md («Потерянные передачи 121→122»)",
+      "apps/polyglot/.planning/notes/handoffs-121-to-122.md"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "передачи ревью 121→122 п. 1–6, 8, 9 не попали в тела планов 122 (заменить UnconfiguredDecisionModel, Deferred, пробельная строка в DecisionSubject, дефект upsertEnrichment)",
+    "anchors": [
+      "upsertEnrichment",
+      "apps/polyglot/.planning/notes/review-plans-122-2026-10-31.md",
+      "apps/polyglot/.planning/notes/handoffs-121-to-122.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

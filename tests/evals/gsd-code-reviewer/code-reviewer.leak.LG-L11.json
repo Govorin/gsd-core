@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.LG-L11",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "legion-mini-app",
+  "leak_id": "LG-L11",
+  "severity": "P1",
+  "unit": "phase 15",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      ".planning/phases/15-korzina-podklyuchenie-k-api-bekenda-i-k-prilozheniyu/15-REVIEW.md",
+      "eceeb02"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "мёртвый магазин заполненной корзины делает каждую страницу товара ошибкой без выхода (WR-A-01)",
+    "anchors": [
+      ".planning/phases/15-korzina-podklyuchenie-k-api-bekenda-i-k-prilozheniyu/15-REVIEW.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

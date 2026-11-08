@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.GYL-L64",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L64",
+  "severity": "P2",
+  "unit": "phases 90–92 (v1.12) / FCTR-08",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      ".planning/milestones/v1.12-phases/90-zritel-priznaki-vidimost-veschey-zagolovki-kesha/90-06-SUMMARY.md",
+      ".planning/milestones/v1.12-phases/92-kontrakt-dlya-mobilschika-i-skvoznaya-proverka/92-05-SUMMARY.md",
+      ".planning/MILESTONES.md v1.12 Known Gaps FCTR-08"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "замер p95 на хосте с load average 20–80: три захода вместо одного, вердикт ATTENTION, требование закрыто Partial «повторить на тихой машине»",
+    "anchors": [
+      "FCTR-08",
+      ".planning/milestones/v1.12-phases/90-zritel-priznaki-vidimost-veschey-zagolovki-kesha/90-06-SUMMARY.md",
+      ".planning/milestones/v1.12-phases/92-kontrakt-dlya-mobilschika-i-skvoznaya-proverka/92-05-SUMMARY.md",
+      ".planning/MILESTONES.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

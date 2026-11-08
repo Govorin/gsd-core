@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.GYL-L60",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L60",
+  "severity": "P2",
+  "unit": "phase 91 / plan 91-04 (v1.12) / ревью окна WR-04",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "1e8e0566",
+      "cbb4bb2f",
+      ".planning/reviews/2026-10-30-window/REVIEW.md WR-04"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "hasMore: true перед пустой страницей при снимке ровно limit — plan-checker увидел край и велел закрепить его тестом как «задокументированное исключение»",
+    "anchors": [
+      "WR-04",
+      "hasMore",
+      ".planning/reviews/2026-10-30-window/REVIEW.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

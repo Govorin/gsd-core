@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.PG-L07",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L07",
+  "severity": "P2",
+  "unit": "phase 122 / plan 122-09",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "apps/polyglot/.planning/phases/122-etalony-geyt-zadachi-j2/122-10-REVIEW.md:31",
+      "8302efd1c5 (accept 122-09)",
+      "20bd0fc508",
+      "36f97d29a6",
+      "дейли 2026-11-03 «Поздний вечер»"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "флаг --prompt-version ai-gate был только подписью: «итерации @2» промпта мусора и идиом в модель не уходили, выводы дня о @2 записаны неверно",
+    "anchors": [
+      "apps/polyglot/.planning/phases/122-etalony-geyt-zadachi-j2/122-10-REVIEW.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

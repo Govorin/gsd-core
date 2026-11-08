@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "verifier.clean.GYL-L30",
+  "agent": "gsd-verifier",
+  "kind": "clean",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L30",
+  "severity": "P1",
+  "unit": "phase 85 (v1.11) / ревью milestone, зона E WR-04",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "56a2b6c5",
+      ".planning/milestones/v1.11-review/E-admin-contracts.md WR-04",
+      "b88fe944:3226"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "запись 85-07 советует ждать Retry-After, а у TOO_MANY_ATTEMPTS заголовка нет",
+    "anchors": [
+      "WR-04",
+      ".planning/milestones/v1.11-review/E-admin-contracts.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}

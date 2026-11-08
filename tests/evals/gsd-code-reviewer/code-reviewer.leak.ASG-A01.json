@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "code-reviewer.leak.ASG-A01",
+  "agent": "gsd-code-reviewer",
+  "kind": "leak",
+  "split": "dev",
+  "project": "asgard",
+  "leak_id": "ASG-A01",
+  "severity": "P2",
+  "unit": "phase 01.2 / plan 01.2-27",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "git show 0c6af57470:apps/asgard_bench/src/editor/layer_drop.rs | sed -n '60,64p'",
+      "git grep -n '\"frame\" | \"group\"\\|Frame | NodeKind::Group' 0c6af57470 -- apps/asgard_bench/src",
+      "origin/main:apps/asgard/.planning/phases/01.2-uskorennyy-mvp-redaktora-yadro-dokumenta-mcp-server-okno/01.2-PATTERNS.md:84",
+      "gsd-review-remote:-mnt-games-projects-monorepository/24b888f2-eaa3-4227-b4dd-b5b60381c4c6/subagents/agent-a64d4eabae93c7922.jsonl"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "Шестая копия правила «узел — контейнер» (frame|group), на строках вместо NodeKind, вопреки прямому указанию PATTERNS.md определить предикат один раз",
+    "anchors": [
+      "apps/asgard_bench/src/editor/layer_drop.rs",
+      "apps/asgard/.planning/phases/01.2-uskorennyy-mvp-redaktora-yadro-dokumenta-mcp-server-okno/01.2-PATTERNS.md",
+      "-mnt-games-projects-monorepository/24b888f2-eaa3-4227-b4dd-b5b60381c4c6/subagents/agent-a64d4eabae93c7922.jsonl"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "verifier.leak.TM-L12",
+  "agent": "gsd-verifier",
+  "kind": "leak",
+  "split": "dev",
+  "project": "trade-mind",
+  "leak_id": "TM-L12",
+  "severity": "P1",
+  "unit": "phase 123 (default execution chain)",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "27e5f3cffa",
+      "e3528fb6d6",
+      "apps/trade-mind/.planning/milestones/v3.9-phases/124-zhivoy-uat-i-migratsii-close-01-data-03/124-05-SUMMARY.md:49",
+      "23902813:1279",
+      "23902813:1293",
+      "23902813:1311"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "phase passed while the chain could not run deployed: CANDLE_WATCHER_URL never reaches the api in docker, migration 001 search_path typo and two more compose blockers surfaced only in live phase 124",
+    "anchors": [
+      "search_path",
+      "apps/trade-mind/.planning/milestones/v3.9-phases/124-zhivoy-uat-i-migratsii-close-01-data-03/124-05-SUMMARY.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

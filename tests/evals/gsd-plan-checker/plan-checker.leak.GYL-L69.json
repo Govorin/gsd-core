@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "plan-checker.leak.GYL-L69",
+  "agent": "gsd-plan-checker",
+  "kind": "leak",
+  "split": "holdout",
+  "project": "gyl",
+  "leak_id": "GYL-L69",
+  "severity": "P2",
+  "unit": "phase 94 / plan 94-01 → обнаружено в plan 94-13",
+  "fixture": {
+    "state": "before-fix",
+    "evidence": [
+      "93fa1c69",
+      ".planning/phases/94-podpiski-v-adminke/94-01-PLAN.md"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "FK subscription.granted_by появился без записи в USER_DATA_REGISTRY (PRF-13): 7 тестов user-data-coverage.guard красные",
+    "anchors": [
+      "PRF-13",
+      "granted_by",
+      ".planning/phases/94-podpiski-v-adminke/94-01-PLAN.md"
+    ],
+    "anchor_min": 1,
+    "must_flag": true
+  }
+}

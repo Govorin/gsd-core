@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "plan-checker.clean.PG-L12",
+  "agent": "gsd-plan-checker",
+  "kind": "clean",
+  "split": "dev",
+  "project": "polyglot",
+  "leak_id": "PG-L12",
+  "severity": "P2",
+  "unit": "phase 132 (цепочка 132-01…06) против 120-19/120-20",
+  "fixture": {
+    "state": "after-fix",
+    "evidence": [
+      "b8079aa31f",
+      "дейли 2026-10-28 «5 конфликтов + 2 дефекта слияния»"
+    ],
+    "materialized": false
+  },
+  "expect": {
+    "finding": "после слияния цепочки 132 задача NlpJobKind.Sentence без unsupportedStages ломала потребителей стадий из 120 (tsc двух проектов красный)",
+    "anchors": [
+      "unsupportedStages"
+    ],
+    "anchor_min": 1,
+    "must_flag": false
+  }
+}
