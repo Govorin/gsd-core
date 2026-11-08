@@ -176,6 +176,7 @@
  * Verification Suite:
  *   verify plan-structure <file>       Check PLAN.md structure + tasks
  *   verify tool-preflight <plan-file>  Installed executor grants the tools a plan names?
+ *   verify plan-refresh --phase <N>    Do the next wave's plans still resolve against HEAD? (advisory)
  *   verify lint-command [--raw]        The project's workflow.verify_gates.lint (post-merge lint gate)
  *   verify phase-completeness <phase>  Check all plans have summaries
  *   verify references <file>           Check @-refs + paths resolve

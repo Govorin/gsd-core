@@ -627,6 +627,7 @@
       "plan-document.cjs",
       "plan-drift-guard.cjs",
       "plan-graph.cjs",
+      "plan-refresh.cjs",
       "plan-scan.cjs",
       "plan-status.cjs",
       "planning-command-router.cjs",

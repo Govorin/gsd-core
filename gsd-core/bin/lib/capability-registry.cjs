@@ -1792,7 +1792,7 @@ const capabilities = {
   "drift": {
     "id": "drift",
     "role": "feature",
-    "version": "1.19.0",
+    "version": "1.20.0",
     "title": "Drift detection gates",
     "description": "Drift detection gates for the planning loop. At execute:wave:post: a blocking schema drift gate (detects schema files changed without a database push) and a non-blocking codebase drift gate (detects structural additions outside the codebase map and modified or deleted files inside it). At plan:pre: a non-blocking, warn-only codebase drift gate (gated on workflow.plan_drift_precheck) that flags a stale codebase map before planning, so plans are authored against a fresh STRUCTURE.md instead of discovering drift mid-execution.",
     "tier": "full",
@@ -1834,6 +1834,11 @@ const capabilities = {
         "default": true,
         "description": "Enable the non-blocking codebase drift pre-check at plan:pre, before /gsd-plan-phase spawns the planner. When enabled, a stale STRUCTURE.md (drift elements exceeding drift_threshold) is surfaced up front as a warn-only advisory pointing to /gsd-map-codebase; it never blocks planning and never spawns the mapper agent. Separate from schema_drift_gate so autonomous/CI runs can silence the plan-time advisory while keeping the execute:wave:post gates enabled."
       },
+      "workflow.plan_refresh": {
+        "type": "boolean",
+        "default": true,
+        "description": "Re-check the next wave's plans against HEAD before the wave is sent, at execute:wave:pre (`verify plan-refresh`): every <read_first> path and every <interfaces> name the plan cites, minus what the plan or another unsummarized plan creates. A reference that no longer resolves is printed as a needs-acknowledgement advisory (ADR-22 severity; the wave still runs) naming the plan and the reference. Runs in /gsd-execute-phase and /gsd-autonomous alike."
+      },
       "workflow.context_drift_precheck": {
         "type": "boolean",
         "default": true,
@@ -1849,7 +1854,18 @@ const capabilities = {
         "description": "Action taken by the context-drift gate when a stale upstream artifact is found: warn (advisory message naming the stale artifacts and how to regenerate them) or block (halt plan-phase until the artifacts are regenerated or the check is disabled)."
       }
     },
-    "steps": [],
+    "steps": [
+      {
+        "point": "execute:wave:pre",
+        "ref": {
+          "command": "verify plan-refresh"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.plan_refresh",
+        "onError": "skip"
+      }
+    ],
     "contributions": [],
     "gates": [
       {
@@ -6199,7 +6215,19 @@ const byLoopPoint = {
     ]
   },
   "execute:wave:pre": {
-    "steps": [],
+    "steps": [
+      {
+        "capId": "drift",
+        "point": "execute:wave:pre",
+        "ref": {
+          "command": "verify plan-refresh"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.plan_refresh",
+        "onError": "skip"
+      }
+    ],
     "contributions": [],
     "gates": []
   },
@@ -6844,6 +6872,7 @@ const configKeys = {
   "workflow.drift_action": "drift",
   "workflow.schema_drift_gate": "drift",
   "workflow.plan_drift_precheck": "drift",
+  "workflow.plan_refresh": "drift",
   "workflow.context_drift_precheck": "drift",
   "workflow.context_drift_action": "drift",
   "external_job.enabled": "external-job",
@@ -7262,6 +7291,12 @@ const configSchema = {
     "type": "boolean",
     "default": true,
     "description": "Enable the non-blocking codebase drift pre-check at plan:pre, before /gsd-plan-phase spawns the planner. When enabled, a stale STRUCTURE.md (drift elements exceeding drift_threshold) is surfaced up front as a warn-only advisory pointing to /gsd-map-codebase; it never blocks planning and never spawns the mapper agent. Separate from schema_drift_gate so autonomous/CI runs can silence the plan-time advisory while keeping the execute:wave:post gates enabled."
+  },
+  "workflow.plan_refresh": {
+    "owner": "drift",
+    "type": "boolean",
+    "default": true,
+    "description": "Re-check the next wave's plans against HEAD before the wave is sent, at execute:wave:pre (`verify plan-refresh`): every <read_first> path and every <interfaces> name the plan cites, minus what the plan or another unsummarized plan creates. A reference that no longer resolves is printed as a needs-acknowledgement advisory (ADR-22 severity; the wave still runs) naming the plan and the reference. Runs in /gsd-execute-phase and /gsd-autonomous alike."
   },
   "workflow.context_drift_precheck": {
     "owner": "drift",

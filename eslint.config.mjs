@@ -551,6 +551,8 @@ export default tseslint.config(
       'gsd-core/bin/lib/config-advise.cjs',
       'gsd-core/bin/lib/ui-signals.cjs',
       'gsd-core/bin/lib/ui-skills.cjs',
+      'gsd-core/bin/lib/plan-refresh.cjs',
+      'gsd-core/bin/lib/rules-registry.cjs',
       'gsd-core/bin/lib/mn-assertion-count.cjs',
       'gsd-core/bin/lib/verify-mutation.cjs',
       'gsd-core/bin/lib/verify-baseline.cjs',

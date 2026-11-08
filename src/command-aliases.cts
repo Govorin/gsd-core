@@ -324,6 +324,16 @@ export const VERIFY_COMMAND_ALIASES: CommandAlias[] = [
     ],
     "subcommand": "tool-preflight",
     "mutation": false
+  },
+  {
+    // Read-only (F4): are the paths and interface names the next wave's plans cite still in the
+    // tree? The `drift` capability's execute:wave:pre step; advisory, never blocks.
+    "canonical": "verify.plan-refresh",
+    "aliases": [
+      "verify plan-refresh"
+    ],
+    "subcommand": "plan-refresh",
+    "mutation": false
   }
 ];
 

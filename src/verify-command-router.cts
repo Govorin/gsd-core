@@ -14,6 +14,7 @@ const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import checkCommandRouter = require('./check-command-router.cjs');
 import { cmdVerifyToolPreflight } from './tool-preflight.cjs';
+import { cmdVerifyPlanRefresh } from './plan-refresh.cjs';
 const { routeCheckCommand } = checkCommandRouter;
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -134,6 +135,8 @@ function routeVerifyCommand({ verify, args, cwd, raw, error }: RouteVerifyComman
       baseline: () => verify.cmdVerifyBaseline(cwd, args.slice(2), raw),
       // LG-01: the installed agent's grants against the tools a plan names (src/tool-preflight.cts).
       'tool-preflight': () => cmdVerifyToolPreflight(cwd, args.slice(2), raw),
+      // F4: the drift capability's execute:wave:pre step — is the next wave's plan still true against HEAD?
+      'plan-refresh': () => cmdVerifyPlanRefresh(cwd, args.slice(2), raw),
     },
   });
   return pending;
