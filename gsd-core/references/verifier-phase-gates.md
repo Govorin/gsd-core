@@ -196,6 +196,14 @@ When a non-inferable (`verification: backstop`) truth abstains for lack of expli
 
 Full protocol and rationale: `gsd-core/references/honest-verifier.md`.
 
+## reachability — is the new code reached by anything but a test? (advisory, with Step 4's wiring check)
+
+`gsd_run verify reachability-from-prod` ran before you (`verify:pre`) and recorded a `reachability:` block in this report's frontmatter; read it, do not re-derive it. Its `test_only` entries are exports the phase added that only tests or demos import (or files only those reach), its `unconsumed` entries are imported by nothing, `entry_or_public` ones were not judged. Each entry is `file::symbol | importers | proof command`.
+
+- An entry for a symbol that a must-have truth or artifact depends on is a WARNING: it exists and is substantive, but the product never reaches it ("building to the test"). Run its proof command; a framework may load the file by convention, then say so and drop it.
+- An entry nothing depends on is noise unless it is a whole new module: list it under `### Reachability` in the report, do not raise it.
+- `status: not_measured` or a `not_measured` list is a blind spot, not a pass: name it. Never a BLOCKER by itself; this pass only answers "who imports it".
+
 ## Lazy references
 
 - **Per-stack verification patterns:** before Step 4 (artifact verification) on an unfamiliar stack, Read `~/.claude/gsd-core/references/verification-patterns.md` — the grep catalog for React/Next.js components, API routes, database schema, and the universal stub patterns. Read it lazily (only the sections for the stack under verification); it is too large to load wholesale on every run.

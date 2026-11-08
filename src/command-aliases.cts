@@ -375,6 +375,16 @@ export const VERIFY_COMMAND_ALIASES: CommandAlias[] = [
     "mutation": true
   },
   {
+    // Records (REVIEW P2): does the code a phase created have a consumer that is not a test or a demo? Writes the
+    // `reachability:` block into the phase's VERIFICATION.md; advisory. The mn-verify-gate capability's verify:pre step.
+    "canonical": "verify.reachability-from-prod",
+    "aliases": [
+      "verify reachability-from-prod"
+    ],
+    "subcommand": "reachability-from-prod",
+    "mutation": true
+  },
+  {
     // Read-only (F1): did a frozen contract file change since its approval?
     "canonical": "verify.contract-freeze",
     "aliases": [
@@ -737,6 +747,15 @@ export const VALIDATE_COMMAND_ALIASES: CommandAlias[] = [
       "validate agents"
     ],
     "subcommand": "agents",
+    "mutation": false
+  },
+  {
+    // Read-only, advisory: CLAUDE.md / AGENTS.md / .planning docs against the code — candidates with a proof command.
+    "canonical": "validate.instructions",
+    "aliases": [
+      "validate instructions"
+    ],
+    "subcommand": "instructions",
     "mutation": false
   },
   {

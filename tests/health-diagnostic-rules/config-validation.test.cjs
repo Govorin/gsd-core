@@ -88,16 +88,17 @@ function ruleFor(code) {
 // ─── RULES shape ────────────────────────────────────────────────────────────
 
 describe('RULES (config-validation group)', () => {
-  test('exports exactly 12 rules: W003, E005, W004, W008, W016, W012, W013, W014, W015, W022, W029, I011', () => {
+  test('exports exactly 13 rules: W003, E005, W004, W008, W016, W012, W013, W014, W015, W022, W029, I011, I012', () => {
     assert.deepEqual(
       RULES.map((r) => r.code).sort(),
-      ['E005', 'I011', 'W003', 'W004', 'W008', 'W012', 'W013', 'W014', 'W015', 'W016', 'W022', 'W029'].sort(),
+      ['E005', 'I011', 'I012', 'W003', 'W004', 'W008', 'W012', 'W013', 'W014', 'W015', 'W016', 'W022', 'W029'].sort(),
     );
   });
 
-  test('E005 is severity ERROR, I011 severity INFO; the rest are severity WARNING', () => {
+  test('E005 is severity ERROR, I011 and I012 severity INFO; the rest are severity WARNING', () => {
     assert.equal(ruleFor('E005').severity, SEVERITY.ERROR);
     assert.equal(ruleFor('I011').severity, SEVERITY.INFO);
+    assert.equal(ruleFor('I012').severity, SEVERITY.INFO);
     for (const code of ['W003', 'W004', 'W008', 'W012', 'W013', 'W014', 'W015', 'W016', 'W022', 'W029']) {
       assert.equal(ruleFor(code).severity, SEVERITY.WARNING, `${code} should be WARNING`);
     }
@@ -897,5 +898,37 @@ describe('I011 — config-advise has recommendations', () => {
   test('silent when advising could not run (null value)', () => {
     const snapshot = { configAdvice: { value: null, scope: SCOPE.UNREADABLE } };
     assert.deepEqual(ruleFor('I011').check(snapshot), []);
+  });
+});
+
+// ─── I012 — instruction files against the code ──────────────────────────────
+
+describe('I012 — an instruction file names something the code does not have', () => {
+  function project(t, claudeMd) {
+    const cwd = createTempDir('gsd-i012-');
+    t.after(() => cleanup(cwd));
+    fs.mkdirSync(path.join(cwd, '.planning'), { recursive: true });
+    fs.writeFileSync(path.join(cwd, 'CLAUDE.md'), claudeMd);
+    return cwd;
+  }
+
+  test('fires once, as INFO with an ADVISE remedy naming the command, and carries the one-line summary', (t) => {
+    const cwd = project(t, 'Entry point is `src/missing-entry.ts`.\n');
+    const diagnostics = ruleFor('I012').check(buildPlanningSnapshot(cwd));
+    assert.equal(diagnostics.length, 1);
+    assert.equal(diagnostics[0].code, 'I012');
+    assert.equal(diagnostics[0].severity, SEVERITY.INFO);
+    assert.match(diagnostics[0].message, /^Instruction files: 1 candidate\(s\)/);
+    assert.equal(diagnostics[0].remedy.action, REMEDY_ACTION.ADVISE);
+    assert.equal(diagnostics[0].remedy.args.command, 'gsd-tools validate instructions');
+  });
+
+  test('silent when every reference holds', (t) => {
+    const cwd = project(t, 'Run the tests.\n');
+    assert.deepEqual(ruleFor('I012').check(buildPlanningSnapshot(cwd)), []);
+  });
+
+  test('silent when the snapshot carries no directory', () => {
+    assert.deepEqual(ruleFor('I012').check({}), []);
   });
 });

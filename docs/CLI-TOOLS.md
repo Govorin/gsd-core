@@ -1102,6 +1102,9 @@ node gsd-tools.cjs validate consistency
 # Check .planning/ integrity, optionally repair
 node gsd-tools.cjs validate health [--repair] [--backfill] [--only CODE[,CODE...]]
 
+# Instruction files (CLAUDE.md, AGENTS.md, .planning docs) against the code: advisory candidates, each with a proof command
+node gsd-tools.cjs validate instructions [--json]
+
 # Probe context-window utilization for status-line / hook callers (v1.40.0)
 node gsd-tools.cjs validate context
 
@@ -1110,6 +1113,8 @@ node gsd-tools.cjs validate context --json
 ```
 
 `validate health --repair` applies every non-destructive remedy it reports. `--only CODE[,CODE...]` limits the run to those diagnostic codes (case-insensitive, for example `--repair --only W031` to normalize report statuses without also rewriting config.json or backfilling MILESTONES.md); every finding is still reported. An empty list, a code the health rule table does not define, or `--only` without `--repair`/`--backfill` is a usage error (`reason: usage`) and nothing is read or written.
+
+`validate instructions` is the advisory health of the files an agent reads as project rules: every instruction file `init` lists plus `.planning/PROJECT.md` and `.planning/codebase/*.md`. A candidate is one of `dangling-path` (an inline-code path that exists neither from the repository root nor from the file's directory, git-ignored output excepted), `dangling-command` (`npm|pnpm|yarn|bun run <script>` no package.json on the way defines, `make <target>` no Makefile defines), `dangling-symbol` (an identifier-shaped token the symbol index and `git grep -w` both miss), `stale` (100 or more commits of code in the file's directory since its last edit), `oversized` (over 150 lines), `restates-structure` (a directory tree or a "project structure" heading) and `reported-conflict` (an `instruction_conflicts` entry an agent wrote in a SUMMARY, VERIFICATION or REVIEW frontmatter of an active phase: `"<file>:<line> | <what it says> | <what the code shows> | <command>"`). Each carries a `proof_cmd` run from the repository root; `not_measured` lists what the pass did not judge (`gsd-tools` verbs and `/gsd-*` commands, tokens in non-shell fenced blocks). It blocks nothing. It runs by itself at a phase start (the `instructions` line of `config-advise --apply`), at `phase complete` (`instruction_health`) and as health code `I012`.
 
 `validate consistency`'s `warnings` entries are coded diagnostics (`{code, message, fix, repairable}`), not bare strings. A phase declared in ROADMAP.md with no directory on disk, or a directory on disk with no ROADMAP.md entry, reports under `W006`/`W007` — the same codes `validate health` uses for the identical check, since it's one enumeration with two callers, not a separate check. The four subjects unique to this command (numbering gaps in phases or plans, orphan `*-SUMMARY.md` files, plans missing `wave` frontmatter) use a new `C0NN` code range (`C001`-`C004`).
 

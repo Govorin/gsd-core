@@ -245,6 +245,23 @@ export function collectInstructionFiles(
 }
 
 /**
+ * The one sentence every agent that reads project instructions, a PLAN, a CONTEXT or a doc carries:
+ * when the text and the code disagree about the code, the code wins, and the disagreement is written
+ * down where a later step can collect it (`src/instruction-health.cts` reads `instruction_conflicts`).
+ * Measured: without it 90.1 % of agent choices follow a stale instruction file over the working code,
+ * with it 91.4 % follow the code (Xu and Wu, "Stale Instruction Files Override the Code", 2026).
+ *
+ * The wording lives here and, byte for byte, in `gsd-core/references/mandatory-initial-read.md` (the
+ * preamble planner, verifier, executor, researcher and debugger load): a test holds the two equal, so
+ * an agent file that is at its size ceiling carries it through the reference, not its own bytes.
+ */
+export const INSTRUCTION_TRUST_RULE =
+  'If an instruction file, PLAN, CONTEXT or doc says something about the existing code that the code contradicts, ' +
+  'believe the code, say so, and do not change working code to match the text. ' +
+  'Report each conflict as an `instruction_conflicts` entry in the frontmatter of your SUMMARY.md, VERIFICATION.md or REVIEW.md: ' +
+  '`"<file>:<line> | <what it says> | <what the code shows> | <command that shows it>"`.';
+
+/**
  * The prompt block an orchestrator pastes into an agent's prompt: one `- path` line per file
  * (`large` ones say headings only), and a line when the cap cut files. Empty when there are none.
  */
@@ -254,5 +271,5 @@ export function renderInstructionFilesBlock(result: InstructionFilesResult): str
   const lines = result.files.map((f) => (largeSet.has(f) ? `- ${f} (large: read headings only)` : `- ${f}`));
   if (result.omitted > 0) lines.push(`- (${result.omitted} more instruction file(s) elsewhere in the repo are not listed: they are outside the paths this plan modifies)`);
   if (result.truncated > 0) lines.push(`- (${result.truncated} more instruction file(s) not listed — the list is capped at ${INSTRUCTION_FILES_MAX})`);
-  return `<instruction_files>\nRead every file below; follow them as project rules.\n${lines.join('\n')}\n</instruction_files>`;
+  return `<instruction_files>\nRead every file below; follow them as project rules. ${INSTRUCTION_TRUST_RULE}\n${lines.join('\n')}\n</instruction_files>`;
 }

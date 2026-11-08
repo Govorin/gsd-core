@@ -422,6 +422,8 @@ build/
 /gsd-core/bin/lib/verify-gates.cjs
 /gsd-core/bin/lib/init.cjs
 /gsd-core/bin/lib/instruction-files.cjs
+/gsd-core/bin/lib/instruction-health.cjs
+/gsd-core/bin/lib/verify-reachability.cjs
 /gsd-core/bin/lib/uat.cjs
 /gsd-core/bin/lib/coverage.cjs
 /gsd-core/bin/lib/uat-predicate.cjs

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 430,
+  "count": 435,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -10,6 +10,7 @@
     "CONTRACT": 8,
     "EXEC": 8,
     "GSD-RESEARCH": 6,
+    "INSTRUCTION": 3,
     "LEARNING": 1,
     "LIVE-CONFIG": 6,
     "META": 4,
@@ -35,6 +36,7 @@
     "TOOL": 5,
     "UAT": 2,
     "UI": 3,
+    "VERIFY": 2,
     "WAVE": 5,
     "WORKSTREAM": 5,
     "WORKTREE": 25
@@ -259,6 +261,21 @@
       "id": "GSD-RESEARCH.PROVIDER.availability",
       "klass": "GSD-RESEARCH",
       "value": "config flags brave_search/exa_search/firecrawl/tavily_search/ref_search/perplexity/jina (env <X>_API_KEY or ~/.gsd/<x>_api_key); context7/jina/websearch always available; planResearch falls through waterfall to websearch terminal"
+    },
+    {
+      "id": "INSTRUCTION.HEALTH.kinds",
+      "klass": "INSTRUCTION",
+      "value": "validate instructions (src/instruction-health.cts) reads resolveInstructionFiles + .planning/PROJECT.md + .planning/codebase/*.md: dangling-path, dangling-command (npm|pnpm|yarn|bun run, make), dangling-symbol (symbol index, then git grep -w), stale (STALE_AFTER_COMMITS 100 code commits in the file's directory since its last edit), oversized (MAX_INSTRUCTION_LINES 150), restates-structure (TREE_RUN_LINES 6 or a structure heading), reported-conflict (instruction_conflicts of active phases); every candidate has proof_cmd; not_measured names gsd-tools verbs, /gsd-* commands and non-shell fences"
+    },
+    {
+      "id": "INSTRUCTION.HEALTH.trigger",
+      "klass": "INSTRUCTION",
+      "value": "config-advise --apply carries the line as instructions (plan-phase, execute-phase and every autonomous phase read it through config-advise-apply.md), phase complete returns instruction_health (execute-phase update_roadmap prints it), validate health reports it as I012 (info)"
+    },
+    {
+      "id": "INSTRUCTION.TRUST.rule",
+      "klass": "INSTRUCTION",
+      "value": "INSTRUCTION_TRUST_RULE (src/instruction-files.cts) is one sentence: where an instruction file, PLAN, CONTEXT or doc says something about the existing code that the code contradicts, believe the code, do not rewrite working code to match, and report an instruction_conflicts entry \"<file>:<line> | <what it says> | <what the code shows> | <command>\" in the frontmatter of SUMMARY, VERIFICATION or REVIEW; it rides in the <instruction_files> block (executor, reviewers, fixer, quick, verifier spawn) and, byte for byte, in references/mandatory-initial-read.md (planner, verifier, executor, researcher, debugger), so no size-capped agent file carries it; tests/instruction-trust-rule.test.cjs holds the two equal"
     },
     {
       "id": "LEARNING.prompt-budget.boundary-gap",
@@ -2014,6 +2031,16 @@
       "id": "UI.STORIES.plan-check",
       "klass": "UI",
       "value": "verify plan-structure errors, only when Storybook is detected (src/ui-signals.cts detectStorybook): a new (not on disk) component file in files_modified without a *.stories.* file in the same directory in the plan or beside it on disk; and a plan that rewrites an existing accepted screenshot (__screenshots__, *-snapshots, __image_snapshots__)"
+    },
+    {
+      "id": "VERIFY.REACHABILITY.record",
+      "klass": "VERIFY",
+      "value": "verify reachability-from-prod (src/verify-reachability.cts) writes a reachability: block into the phase's VERIFICATION.md: the exports the plans' commits added (censusPlanDiff), per symbol prod-consumed | test-only | unconsumed | entry-or-public over the HEAD import graph (names bound, re-export chains followed, type-only edges no consumer of a value); a file the phase created is live only through a live product file or an entry point (fixpoint); lists capped at MAX_RECORDED 25 with the true totals beside them; not_measured names languages the graph does not read, dynamic imports, unreachable commits"
+    },
+    {
+      "id": "VERIFY.REACHABILITY.trigger",
+      "klass": "VERIFY",
+      "value": "mn-verify-gate step at verify:pre under workflow.reachability_from_prod (default true, onError skip); the verifier reads the block from references/verifier-phase-gates.md: a test-only entry a must-have depends on is a WARNING, never a BLOCKER by itself"
     },
     {
       "id": "WAVE.LESSON.agent-narrative-unreliable",

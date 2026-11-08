@@ -8,7 +8,9 @@ switches on the ones they ask for. Same in the manual path and in `/gsd:autonomo
 ADVISED=$(gsd_run config-advise --apply --json 2>/dev/null) || ADVISED=""
 ```
 
-Read `ADVISED` in-context (an `@file:` pointer is read first; no `jq` pipeline). It is `{applied, newly_declined, line, commit}`.
+Read `ADVISED` in-context (an `@file:` pointer is read first; no `jq` pipeline). It is `{applied, newly_declined, line, commit, instructions}`.
+
+- `instructions` is not null: print it as one line too. It says that CLAUDE.md / AGENTS.md / `.planning` docs name paths, scripts or symbols that are not there, are stale or oversized; advisory, proofs in `gsd_run validate instructions`. Never a question, never a stop.
 
 - `line` is not null: print it as one line (in `response_language` when set) — what was enabled, why, and the command that rolls it back.
 - `commit` is not null: commit it on its own, never inside a phase commit:

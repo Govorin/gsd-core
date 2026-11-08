@@ -123,6 +123,7 @@
  *   validate consistency               Check phase numbering, disk/roadmap sync
  *   validate health [--repair]         Check .planning/ integrity, optionally repair
  *   validate agents                    Check GSD agent installation status
+ *   validate instructions [--json]     CLAUDE.md/AGENTS.md/.planning docs vs the code: candidates + proof commands
  *
  * Planning Snapshot:
  *   planning inspect                   Read-only schema-v1 canonical planning snapshot
@@ -182,6 +183,7 @@
  *   verify contract-gate --phase <N>   Run the contract's typecheck and red tests, record the result
  *   verify contract-decide <phase> --decision approve|amend|reject|defer --by owner|agent
  *   verify contract-freeze --phase <N> Frozen contract files changed since the approval?
+ *   verify reachability-from-prod --phase <N>  Is the code the phase created reached by anything but a test or a demo? (records, advisory)
  *   verify lint-command [--raw]        The project's workflow.verify_gates.lint (post-merge lint gate)
  *   verify phase-completeness <phase>  Check all plans have summaries
  *   verify references <file>           Check @-refs + paths resolve

@@ -90,6 +90,7 @@ flowchart LR
     c_verify_pre_architecture_agent_gsd_architect_reviewer["architecture#58; agent gsd-architect-reviewer"]:::capability
     c_verify_pre_mn_verify_gate_command_verify_gates["mn-verify-gate#58; command verify gates"]:::capability
     c_verify_pre_mn_verify_gate_command_verify_mutation["mn-verify-gate#58; command verify mutation"]:::capability
+    c_verify_pre_mn_verify_gate_command_verify_reachability_from_prod["mn-verify-gate#58; command verify reachability-from-prod"]:::capability
     p_verify_post{{"verify#58;post"}}:::point
     c_verify_post_mempalace_skill_mempalace_capture["mempalace#58; skill mempalace-capture"]:::capability
     c_verify_post_nyquist_skill_validate_phase["nyquist#58; skill validate-phase"]:::capability
@@ -127,6 +128,7 @@ flowchart LR
   p_verify_pre -.-> c_verify_pre_architecture_agent_gsd_architect_reviewer
   p_verify_pre -.-> c_verify_pre_mn_verify_gate_command_verify_gates
   p_verify_pre -.-> c_verify_pre_mn_verify_gate_command_verify_mutation
+  p_verify_pre -.-> c_verify_pre_mn_verify_gate_command_verify_reachability_from_prod
   u_step_verify_pre_hooks --> p_verify_pre
   p_verify_post -.-> c_verify_post_mempalace_skill_mempalace_capture
   p_verify_post -.-> c_verify_post_nyquist_skill_validate_phase

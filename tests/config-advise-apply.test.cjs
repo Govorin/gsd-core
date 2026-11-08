@@ -201,7 +201,7 @@ describe('config-advise --apply', () => {
     apply();
     const before = fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8');
     const second = apply();
-    assert.deepEqual(second, { applied: [], newly_declined: [], line: null, commit: null });
+    assert.deepEqual(second, { applied: [], newly_declined: [], line: null, commit: null, instructions: null });
     assert.equal(fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8'), before);
   });
 
@@ -211,7 +211,7 @@ describe('config-advise --apply', () => {
     phase(dir, '01-small', plans(T.PLANS_PER_PHASE - 1));
     const cfg = path.join(dir, '.planning', 'config.json');
     const before = fs.existsSync(cfg) ? fs.readFileSync(cfg, 'utf8') : null;
-    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null });
+    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null, instructions: null });
     assert.equal(fs.existsSync(cfg) ? fs.readFileSync(cfg, 'utf8') : null, before);
   });
 
@@ -226,7 +226,7 @@ describe('config-advise --apply', () => {
     assert.deepEqual(readConfig(dir).advisor.declined, ['plan_chunked']);
     // And stays declined on every later run, with no further write.
     const before = fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8');
-    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null });
+    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null, instructions: null });
     assert.equal(fs.readFileSync(path.join(dir, '.planning', 'config.json'), 'utf8'), before);
   });
 
@@ -242,7 +242,7 @@ describe('config-advise --apply', () => {
   test('--decline refuses a rule before the advisor ever applies it', () => {
     const declined = runGsdTools(['config-advise', '--decline', 'plan_chunked'], dir);
     assert.equal(declined.success, true, declined.error);
-    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null });
+    assert.deepEqual(apply(), { applied: [], newly_declined: [], line: null, commit: null, instructions: null });
     assert.notEqual(readConfig(dir).workflow?.plan_chunked, true);
   });
 
