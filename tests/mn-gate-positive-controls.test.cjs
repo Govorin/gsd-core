@@ -280,6 +280,40 @@ gateControl({
   greenScenario: undeclaredExportsScenario('export interface Order {}\n', { block: true }),
 });
 
+/** An approved contract plan over one port file; `edited` commits a change to that file after the approval stamp. */
+function contractFreezeScenario({ edited }) {
+  return {
+    git: true,
+    setup: (dir) => {
+      const planText = (approved) => {
+        const stamp = approved === null ? '' : `contract_approved: ${approved}\n`;
+        return `---\nphase: 01-gate\nplan: 00\ntype: contract\nwave: 0\nfiles_modified: [libs/book/ports/book.port.ts]\ncontract_class: internal\n${stamp}---\n\n<objective>forms</objective>\n`;
+      };
+      put(dir, `${PHASE}/01-00-PLAN.md`, planText(null));
+      put(dir, 'libs/book/ports/book.port.ts', 'export interface BookPort { a(): void }\n');
+      const approved = commitAll(dir, 'feat(01-00): contract');
+      put(dir, `${PHASE}/01-00-PLAN.md`, planText(approved));
+      if (edited) {
+        put(dir, 'libs/book/ports/book.port.ts', 'export interface BookPort { a(): void; invented(): void }\n');
+        commitAll(dir, 'feat(01-01): invent');
+      }
+    },
+    args: ['01'],
+  };
+}
+
+gateControl({
+  gate: 'mn-contract-freeze',
+  module: require('../gsd-core/bin/lib/gate-mn-contract-freeze.cjs'),
+  fn: 'evaluateMnContractFreeze',
+  red: 'block',
+  expectRed: { status: 'finding' },
+  // A frozen contract file changed after the approval, with no amendment.
+  redScenario: contractFreezeScenario({ edited: true }),
+  // The same approval, the file untouched.
+  greenScenario: contractFreezeScenario({ edited: false }),
+});
+
 /** A plan that declares a Pencil design file in files_modified, and a project-local Claude executor with `tools`. */
 function toolPreflightScenario(tools) {
   return {

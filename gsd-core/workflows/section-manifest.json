@@ -37,6 +37,11 @@
         "read": "gsd-core/workflows/autonomous/steps/converge-loop.md"
       },
       {
+        "id": "contract-wait",
+        "when": "always",
+        "read": "gsd-core/workflows/autonomous/steps/contract-wait.md"
+      },
+      {
         "id": "blocking-gates",
         "when": "always",
         "read": "gsd-core/workflows/autonomous/steps/blocking-gates.md"

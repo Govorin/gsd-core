@@ -40,7 +40,7 @@ describe('audit-uat owner_debt', () => {
 
   test('no human items: nothing waits and there is no line (boundary 0)', () => {
     phase('01-a', { '01-VERIFICATION.md': '---\nphase: 01\nstatus: passed\n---\n\n# V\n' });
-    assert.deepEqual(debt(), { items: 0, minutes: 0, by_class: { device: 0, 'owner-decision': 0, unclassified: 0 }, automatable: 0, line: null });
+    assert.deepEqual(debt(), { items: 0, minutes: 0, by_class: { device: 0, 'owner-decision': 0, unclassified: 0 }, automatable: 0, contracts: 0, line: null });
   });
 
   test('one unclassified item (a report written before the classes existed): 1 item, 3 min (boundary 1)', () => {

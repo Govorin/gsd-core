@@ -21,6 +21,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { locateFrontmatterFence } from './frontmatter-fence.cjs';
+import { contractCompletionRefusal } from './contract-first.cjs';
+import { findProjectRoot } from './project-root.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- io.cjs is an export= CommonJS module
 import ioMod = require('./io.cjs');
 const { output, error, ERROR_REASON, formatDiagnosticToken } = ioMod;
@@ -6719,6 +6721,13 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
         `Completing a phase with unexecuted plans is what lost an entire promised deliverable silently (#2648).`,
       ERROR_REASON.PHASE_PLAN_COVERAGE_INCOMPLETE,
     );
+  }
+
+  // F1 (contract-first): a phase with a contract plan completes only over an approved contract — the
+  // same refusal in the manual path and in autonomous. A phase with no contract plan is untouched.
+  const contractRefusal = contractCompletionRefusal(findProjectRoot(cwd), phaseFullDir);
+  if (contractRefusal !== null) {
+    error(`Phase ${phaseNum} cannot be completed: ${contractRefusal}.`, ERROR_REASON.PHASE_CONTRACT_NOT_APPROVED);
   }
 
   try {

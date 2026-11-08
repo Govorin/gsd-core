@@ -1,12 +1,13 @@
 {
   "schemaVersion": 1,
-  "count": 417,
+  "count": 425,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
     "CI": 2,
     "CONFIG": 10,
     "CONTENT-ROOT": 6,
+    "CONTRACT": 8,
     "EXEC": 8,
     "GSD-RESEARCH": 6,
     "LEARNING": 1,
@@ -147,6 +148,46 @@
       "id": "CONTENT-ROOT.SEAM.test-anchors",
       "klass": "CONTENT-ROOT",
       "value": "[tests/project-root.test.cjs::one content boundary, tests/diagrams-check.test.cjs::monorepo sub-project: one content boundary|outside git: the boundary is the project]"
+    },
+    {
+      "id": "CONTRACT.FIRST.close",
+      "klass": "CONTRACT",
+      "value": "phase complete refuses a contract plan with no contract_approved, a rejected one, and an external one approved by the pipeline (ERROR_REASON.PHASE_CONTRACT_NOT_APPROVED); milestone complete refuses over listContractDecisions (external awaiting approval, agent-approved unconfirmed) unless deferred with a reason or --force"
+    },
+    {
+      "id": "CONTRACT.FIRST.decision",
+      "klass": "CONTRACT",
+      "value": "verify contract-decide --decision approve|amend|reject|defer --by owner|agent: approve stamps contract_approved: <HEAD sha>; --by agent is refused for an external contract and never accepts an unmeasured gate (--accept-unmeasured, owner only); reject/amend/defer need --reason"
+    },
+    {
+      "id": "CONTRACT.FIRST.freeze",
+      "klass": "CONTRACT",
+      "value": "check mn-contract-freeze at execute:wave:post (blocking, onError halt) and verify contract-freeze: files_modified minus contract_open changed since contract_approved is a finding; an amendment re-stamps HEAD and logs contract_amendments; contract.paths bounds what a contract plan may list; the listing is capped at 50 with the total beside it"
+    },
+    {
+      "id": "CONTRACT.FIRST.gate",
+      "klass": "CONTRACT",
+      "value": "verify contract-gate runs contract.gate.typecheck (else the typecheck check of workflow.verify_gates) and contract.gate.tests through verify-gates runGates and records contract_gate_* in the plan: typecheck must pass, tests must FAIL; a command that could not run is unmeasured, never a pass"
+    },
+    {
+      "id": "CONTRACT.FIRST.owner-list",
+      "klass": "CONTRACT",
+      "value": "audit-uat summary.owner_debt counts each listContractDecisions item as an owner-decision of 10 minutes (CONTRACT_REVIEW_MINUTES) in items, by_class and minutes, and in contracts"
+    },
+    {
+      "id": "CONTRACT.FIRST.plan",
+      "klass": "CONTRACT",
+      "value": "type: contract, wave 0, forms only; frontmatter contract_class internal|external (absent = external), files_modified frozen after approval, contract_open = stubs executors fill"
+    },
+    {
+      "id": "CONTRACT.FIRST.states",
+      "klass": "CONTRACT",
+      "value": "none (DESIGN.md ## Contracts declares no signature) | plan | execute (no SUMMARY) | gate (no record, or the contract files changed since) | revise (typecheck not pass, or tests not red) | approve | amend (rejected) | done; several contract plans report the state needing attention first"
+    },
+    {
+      "id": "CONTRACT.FIRST.trigger",
+      "klass": "CONTRACT",
+      "value": "config-advise rule contract_first (a ports or dtos directory, or a *.stories.* file, within 9 levels) switches on workflow.contract_first + workflow.architecture_design at a phase or milestone start and remembers an owner's false; plan-phase 7.85 follows the state at plan:pre, execute-phase runs wave 0 (partial-wave stops after it), autonomous contract-wait defers an external contract to the owner list and goes on; no command to remember"
     },
     {
       "id": "EXEC.CLASSIFY.classes",

@@ -552,6 +552,8 @@ export default tseslint.config(
       'gsd-core/bin/lib/ui-signals.cjs',
       'gsd-core/bin/lib/ui-skills.cjs',
       'gsd-core/bin/lib/plan-refresh.cjs',
+      'gsd-core/bin/lib/contract-first.cjs',
+      'gsd-core/bin/lib/gate-mn-contract-freeze.cjs',
       'gsd-core/bin/lib/rules-registry.cjs',
       'gsd-core/bin/lib/mn-assertion-count.cjs',
       'gsd-core/bin/lib/verify-mutation.cjs',

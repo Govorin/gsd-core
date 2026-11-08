@@ -17,6 +17,7 @@ import stateMod = require('./state.cjs');
 import { platformWriteSync, platformReadSync, platformEnsureDir, execGit, retryRenameSync, contentChangedAfterNormalize } from './shell-command-projection.cjs';
 import { formatGsdSlash, resolveRuntime } from './runtime-slash.cjs';
 import { realClock } from './clock.cjs';
+import { listContractDecisions } from './contract-first.cjs';
 import { transitionCore } from './state-transition.cjs';
 import { writeSetComplete } from './write-set.cjs';
 import type { WriteSet } from './write-set.cjs';
@@ -1001,6 +1002,18 @@ function cmdMilestoneComplete(cwd: string, version: string, options: MilestoneCo
       error(
         `milestone complete refused: ${open.length} manual-check item(s) are open and not deferred with a reason:\n${lines.join('\n')}\n` +
           'Resolve them (/gsd-verify-work <phase>), or defer each with its own reason, then re-run. --force skips this check.',
+      );
+    }
+
+    // F1: a contract the pipeline approved on its own, or one that waits for the owner, closes the
+    // milestone only once the owner confirmed it, rejected it, or deferred it with a reason.
+    const decisions = listContractDecisions(cwd);
+    if (decisions.length > 0) {
+      const lines = decisions.map((d) =>
+        `  - phase ${d.phase} ${d.plan} (${d.kind === 'external-pending' ? 'external contract awaiting approval' : 'approved by the pipeline, not confirmed'}) — ${d.command}`);
+      error(
+        `milestone complete refused: ${decisions.length} contract decision(s) wait on the owner:\n${lines.join('\n')}\n` +
+          'Confirm each (the command above), reject it (--decision reject --reason), or defer it with its own reason (--decision defer --reason), then re-run. --force skips this check.',
       );
     }
   }

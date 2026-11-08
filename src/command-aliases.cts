@@ -334,6 +334,43 @@ export const VERIFY_COMMAND_ALIASES: CommandAlias[] = [
     ],
     "subcommand": "plan-refresh",
     "mutation": false
+  },
+  {
+    // Read-only (F1): where the phase is on the way to an approved contract (a state machine the
+    // planning workflow follows). The `contract-first` capability's plan:pre step.
+    "canonical": "verify.contract-need",
+    "aliases": [
+      "verify contract-need"
+    ],
+    "subcommand": "contract-need",
+    "mutation": false
+  },
+  {
+    // Records (F1): runs the contract's typecheck and red tests, writes the result into the contract plan.
+    "canonical": "verify.contract-gate",
+    "aliases": [
+      "verify contract-gate"
+    ],
+    "subcommand": "contract-gate",
+    "mutation": true
+  },
+  {
+    // Writes (F1): the one writer of a contract's decision (approve, amend, reject, defer).
+    "canonical": "verify.contract-decide",
+    "aliases": [
+      "verify contract-decide"
+    ],
+    "subcommand": "contract-decide",
+    "mutation": true
+  },
+  {
+    // Read-only (F1): did a frozen contract file change since its approval?
+    "canonical": "verify.contract-freeze",
+    "aliases": [
+      "verify contract-freeze"
+    ],
+    "subcommand": "contract-freeze",
+    "mutation": false
   }
 ];
 

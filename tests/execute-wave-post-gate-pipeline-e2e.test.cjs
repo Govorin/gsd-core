@@ -628,8 +628,9 @@ describe('F. Real registry execute:wave:post shape — guard against accidental 
     // The mn fork's mn-verify-gate capability adds its own gates at this point
     // (the fork's verify gates, run per wave); they are counted apart so an
     // upstream gate that vanishes or appears still fails here.
-    const FORK_CAP_ID = 'mn-verify-gate';
-    const upstreamGates = point.gates.filter(g => g.capId !== FORK_CAP_ID);
+    // contract-first (F1) is the fork's own capability and adds its freeze gate here too.
+    const FORK_CAP_IDS = new Set(['mn-verify-gate', 'contract-first']);
+    const upstreamGates = point.gates.filter(g => !FORK_CAP_IDS.has(g.capId));
     assert.strictEqual(upstreamGates.length, 3,
       `execute:wave:post must have exactly 3 upstream gates; got ${upstreamGates.length} (${upstreamGates.map(g => g.capId).join(', ')})`);
 

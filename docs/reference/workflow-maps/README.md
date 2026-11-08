@@ -48,7 +48,7 @@
 | [audit-fix](audit-fix.md) | 7 шагов `<step>` | 1 | 1 |  | 2 / 2 | 0 |
 | [audit-milestone](audit-milestone.md) | 9 разделов H2 | 1 | 1 | `verify:post` | 0 / 0 | 0 |
 | [audit-uat](audit-uat.md) | 4 шага `<step>` | 0 | 0 |  | 0 / 1 | 0 |
-| [autonomous](autonomous.md) | 7 шагов `<step>`, 11 секций `gsd:section` | 0 | 0 | `execute:post`, `verify:post`, `ship:pre`, `verify:pre` | 18 / 34 | 0 |
+| [autonomous](autonomous.md) | 7 шагов `<step>`, 12 секций `gsd:section` | 0 | 0 | `execute:post`, `verify:post`, `ship:pre`, `verify:pre` | 18 / 34 | 0 |
 | [check-todos](check-todos.md) | 10 шагов `<step>` | 0 | 0 |  | 5 / 6 | 0 |
 | [cleanup](cleanup.md) | 9 шагов `<step>` | 0 | 0 |  | 0 / 1 | 0 |
 | [code-review-fix](code-review-fix.md) | 10 шагов `<step>` | 3 | 2 | `execute:post` | 0 / 0 | 0 |
@@ -90,7 +90,7 @@
 | [note](note.md) | 5 шагов `<step>` | 0 | 0 |  | 0 / 0 | 0 |
 | [onboard](onboard.md) | 4 раздела H2 | 0 | 0 |  | 6 / 6 | 0 |
 | [pause-work](pause-work.md) | 6 шагов `<step>` | 0 | 0 |  | 0 / 0 | 0 |
-| [plan-phase](plan-phase.md) | 41 раздел H2, 6 секций `gsd:section` | 10 | 2 | `plan:pre`, `plan:post` | 17 / 44 | 0 |
+| [plan-phase](plan-phase.md) | 42 раздела H2, 6 секций `gsd:section` | 10 | 2 | `plan:pre`, `plan:post` | 17 / 44 | 0 |
 | [plan-review-convergence](plan-review-convergence.md) | 6 разделов H2 | 0 | 0 |  | 3 / 4 | 0 |
 | [plant-seed](plant-seed.md) | 8 шагов `<step>` | 0 | 0 |  | 0 / 0 | 0 |
 | [pr-branch](pr-branch.md) | 5 шагов `<step>` | 0 | 0 |  | 1 / 3 | 0 |

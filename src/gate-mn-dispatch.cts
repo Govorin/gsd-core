@@ -35,6 +35,7 @@ import { evaluateMnFailurePaths } from './gate-mn-failure-paths.cjs';
 import { evaluateMnToolPreflight } from './gate-mn-tool-preflight.cjs';
 import { evaluateMnRequirementsReview } from './gate-mn-requirements-review.cjs';
 import { evaluateMnUndeclaredExports } from './gate-mn-undeclared-exports.cjs';
+import { evaluateMnContractFreeze } from './gate-mn-contract-freeze.cjs';
 
 type MnGateEvaluator = (input: MnGateInput) => GateResult;
 
@@ -68,6 +69,8 @@ const MN_CHECK_VERBS: Readonly<Record<string, MnGateEntry>> = Object.freeze({
   'mn-tool-preflight': { evaluate: evaluateMnToolPreflight, scope: 'phase' },
   // TC-5: a wave's new exports against the plans' Artifacts sections; advisory unless the block key is on.
   'mn-undeclared-exports': { evaluate: evaluateMnUndeclaredExports, scope: 'phase' },
+  // F1: a file of an approved contract plan changed after the approval; the contract-first capability's wave-post gate.
+  'mn-contract-freeze': { evaluate: evaluateMnContractFreeze, scope: 'phase' },
   // mn-requirements-review's roadmap:pre gate (ADR-5212): the milestone is judged, not a phase.
   'mn-requirements-review': { evaluate: (input) => evaluateMnRequirementsReview(input), scope: 'project' },
 });
