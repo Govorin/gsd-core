@@ -23,6 +23,8 @@ import { locateFrontmatterFence } from './frontmatter-fence.cjs';
 import { matchLines, writeScope, type WriteScope } from './markdown-line-diff.cjs';
 import { hostBehaviorsFor } from './runtime-name-policy.cjs';
 import { readOnlyGitEnv } from './read-only-git-env.cjs';
+import { withIndexLockRetry, gitLockRetryPolicyFromEnv } from './git-lock-retry.cjs';
+import type { GitLockRetryPolicy } from './git-lock-retry.cjs';
 
 /**
  * Convert a filesystem path to POSIX form (forward slashes) by translating the
@@ -722,7 +724,7 @@ export const GIT_STABLE_LOCALE_ENV: Readonly<Record<string, string>> = Object.fr
  * with the repository — a whole-window `git log --numstat`; an overflow kills git and arrives as
  * `error.code === 'ENOBUFS'`.
  */
-export function execGit(args: string[], opts: { cwd?: string; env?: Record<string, string>; timeout?: number; maxBuffer?: number; input?: string | Buffer; encoding?: BufferEncoding; trim?: boolean } = {}): SpawnResultOutput {
+export function execGit(args: string[], opts: { cwd?: string; env?: Record<string, string>; timeout?: number; maxBuffer?: number; input?: string | Buffer; encoding?: BufferEncoding; trim?: boolean; lockRetry?: GitLockRetryPolicy } = {}): SpawnResultOutput {
   // Non-interactive defaults: a hung credential prompt or terminal-input
   // probe must surface as a timeout, not block the tool forever. The locale
   // is pinned so the text callers match on is git's untranslated text.
@@ -746,17 +748,22 @@ export function execGit(args: string[], opts: { cwd?: string; env?: Record<strin
     ...GIT_STABLE_LOCALE_ENV,
     ...(opts.env || {}),
   };
-  const result = childProcess.spawnSync('git', args, {
-    cwd: opts.cwd,
-    env,
-    encoding: opts.encoding ?? 'utf-8',
-    stdio: 'pipe',
-    timeout: opts.timeout ?? 10_000,
-    ...(opts.maxBuffer !== undefined ? { maxBuffer: opts.maxBuffer } : {}),
-    ...(opts.input !== undefined ? { input: opts.input } : {}),
-    windowsHide: true,
-  });
-  return _spawnResult(result, 'git', opts.trim ?? true);
+  // Parallel agents share one `.git`: the loser of a race for `.git/index.lock` fails in
+  // milliseconds with a recognisable message. Wait and ask again, bounded and only on that
+  // signature (src/git-lock-retry.cts) — every git write this tool makes passes through here.
+  return withIndexLockRetry(
+    () => _spawnResult(childProcess.spawnSync('git', args, {
+      cwd: opts.cwd,
+      env,
+      encoding: opts.encoding ?? 'utf-8',
+      stdio: 'pipe',
+      timeout: opts.timeout ?? 10_000,
+      ...(opts.maxBuffer !== undefined ? { maxBuffer: opts.maxBuffer } : {}),
+      ...(opts.input !== undefined ? { input: opts.input } : {}),
+      windowsHide: true,
+    }), 'git', opts.trim ?? true),
+    opts.lockRetry ?? gitLockRetryPolicyFromEnv(),
+  );
 }
 
 export function execNpm(args: string[], opts: { cwd?: string; timeout?: number } = {}): SpawnResultOutput {
