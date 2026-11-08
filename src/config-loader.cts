@@ -855,7 +855,7 @@ function loadConfigResolvedInternal(cwd: string, options: Record<string, unknown
     const KNOWN_TOP_LEVEL = new Set([
       ...[...VALID_CONFIG_KEYS].map((k: string) => k.split('.')[0]),
       ...(DYNAMIC_KEY_PATTERNS as unknown as Array<{ topLevel: string }>).map(p => p.topLevel),
-      'model_overrides', 'context_window', 'resolve_model_ids', 'claude_md_path', 'effort', 'fast_mode',
+      'model_overrides', 'context_window', 'resolve_model_ids', 'claude_md_path', 'rules_registry', 'effort', 'fast_mode',
       'depth', 'multiRepo', 'branching_strategy', 'research',
     ]);
 
@@ -998,6 +998,8 @@ function loadConfigResolvedInternal(cwd: string, options: Record<string, unknown
       manager: (parsed['manager']) || {},
       response_language: get('response_language') || null,
       claude_md_path: get('claude_md_path') || null,
+      // F5: the project's rules registry (JSON of rules by ID; src/rules-registry.cts).
+      rules_registry: get('rules_registry') || null,
       claude_md_assembly: (parsed['claude_md_assembly']) || null,
       phase_id_convention: get('phase_id_convention') ?? null,
       // #3691: the documented central review key. Declared here (not federated —

@@ -49,6 +49,11 @@ describe('autonomous reaches the points of the manual path', () => {
     assert.match(autonomous, /Skill\(skill="gsd-execute-phase"/);
   });
 
+  test('every wave passes execute:wave:pre, where the plan refresh (F4) fires, because autonomous runs execute-phase', () => {
+    assert.ok(renderedPoints(executePhase).has('execute:wave:pre'));
+    assert.equal(renderedPoints(autonomous).has('execute:wave:pre'), false, 'autonomous must not re-render it: it would run twice');
+  });
+
   test('the review-and-fix chain reads the point the manual phase-end review registers at', () => {
     assert.ok(renderedPoints(stepBody(autonomous, 'execute_phase')).has('execute:post'), 'autonomous step 3c.5 renders execute:post');
     assert.ok(renderedPoints(verifyPhaseGoal).has('execute:post'), 'the manual code_review_gate renders execute:post');

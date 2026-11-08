@@ -127,7 +127,8 @@ import { resolveReportedRuntime } from './host-runtime-detection.cjs';
 import { tryWithinRoot, loadTrustedGlobalRoots, PathAcceptance } from './security.cjs';
 import { getGlobalSkillDir, getGlobalSkillDisplayPath, getGlobalSkillsBase, getGlobalConfigDir, resolveGsdHome } from './runtime-homes.cjs';
 import { readAutoChainState } from './auto-chain-state.cjs';
-import { planScope, resolveExtraSkills, withExtraSkills } from './ui-skills.cjs';
+import { planScope, resolveExtraSkills, withExtraSkills, PLAN_SKILL_AGENTS } from './ui-skills.cjs';
+import { rulesBlockForPlan } from './rules-registry.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- frontmatter.cjs is an export= CommonJS module
 import frontmatterMod = require('./frontmatter.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- verification.cjs is an export= CommonJS module
@@ -4895,13 +4896,18 @@ function cmdAgentSkills(
   const { source, degraded } = resolved;
   // `ui.skills` and the skills a plan names ride on the agent's own `agent_skills` list.
   let config = resolved.config;
+  // F5: the rules the plan names reach its executor as the registry's own text, in the same output.
+  let rulesBlock = '';
   {
     let scope: { files: string[] | null; declaredSkills: string[] } | null = null;
     if (taskScope.plan !== undefined) {
       const planFile = tryWithinRoot(taskScope.plan, projectRoot, PathAcceptance.AbsoluteInsideRoot);
       let text: string | null = null;
       try { text = planFile === null ? null : fs.readFileSync(planFile, 'utf8'); } catch { text = null; }
-      if (text !== null && planFile !== null) scope = planScope(text, planFile);
+      if (text !== null && planFile !== null) {
+        scope = planScope(text, planFile);
+        if (PLAN_SKILL_AGENTS.has(agentType)) rulesBlock = rulesBlockForPlan(projectRoot, config, text, planFile);
+      }
     }
     if (taskScope.files !== undefined && taskScope.files.length > 0) {
       scope = { files: [...(scope?.files ?? []), ...taskScope.files], declaredSkills: scope?.declaredSkills ?? [] };
@@ -5044,7 +5050,8 @@ function cmdAgentSkills(
   // it drains — on Windows this reliably truncates the write to 0 bytes, so every
   // ${AGENT_SKILLS_*} substitution expands empty. output() writes every byte with
   // writeAllSync and returns, letting the event loop drain naturally.
-  output(block || '', true, block || '');
+  const emitted = rulesBlock === '' ? (block || '') : `${block ? `${block}\n\n` : ''}${rulesBlock}`;
+  output(emitted, true, emitted);
 }
 
 interface SkillEntry {

@@ -115,6 +115,7 @@
     "graphify.auto_update",
     "graphify.graph_path",
     "claude_md_path",
+    "rules_registry",
     "claude_md_assembly.mode",
     "runtime",
     "resolve_model_ids",

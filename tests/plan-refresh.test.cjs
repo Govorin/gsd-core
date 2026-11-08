@@ -1,4 +1,3 @@
-// allow-test-rule: source-text-is-the-product [F4 — the wave:pre wiring is workflow text a model follows]
 'use strict';
 
 /**
@@ -13,7 +12,7 @@
  *   - the wave is the lowest one with an unsummarized plan (or `--wave`), so a later wave waits;
  *   - the cap (60 names per plan) at 59 / 60 / 61: the name past it is UNCHECKABLE, never dropped;
  *   - the trigger is automatic: the `drift` capability registers the step at `execute:wave:pre`, on by
- *     default, and `/gsd-autonomous` reaches it because it runs `/gsd-execute-phase`.
+ *     default, and `/gsd-autonomous` reaches it because it runs `/gsd-execute-phase` (pinned in autonomous-loop-parity.test.cjs).
  */
 
 const { test, describe, beforeEach, afterEach } = require('node:test');
@@ -23,8 +22,6 @@ const path = require('node:path');
 
 const { cleanup, createTempGitProject, runGsdTools } = require('./helpers.cjs');
 const refresh = require('../gsd-core/bin/lib/plan-refresh.cjs');
-
-const REPO = path.join(__dirname, '..');
 
 function plan({ wave = 1, readFirst = [], interfaces = '', files = '[src/new.ts]', artifacts = '' } = {}) {
   return [
@@ -187,12 +184,5 @@ describe('plan-refresh trigger (D5: automatic, manual and autonomous alike)', ()
     fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
     fs.writeFileSync(cfgPath, JSON.stringify({ workflow: { plan_refresh: false } }));
     assert.equal(hooks().filter((h) => h.ref && h.ref.command === 'verify plan-refresh').length, 0);
-  });
-
-  test('/gsd-autonomous runs /gsd-execute-phase, which dispatches the wave:pre hooks', () => {
-    const autonomous = fs.readFileSync(path.join(REPO, 'gsd-core', 'workflows', 'autonomous.md'), 'utf8');
-    const execute = fs.readFileSync(path.join(REPO, 'gsd-core', 'workflows', 'execute-phase.md'), 'utf8');
-    assert.ok(autonomous.includes('Skill(skill="gsd-execute-phase"'));
-    assert.ok(execute.includes('render-hooks execute:wave:pre'));
   });
 });

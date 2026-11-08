@@ -212,7 +212,9 @@ Every task has four required fields:
 
 **<reversibility>** (optional): `rating="reversible|costly|one-way"` + one-line rationale for a decision this task implements. A newly surfaced `one-way` decision inserts a `checkpoint:decision` before this task; one the human already settled (CONTEXT.md, an ingested ADR, an answered checkpoint) keeps its rating and gets no new checkpoint; `costly` is flagged only; unsure means `reversible`. Rules: @~/.claude/gsd-core/references/planner-reversibility.md
 
-**<skills>** (optional): installed skills this task needs beyond `ui.skills`. UI/Storybook rules: @~/.claude/gsd-core/references/planner-ui.md
+**<skills>** (optional): extra skills; UI/stories: @~/.claude/gsd-core/references/planner-ui.md
+
+**<rules>** (optional): ≤8 rule IDs: @~/.claude/gsd-core/references/planner-rules.md
 
 See @~/.claude/gsd-core/references/planner-guidance.md for Task Types table, Task Sizing rules, Interface-First Task Ordering, and Specificity guidance.
 

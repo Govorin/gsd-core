@@ -71,6 +71,7 @@ import {
 } from './retro-signals.cjs';
 import type { RetroSignalReport } from './retro-signals.cjs';
 import { buildRetroInventory } from './retro-inventory.cjs';
+import { registryFile } from './rules-registry.cjs';
 import type { RetroInventory } from './retro-inventory.cjs';
 import {
   nextRetroPaths,
@@ -522,8 +523,8 @@ async function gatherSignals(cwd: string, sel: Selection, pick: SessionPick, cfg
 }
 
 function rulesRegistryPath(cwd: string): string | undefined {
-  const p = path.join(cwd, '.plans', 'rules-registry', 'merged.json');
-  return fs.existsSync(p) ? p : undefined;
+  // The one resolver (src/rules-registry.cts): config `rules_registry`, else the default path.
+  return registryFile(cwd, loadConfig(cwd)).file ?? undefined;
 }
 
 function inventoryFor(cwd: string): RetroInventory {

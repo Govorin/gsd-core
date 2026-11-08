@@ -46,6 +46,7 @@
  *   config-ensure-section              Initialize .planning/config.json
  *   config-advise [--json|--apply]     Recommend (or --apply) existing knobs from .planning/ signals
  *   skills doctor [--json]             Are the skills ui.skills / agent_skills name actually installed?
+ *   rules validate|list|show           Project rules by ID (config rules_registry): hygiene, candidates, the executor block
  *   history-digest                     Aggregate all SUMMARY.md data
  *   summary-extract <path> [--fields]  Extract structured data from SUMMARY.md
  *   state-snapshot                     Structured parse of STATE.md
@@ -3115,6 +3116,13 @@ function dispatchOverlayCapabilityCommand({ command, args, cwd, raw, error, load
     require('./lib/ui-skills.cjs').cmdSkills(root, config, args.slice(1));
   }
 
+  // `rules validate | list [--files a,b] | show <ID...>`: the project's rules by ID (src/rules-registry.cts).
+  function routeRules({ args, cwd }) {
+    const root = require('./lib/project-root.cjs').findProjectRoot(cwd);
+    const { config } = require('./lib/config-loader.cjs').loadConfigResolved(root);
+    require('./lib/rules-registry.cjs').cmdRules(root, config, args.slice(1));
+  }
+
   function routeSkillManifest({ args, cwd, raw, error }) {
     init.cmdSkillManifest(cwd, args, raw);
   }
@@ -4983,6 +4991,7 @@ const HOST_COMMAND_ROUTERS = {
     'resolve-agent': routeResolveAgent,
     'agent-skills': routeAgentSkills,
     'skills': routeSkills,
+    'rules': routeRules,
     'skill-manifest': routeSkillManifest,
     'history-digest': routeHistoryDigest,
     'phases': routePhases,
@@ -5307,7 +5316,7 @@ const TOP_LEVEL_USAGE = 'Usage: gsd-tools <command> [args] [--raw] [--pick <fiel
   'capability, classify-confidence, git, learnings, list-seeds, list-todos, loop, milestone, mn, package-legitimacy, phase, phase-plan-index, phases, plan, planning, profile-questionnaire, ' +
   'profile-sample, progress, project-instruction-file, prompt-budget, quick-batch, quick-tasks-append, quick-tasks-migrate, refactor, requirements, requirements-review, research-plan, research-store, resolve-granularity, resolve-model, restore-custom-files, retro, roadmap, runtime-identity, scaffold, smart-entry, state, ' +
   'config-set-model-profile, dispatch-capacity, dispatch-isolation, dispatch-should-flatten, inspect-dispatch-isolation, record-dispatch-isolation, estimate-calibrate, estimate-calibration, estimate-check, resolve-agent, resolve-dispatch-type, ' +
-  'resolve-execution, review, review-lane, scan-sessions, select-revert-commits, skill-manifest, skills, skills-root, stamp-codebase-map, state-snapshot, stats, summary-extract, teams-status, todo, uat, update-context, verification, websearch, windows, ' +
+  'resolve-execution, review, review-lane, scan-sessions, rules, select-revert-commits, skill-manifest, skills, skills-root, stamp-codebase-map, state-snapshot, stats, summary-extract, teams-status, todo, uat, update-context, verification, websearch, windows, ' +
   'task, template, user-story, validate, verify, verify-path-exists, verify-summary, eval, workstream, worktree, write-profile\n\n' +
   'Global flags:\n' +
   '  --raw              Emit raw output without post-processing\n' +

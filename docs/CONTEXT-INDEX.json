@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 403,
+  "count": 413,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -13,6 +13,7 @@
     "LIVE-CONFIG": 6,
     "META": 4,
     "PHASE": 8,
+    "PLAN": 5,
     "PLANNING": 3,
     "PR": 2,
     "PRED": 68,
@@ -22,6 +23,7 @@
     "RELEASE-NOTES": 31,
     "REQREVIEW": 9,
     "RETRO": 14,
+    "RULES": 5,
     "RULESET": 65,
     "RUNSTATE": 6,
     "SEAM": 54,
@@ -309,6 +311,31 @@
       "id": "PHASE.REQ-LINE.SEAM.selector-identity",
       "klass": "PHASE",
       "value": "citedReqIds is BYTE-IDENTICAL to the pre-extraction expression and is the ONLY thing that reaches the ledger; every rule below adds to warnings[] and NOTHING else — a change that alters what phase.complete MARKS is out of this seam's contract, not a refinement of it"
+    },
+    {
+      "id": "PLAN.REFRESH.excluded",
+      "klass": "PLAN",
+      "value": "paths in this plan's files_modified/<files> or any other unsummarized plan's, and names under \"## Artifacts this phase produces\" (a \"- dynamic: <name>\" bullet is the same exclusion) are creations, not references"
+    },
+    {
+      "id": "PLAN.REFRESH.references",
+      "klass": "PLAN",
+      "value": "<read_first> paths (exist in the working tree) and names declared in <interfaces> (git grep -w --untracked outside .planning; ADR-22 authority rung 0, name only, never a signature)"
+    },
+    {
+      "id": "PLAN.REFRESH.severity",
+      "klass": "PLAN",
+      "value": "classifyDriftSeverity (what drift-guard severity prints): MISSING at grep/intel = needs-acknowledgement; over the 60-name cap or an unsearchable tree = UNCHECKABLE, listed, never dropped; result is a stage answer (decision suggest + message), exit 0"
+    },
+    {
+      "id": "PLAN.REFRESH.trigger",
+      "klass": "PLAN",
+      "value": "capabilities/drift step at execute:wave:pre, ref.command \"verify plan-refresh\", when workflow.plan_refresh (default true, absent = on), onError skip; autonomous.md runs Skill gsd-execute-phase, which dispatches the point, so both paths pass it"
+    },
+    {
+      "id": "PLAN.REFRESH.wave",
+      "klass": "PLAN",
+      "value": "the lowest wave with an unsummarized plan, or --wave N; later waves wait for their own turn"
     },
     {
       "id": "PLANNING.PATH.PARITY.project-scope",
@@ -1124,6 +1151,31 @@
       "id": "RETRO.TRIGGER",
       "klass": "RETRO",
       "value": "signals|milestone-start|cadence; signals = friction score >= retro.signal_threshold (retro-signals); milestone-start and cadence are the schedule; the stage answer names the one that fired in `trigger` and all that fired in `triggers`; friction wins when both fire and keeps its unchanged command"
+    },
+    {
+      "id": "RULES.REGISTRY.deliverable",
+      "klass": "RULES",
+      "value": "checkable semantic only: an enforced or mechanically checkable rule speaks through its check and costs the executor prompt nothing; rules list --files narrows by scope"
+    },
+    {
+      "id": "RULES.REGISTRY.delivery",
+      "klass": "RULES",
+      "value": "query agent-skills gsd-executor --plan <PLAN.md> appends the <project_rules> block (the same per-plan call execute-phase already makes); a rule missing its why or exceptions says \"not recorded\", never invites a guess (D4)"
+    },
+    {
+      "id": "RULES.REGISTRY.limit",
+      "klass": "RULES",
+      "value": "MAX_RULES_PER_TASK 8 in <rules>ID, ID</rules> per task (and 8 in frontmatter rules:); verify plan-structure errors at 9; an ID the registry does not know, or any ID without a registry, is a warning"
+    },
+    {
+      "id": "RULES.REGISTRY.report",
+      "klass": "RULES",
+      "value": "SUMMARY frontmatter rules: {ID: followed | n/a | \"deviated: why\"}; verify-summary (and phase complete through it) fails a SUMMARY that leaves a registry-known ID unanswered or answers it otherwise"
+    },
+    {
+      "id": "RULES.REGISTRY.schema",
+      "klass": "RULES",
+      "value": "per rule id (cluster in the mn file), text, why, exceptions ([] = none, absent = not written down), scope, enforcement (enforced_by), ratchet, strength, checkable, sources; read from a rules array, else clusters, else rows"
     },
     {
       "id": "RULESET.ADR-HEADER",
