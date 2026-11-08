@@ -7555,8 +7555,10 @@ describe('#1592 — drift plan:pre codebase-drift gate (registry, behavioral)', 
         'workflow.drift_action',
         'workflow.drift_threshold',
         'workflow.plan_drift_precheck',
+        'workflow.plan_refresh',
         'workflow.schema_drift_gate',
       ],
+      // The fork's execute:wave:pre plan refresh (F4) adds workflow.plan_refresh, unrelated to #1592.
       // #3348 (separately) adds its own plan:pre context-drift gate's two dedicated
       // toggles (workflow.context_drift_precheck / workflow.context_drift_action) —
       // #1592's own contribution here remains exactly the one plan_drift_precheck key.
