@@ -57,6 +57,7 @@ patterns-established:
   - "Pattern 2: description"
 
 requirements-completed: []  # REQUIRED — Copy ALL requirement IDs from this plan's `requirements` frontmatter field.
+instruction_conflicts: []  # OPTIONAL — where an instruction file, PLAN, CONTEXT or doc contradicted the code: "<file>:<line> | <what it says> | <what the code shows> | <command that shows it>"
 
 # Coverage metadata (#1602) — one entry per shipped deliverable. Drives DETERMINISTIC UAT routing in verify-work.
 # OMIT this whole block for legacy/prose-only SUMMARYs — verify-work then falls back to the ## Accomplishments bullets
