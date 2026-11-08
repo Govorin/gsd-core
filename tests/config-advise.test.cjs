@@ -11,14 +11,31 @@
  * summary (`init progress`, `validate health`) are pinned as JSON contracts.
  */
 
-const { test, describe, beforeEach, afterEach } = require('node:test');
+const { test, describe, beforeEach, afterEach, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const os = require('node:os');
 
 const { cleanup, createTempDir, createTempProject, runGsdTools } = require('./helpers.cjs');
 const { writeFiles } = require('./helpers/mn-gate-fixture.cjs');
 const advise = require('../gsd-core/bin/lib/config-advise.cjs');
+
+// `ui_skills` looks at the skills installed under the HOME it runs with; a developer's real
+// ~/.claude/skills must not change what these fixtures recommend.
+const realHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+let sandboxHome;
+before(() => {
+  sandboxHome = fs.mkdtempSync(path.join(os.tmpdir(), 'gsd-advise-home-'));
+  process.env.HOME = sandboxHome;
+  process.env.USERPROFILE = sandboxHome;
+});
+after(() => {
+  for (const [key, value] of Object.entries(realHome)) {
+    if (value === undefined) delete process.env[key]; else process.env[key] = value;
+  }
+  cleanup(sandboxHome);
+});
 
 const T = advise.ADVISE_THRESHOLDS;
 
@@ -69,7 +86,7 @@ describe('config-advise rules', () => {
     const a = advise.adviseConfig(projectDir);
     assert.equal(a.count, 0);
     assert.equal(a.summary, null);
-    assert.deepEqual(a.rules.map((r) => r.rule), ['plan_chunked', 'code_review_point', 'verify_work', 'verify_gates', 'agent_tools', 'live_dom_uat', 'spec_phase']);
+    assert.deepEqual(a.rules.map((r) => r.rule), ['plan_chunked', 'code_review_point', 'verify_work', 'verify_gates', 'agent_tools', 'live_dom_uat', 'spec_phase', 'ui_skills', 'ui_stories']);
   });
 
   // ── plan_chunked ──────────────────────────────────────────────────────────
@@ -399,7 +416,7 @@ describe('config-advise CLI and surfaces', () => {
     assert.equal(json.recommendations[0].rule, 'plan_chunked');
     assert.equal(typeof json.recommendations[0].reason, 'string');
     assert.equal(typeof json.recommendations[0].command, 'string');
-    assert.equal(json.rules.length, 7);
+    assert.equal(json.rules.length, 9);
     assert.equal(typeof json.summary, 'string');
   });
 

@@ -300,6 +300,8 @@ before it was ever applied. `config.json` is the only place this memory lives.
 | A plan still to run declares a tool its executor does not grant ([tool preflight](#tool-preflight)) | 1 | `agent_tools.<agent>` + reinstall (advice only) |
 | An active phase has a `*-UI-SPEC.md` and a `package.json` (root, or one level under `apps/`/`packages/`) depends on a DOM framework | both | `workflow.live_dom_uat` — never for a project without a DOM |
 | Active phases whose VERIFICATION is `gaps_found` and that have no `*-SPEC.md` | 2 or more | `workflow.spec_phase` |
+| A `package.json` depends on a DOM framework (or Storybook), and some of `impeccable`, `antislop-ui`, `antislop-layoutmobile`, `antislop-human` are installed | any | `ui.skills` — the installed ones only |
+| The project uses Storybook (`.storybook/` or a `storybook` dependency) and defines a `test-storybook`-style script | any | a `stories` check in `workflow.verify_gates` (`<pm> run <script>`; applied by itself only when the script is in the root `package.json`) |
 
 The thresholds come from the October and November 2026 usage reviews: planner runs on phases
 of 6–13 plans took a median 42 minutes and up to 517, and 20–25-plan phases compacted the planner;
@@ -1032,6 +1034,23 @@ Inject custom skill files into GSD subagent prompts. Skills are read by agents a
 |---------|------|---------|-------------|
 | `agent_skills` | object | `{}` | Map of agent types to arrays of skill entries |
 | `agent_skills_security.trusted_global_roots` | array of strings | `[]` | Opt-in allowlist of additional trusted directories for `global:` skills. See [Trusted global skill roots](#trusted-global-skill-roots-agent_skills_securitytrusted_global_roots) |
+
+### UI skills (`ui.skills`, `ui.paths`)
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `ui.skills` | array of strings | absent | Skills a task that touches UI loads on top of `agent_skills`. A bare name is a global skill (`impeccable` = `global:impeccable`); paths and `global:` entries work as in `agent_skills` |
+| `ui.paths` | array of strings | absent | What counts as UI: `dir/` prefixes, paths, or globs (`*` inside a segment, `**` across; a pattern without `/` matches the file name anywhere). Absent: `.tsx .jsx .vue .svelte .astro .css .scss .sass .less .html` and `*.stories.*` |
+
+`gsd-tools query agent-skills <agent> --plan <PLAN.md>` (or `--files a,b`) returns the agent's own
+list plus `ui.skills` when the plan touches a UI file, and, for `gsd-executor`, the skills the plan
+names (`skills:` in the frontmatter, `<skills>` in a task). `execute-phase` runs it per plan, so the
+manual path and `/gsd-autonomous` load the same skills; reviewers, fixers and the UI auditors get
+`ui.skills` for the whole project when no scope is given. A project without `ui.*` is unchanged.
+`gsd-tools skills doctor [--json]` names, in one line, every configured skill that is not installed
+under the runtime's skills root (a skill that exists only under `~/.agents/skills` is reported too:
+`global:` skills are read from the runtime's own root). `config-advise` switches `ui.skills` on from
+the project's signals, with the installed skills only.
 
 ### Configuration
 

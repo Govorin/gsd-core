@@ -127,6 +127,7 @@ import { resolveReportedRuntime } from './host-runtime-detection.cjs';
 import { tryWithinRoot, loadTrustedGlobalRoots, PathAcceptance } from './security.cjs';
 import { getGlobalSkillDir, getGlobalSkillDisplayPath, getGlobalSkillsBase, getGlobalConfigDir, resolveGsdHome } from './runtime-homes.cjs';
 import { readAutoChainState } from './auto-chain-state.cjs';
+import { planScope, resolveExtraSkills, withExtraSkills } from './ui-skills.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- frontmatter.cjs is an export= CommonJS module
 import frontmatterMod = require('./frontmatter.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- verification.cjs is an export= CommonJS module
@@ -4881,6 +4882,7 @@ function cmdAgentSkills(
   raw: boolean,
   jsonMode: boolean,
   skillsOnly = false,
+  taskScope: { plan?: string; files?: string[] } = {},
 ): void {
   if (!agentType) {
     output('', raw, '');
@@ -4889,7 +4891,27 @@ function cmdAgentSkills(
 
   // Anchor to project root before loading config (#1415/#1366 cwd-drift fix).
   const projectRoot = findProjectRoot(cwd);
-  const { config, source, degraded } = loadConfigResolved(projectRoot);
+  const resolved = loadConfigResolved(projectRoot);
+  const { source, degraded } = resolved;
+  // `ui.skills` and the skills a plan names ride on the agent's own `agent_skills` list.
+  let config = resolved.config;
+  {
+    let scope: { files: string[] | null; declaredSkills: string[] } | null = null;
+    if (taskScope.plan !== undefined) {
+      const planFile = tryWithinRoot(taskScope.plan, projectRoot, PathAcceptance.AbsoluteInsideRoot);
+      let text: string | null = null;
+      try { text = planFile === null ? null : fs.readFileSync(planFile, 'utf8'); } catch { text = null; }
+      if (text !== null && planFile !== null) scope = planScope(text, planFile);
+    }
+    if (taskScope.files !== undefined && taskScope.files.length > 0) {
+      scope = { files: [...(scope?.files ?? []), ...taskScope.files], declaredSkills: scope?.declaredSkills ?? [] };
+    }
+    const extras = resolveExtraSkills(agentType, config, scope);
+    if (extras.entries.length > 0 && config) {
+      const map = (config['agent_skills'] || {}) as Record<string, unknown>;
+      config = withExtraSkills(config, agentType, effectiveSkillsKey(map, agentType), extras.entries);
+    }
+  }
   const diagnostics = { warnings: [] as string[] };
   let block = buildAgentSkillsBlock(
     config,

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 400,
+  "count": 403,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -29,6 +29,7 @@
     "SETTINGS-HOOKS": 6,
     "TOOL": 5,
     "UAT": 2,
+    "UI": 3,
     "WAVE": 5,
     "WORKSTREAM": 5,
     "WORKTREE": 25
@@ -77,7 +78,7 @@
     {
       "id": "CONFIG.ADVISE.rules",
       "klass": "CONFIG",
-      "value": "plan_chunked (max plans per active phase, disk or ROADMAP **Plans:** N plans of phases not checked done and either with a .planning/phases dir or under the STATE milestone's heading (extractCurrentMilestone keeps a preamble of old phases), >= 6 → workflow.plan_chunked + planning.chunked_parallel unless set) | code_review_point (one phase-end *-REVIEW.md critical+warning >= 5, skipped ignored, OR a phase with >= 8 *-SUMMARY.md and no *-REVIEW.md → execute:wave:post) | verify_work (active phases with VERIFICATION human_needed or an open UAT >= 2 → verify-work <oldest> then audit-uat, no knob) | verify_gates (active VERIFICATION reports citing check commands >= 2 while verify_gates empty → verify_gates from the cited commands, named by kind or `checks` for a multi-kind command, + verify_gates_record unless set) | agent_tools (Tool Preflight missing on any unsummarized plan → agent_tools.<agent> + reinstall) | live_dom_uat (an active phase has *-UI-SPEC.md AND a package.json at the root or one level under apps/ or packages/ depends on a DOM framework → workflow.live_dom_uat; silent without a DOM) | spec_phase (>= 2 active phases with VERIFICATION gaps_found and no *-SPEC.md → workflow.spec_phase); already_enabled is decided by each rule's primary key, so a deliberately-off secondary key never yields a standing recommendation"
+      "value": "plan_chunked (max plans per active phase, disk or ROADMAP **Plans:** N plans of phases not checked done and either with a .planning/phases dir or under the STATE milestone's heading (extractCurrentMilestone keeps a preamble of old phases), >= 6 → workflow.plan_chunked + planning.chunked_parallel unless set) | code_review_point (one phase-end *-REVIEW.md critical+warning >= 5, skipped ignored, OR a phase with >= 8 *-SUMMARY.md and no *-REVIEW.md → execute:wave:post) | verify_work (active phases with VERIFICATION human_needed or an open UAT >= 2 → verify-work <oldest> then audit-uat, no knob) | verify_gates (active VERIFICATION reports citing check commands >= 2 while verify_gates empty → verify_gates from the cited commands, named by kind or `checks` for a multi-kind command, + verify_gates_record unless set) | agent_tools (Tool Preflight missing on any unsummarized plan → agent_tools.<agent> + reinstall) | live_dom_uat (an active phase has *-UI-SPEC.md AND a package.json at the root or one level under apps/ or packages/ depends on a DOM framework → workflow.live_dom_uat; silent without a DOM) | spec_phase (>= 2 active phases with VERIFICATION gaps_found and no *-SPEC.md → workflow.spec_phase) | ui_skills (a DOM framework or Storybook AND >= 1 of UI_SKILL_CANDIDATES installed under the runtime skills root → ui.skills = the installed ones) | ui_stories (Storybook AND a test-storybook-style script → a `stories` check in workflow.verify_gates; the verify_gates rule ignores that key); already_enabled is decided by each rule's primary key, so a deliberately-off secondary key never yields a standing recommendation"
     },
     {
       "id": "CONFIG.ADVISE.scope",
@@ -1858,6 +1859,21 @@
       "id": "UAT.TAIL.verify-work-phases",
       "klass": "UAT",
       "value": "audit-uat summary.verify_work_phases (src/uat.cts) is the one owner of \"which phases can a /gsd:verify-work session close now\": current-milestone uat|verification results with a pending or human_uat item, phase order, once each; blocked/skipped/deferred/issue rows, a human_needed report whose phase has a complete UAT session, and archived milestones are debt but never a route (routing there loops); readers: next.md Route V (first in determine_next_action, skipped under --force, never re-picks the phase verify-work just left open under --auto) and smart-entry's uat_verify_phases (a secondary verify-work option on the complete/idle-stranded menus; recommendations stay fixed per ADR-1787)"
+    },
+    {
+      "id": "UI.SKILLS.doctor",
+      "klass": "UI",
+      "value": "gsd-tools skills doctor [--json]: every skill ui.skills/agent_skills name must exist as <root>/<name>/SKILL.md under the runtime skills root; only under ~/.agents/skills or ~/.claude/skills of another runtime = other_root (not loadable); plugin skills are not checked"
+    },
+    {
+      "id": "UI.SKILLS.resolve",
+      "klass": "UI",
+      "value": "ui.skills (+ ui.paths) and the skills a plan names ride on agent_skills: `query agent-skills <agent> --plan <PLAN.md> | --files a,b` = the agent's own list (CR-3 inheritance included) ∪ ui.skills when the scope touches a UI file (no scope = applies) ∪, for gsd-executor only, the plan's `skills:` / task `<skills>` (installed names, never paths); agents = UI_SKILL_AGENTS in src/ui-skills.cts; no ui section = unchanged"
+    },
+    {
+      "id": "UI.STORIES.plan-check",
+      "klass": "UI",
+      "value": "verify plan-structure errors, only when Storybook is detected (src/ui-signals.cts detectStorybook): a new (not on disk) component file in files_modified without a *.stories.* file in the same directory in the plan or beside it on disk; and a plan that rewrites an existing accepted screenshot (__screenshots__, *-snapshots, __image_snapshots__)"
     },
     {
       "id": "WAVE.LESSON.agent-narrative-unreliable",
