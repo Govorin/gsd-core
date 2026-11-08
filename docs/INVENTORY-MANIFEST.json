@@ -821,6 +821,7 @@
       "autonomous/steps/retry-ceiling.md",
       "autonomous/steps/spec-phase.md",
       "code-review/steps/dispatch-fix.md",
+      "code-review/steps/phase-zones.md",
       "code-review/steps/structural-pre-pass.md",
       "code-review/steps/window-scope.md",
       "complete-milestone/steps/git-tag.md",

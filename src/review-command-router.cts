@@ -122,9 +122,10 @@ import { CODE_REVIEW_LENSES, resolveCodeReviewInvocation } from './code-review-f
 import type { CodeReviewLens } from './code-review-flags.cjs';
 import {
   computeWindowPrepass, composeWindowReview, deferredWindowEntries, fixedWindowEntryIds, milestoneReviewAnswer,
-  openWindowFindings, parseFixClasses, parseReviewFindings, fixedFindingIds, recordFixedFinding, reviewMatchesWindow, windowMarkerFor, writeTextAtomic,
-  REVIEWS_DIR, WINDOW_FILES,
+  composePhaseReview, openWindowFindings, parseFixClasses, parseReviewFindings, fixedFindingIds, recordFixedFinding, reviewMatchesWindow, windowMarkerFor, writeTextAtomic,
+  PHASE_ZONE_FILES, phaseZoneReports, REVIEWS_DIR, WINDOW_FILES,
 } from './window-review.cjs';
+import type { PhaseZones } from './window-review.cjs';
 import type { GitRunner, WindowPrepass } from './window-review.cjs';
 import { formatGsdSlashFor } from './runtime-slash.cjs';
 import { resolveCodeReviewDepth } from './code-review-depth.cjs';
@@ -143,13 +144,15 @@ const { loadConfig } = configLoaderMod;
 const { planningDir } = planningWorkspaceMod;
 
 export const REVIEW_SUBCOMMANDS: readonly string[] = Object.freeze([
-  'critical-left', 'depth', 'fix-classes', 'fallow-binary', 'fallow-normalize', 'findings', 'invocation', 'milestone-accept', 'plan-coverage', 'record-fixed', 'settle',
+  'critical-left', 'depth', 'fix-classes', 'fallow-binary', 'fallow-normalize', 'findings', 'invocation', 'milestone-accept', 'phase-compose', 'phase-zones', 'plan-coverage', 'record-fixed', 'settle',
   'settle-windows', 'stage', 'window-compose', 'window-deferred', 'window-mark', 'window-paths', 'window-prepass', 'window-settle',
 ]);
 
 const USAGE = Object.freeze({
   'window-prepass': 'Usage: gsd-tools review window-prepass --since <7d|YYYY-MM-DD|ref|last> [--until <ref>] [--lens a,b] [--date YYYY-MM-DD] [--max-files N] [--batch-size N]',
   'window-compose': 'Usage: gsd-tools review window-compose --dir <window dir>',
+  'phase-zones': 'Usage: gsd-tools review phase-zones --phase-dir <phase dir> --files-from <file listing the phase scope, one path per line> [--depth quick|standard|deep] [--batch-size N]',
+  'phase-compose': 'Usage: gsd-tools review phase-compose --phase-dir <phase dir>',
   'window-deferred': 'Usage: gsd-tools review window-deferred --dir <window dir> [--raw]',
   'critical-left': 'Usage: gsd-tools review critical-left (--review <REVIEW.md of a phase or a window> | --phase-dir <phase dir>) [--raw]',
   'fix-classes': 'Usage: gsd-tools review fix-classes --review <REVIEW.md of a phase or a window>',
@@ -510,6 +513,69 @@ function handleSettle(args: string[], cwd: string, raw: boolean): void {
   output({ reviews: settled, files }, raw, files.map((f) => `${f}\n`).join(''));
 }
 
+/** A phase directory named by `--phase-dir`: inside the planning directory, absolute. */
+function phaseDirArg(args: readonly string[], cwd: string, usage: string): string {
+  const dirArg = flagValue(args, 'phase-dir');
+  if (dirArg === null) throw new UsageError(usage);
+  const planning = planningDir(cwd);
+  const abs = tryWithinRoot(path.resolve(cwd, dirArg), planning, PathAcceptance.AbsoluteInsideRoot);
+  if (abs === null || abs === path.resolve(planning)) throw new UsageError(`--phase-dir ${JSON.stringify(dirArg)} is not a phase directory under ${rel(cwd, planning)}/`);
+  return abs;
+}
+
+function handlePhaseZones(args: string[], cwd: string, raw: boolean): void {
+  const dir = phaseDirArg(args, cwd, USAGE['phase-zones']);
+  const listArg = flagValue(args, 'files-from');
+  if (listArg === null) throw new UsageError(USAGE['phase-zones']);
+  const phase = path.basename(dir);
+  const stem = phase.replace(/-.*$/, '');
+  const depth = flagValue(args, 'depth') ?? 'standard';
+  if (!['quick', 'standard', 'deep'].includes(depth)) throw new UsageError(`--depth must be quick, standard or deep, got ${depth}`);
+  const list = readOrNull(path.resolve(cwd, listArg));
+  if (list === null) throw new Unresolvable(`--files-from ${listArg} cannot be read`);
+  const files = [...new Set(list.split('\n').map((l) => l.trim()).filter((l) => l !== ''))].sort();
+  if (files.length === 0) throw new Unresolvable(`--files-from ${listArg} lists no file: there is nothing to review`);
+  const batchSize = intFlag(args, 'batch-size') ?? configInt(readConfig(cwd).batchSize);
+  const parts = rel(cwd, path.join(dir, PHASE_ZONE_FILES.dir(stem)));
+  const zones: PhaseZones = {
+    version: 1,
+    phase,
+    depth,
+    dir: rel(cwd, dir),
+    parts,
+    review: rel(cwd, path.join(dir, `${stem}-REVIEW.md`)),
+    files,
+    reports: phaseZoneReports(parts, files, batchSize),
+  };
+  const file = path.join(cwd, parts, PHASE_ZONE_FILES.zones);
+  writeTextAtomic(file, `${JSON.stringify(zones, null, 2)}\n`);
+  output({ ...zones, zonesFile: rel(cwd, file) }, raw, zones.reports.map((r) => `${r.label}\t${r.lens}\t${r.path}\n`).join(''));
+}
+
+function handlePhaseCompose(args: string[], cwd: string, raw: boolean, clock: { now(): number } | undefined): void {
+  const dir = phaseDirArg(args, cwd, USAGE['phase-compose']);
+  const parts = path.join(dir, PHASE_ZONE_FILES.dir(path.basename(dir).replace(/-.*$/, '')));
+  const text = readOrNull(path.join(parts, PHASE_ZONE_FILES.zones));
+  if (text === null) throw new Unresolvable(`no ${PHASE_ZONE_FILES.zones} in ${rel(cwd, parts)} — run review phase-zones first`);
+  let zones: PhaseZones;
+  try {
+    zones = JSON.parse(text) as PhaseZones;
+  } catch {
+    throw new Unresolvable(`${PHASE_ZONE_FILES.zones} in ${rel(cwd, parts)} is not valid JSON — re-run review phase-zones`);
+  }
+  const composed = composePhaseReview({
+    phase: zones.phase,
+    depth: zones.depth,
+    files: zones.files,
+    reports: zones.reports.map((r) => ({ ...r, text: readOrNull(path.join(cwd, r.path)) })),
+    refutation: readOrNull(path.join(parts, WINDOW_FILES.refutation)),
+    reviewedAt: new Date((clock ?? Date).now()).toISOString(),
+  });
+  const file = path.join(cwd, zones.review);
+  writeTextAtomic(file, composed.text);
+  output({ review: zones.review, status: composed.status, counts: composed.counts, missingReports: composed.missingReports }, raw, `${zones.review}\n`);
+}
+
 function handleMark(args: string[], cwd: string, raw: boolean, clock: { now(): number } | undefined): void {
   const dir = windowDirArg(args, cwd, USAGE['window-mark']);
   const prepass = readPrepass(dir);
@@ -717,6 +783,8 @@ function routeReviewCommand({ args, cwd, raw, error, _clock, _execGit, _readStdi
       stage: guarded(() => handleStage(args, cwd, raw, _clock, _execGit)),
       'window-prepass': guarded(() => handlePrepass(args, cwd, raw, _clock)),
       'window-compose': guarded(() => handleCompose(args, cwd, raw, _clock)),
+      'phase-zones': guarded(() => handlePhaseZones(args, cwd, raw)),
+      'phase-compose': guarded(() => handlePhaseCompose(args, cwd, raw, _clock)),
       'window-deferred': guarded(() => handleDeferred(args, cwd, raw)),
       settle: guarded(() => handleSettle(args, cwd, raw)),
       'settle-windows': guarded(() => handleSettleWindows(args, cwd, raw)),

@@ -520,6 +520,33 @@ export function lensReports(dir: string, lenses: readonly CodeReviewLens[], batc
   return reports;
 }
 
+/** Files of a phase review's parts (F2): the zones file and the directory the lens reports go in. */
+export const PHASE_ZONE_FILES = Object.freeze({
+  zones: 'zones.json',
+  /** `<phase>-REVIEW-parts`, beside the phase's `<phase>-REVIEW.md` — never under `reviews/`, where windows live. */
+  dir: (phase: string): string => `${phase}-REVIEW-parts`,
+});
+
+export interface PhaseZones {
+  version: 1;
+  phase: string;
+  depth: string;
+  /** The phase directory, project-relative and posix. */
+  dir: string;
+  parts: string;
+  review: string;
+  files: string[];
+  reports: LensReport[];
+}
+
+/**
+ * The reports of a phase review: the correctness lens per zone of at most `batchSize` files
+ * (default 40, the window's own batch size), and the standards lens over all of them — always.
+ */
+export function phaseZoneReports(partsDir: string, files: readonly string[], batchSize: number = DEFAULTS.batchSize): LensReport[] {
+  return lensReports(partsDir, ['correctness', 'standards'], planBatches(files, positiveInt(batchSize, DEFAULTS.batchSize, 'batchSize')));
+}
+
 // ─── The pre-pass ────────────────────────────────────────────────────────────
 
 function emptyPrepass(scope: EvaluationScope | null, status: ScopeStatus, reason: string | null): Omit<WindowPrepass, 'lenses' | 'dir' | 'review' | 'reports'> {
@@ -783,45 +810,8 @@ function yamlList(items: readonly string[], indent: string): string {
  * review is `incomplete`, never `clean`.
  */
 export function composeWindowReview(input: ComposeInput): ComposedReview {
-  const verdicts = input.refutation === null ? [] : parseRefutation(input.refutation);
-  const verdictOf = (label: string, id: string): Verdict | undefined => verdicts.find((v) => v.label === label && v.id === id);
-  const counters = { CR: 0, WR: 0, IN: 0 };
-  const counts = { critical: 0, warning: 0, info: 0, total: 0, refuted: 0, unverified: 0 };
-  const sections: string[] = [];
-  const refutedLines: string[] = [];
-  const missingReports: string[] = [];
-
-  for (const report of input.reports) {
-    if (report.text === null) {
-      missingReports.push(report.label);
-      continue;
-    }
-    const body: string[] = [];
-    for (const f of parseReviewFindings(report.text)) {
-      const verdict = verdictOf(report.label, f.id);
-      if (verdict?.verdict === 'refuted') {
-        counts.refuted++;
-        refutedLines.push(`- ${report.label} ${f.id}: ${f.title} — ${verdict.evidence || 'no evidence recorded'}`);
-        continue;
-      }
-      const prefix = f.severity === 'critical' ? 'CR' : f.severity === 'warning' ? 'WR' : 'IN';
-      counters[prefix]++;
-      counts[f.severity]++;
-      counts.total++;
-      const verification = verdict === undefined ? 'unverified' : 'upheld';
-      if (verdict === undefined) counts.unverified++;
-      const id = `${prefix}-${String(counters[prefix]).padStart(2, '0')}`;
-      const [, ...rest] = f.block.split('\n');
-      body.push([
-        `### ${id}: ${f.title}`,
-        `_Lens: ${report.label} ${f.id} · verification: ${verification} · id: ${findingFingerprint(report.lens, f)}_`,
-        ...rest,
-      ].join('\n'));
-    }
-    sections.push(`## Lens: ${report.label}\n\n${body.length === 0 ? 'No findings.' : body.join('\n\n')}`);
-  }
-
-  const status: ComposedReview['status'] = counts.total > 0 ? 'issues_found' : missingReports.length > 0 ? 'incomplete' : 'clean';
+  const body = composeLensSections(input.reports, input.refutation);
+  const { sections, counts, missingReports, status } = body;
   const w = input.window;
   const frontmatter = [
     '---',
@@ -856,10 +846,119 @@ export function composeWindowReview(input: ComposeInput): ComposedReview {
     '',
     ...sections.flatMap((s) => [s, '']),
   ];
-  if (refutedLines.length > 0) parts.push('## Refuted on verification', '', ...refutedLines, '');
-  if (missingReports.length > 0) parts.push('## Lens reports not written', '', ...missingReports.map((l) => `- ${l}`), '');
-  if (input.refutation === null) parts.push('_The refutation pass did not run: every finding is unverified._', '');
-  return { text: `${parts.join('\n').replace(/\n+$/, '')}\n`, counts, missingReports, status };
+  return finishComposed(parts, body, input.refutation);
+}
+
+interface ComposedBody {
+  sections: string[];
+  refutedLines: string[];
+  counts: ComposedReview['counts'];
+  missingReports: string[];
+  status: ComposedReview['status'];
+}
+
+function finishComposed(parts: string[], body: ComposedBody, refutation: string | null): ComposedReview {
+  if (body.refutedLines.length > 0) parts.push('## Refuted on verification', '', ...body.refutedLines, '');
+  if (body.missingReports.length > 0) parts.push('## Lens reports not written', '', ...body.missingReports.map((l) => `- ${l}`), '');
+  if (refutation === null) parts.push('_The refutation pass did not run: every finding is unverified._', '');
+  return { text: `${parts.join('\n').replace(/\n+$/, '')}\n`, counts: body.counts, missingReports: body.missingReports, status: body.status };
+}
+
+function composeLensSections(reports: ComposeInput['reports'], refutation: string | null): ComposedBody {
+  const verdicts = refutation === null ? [] : parseRefutation(refutation);
+  const verdictOf = (label: string, id: string): Verdict | undefined => verdicts.find((v) => v.label === label && v.id === id);
+  const counters = { CR: 0, WR: 0, IN: 0 };
+  const counts = { critical: 0, warning: 0, info: 0, total: 0, refuted: 0, unverified: 0 };
+  const sections: string[] = [];
+  const refutedLines: string[] = [];
+  const missingReports: string[] = [];
+
+  for (const report of reports) {
+    if (report.text === null) {
+      missingReports.push(report.label);
+      continue;
+    }
+    const body: string[] = [];
+    for (const f of parseReviewFindings(report.text)) {
+      const verdict = verdictOf(report.label, f.id);
+      if (verdict?.verdict === 'refuted') {
+        counts.refuted++;
+        refutedLines.push(`- ${report.label} ${f.id}: ${f.title} — ${verdict.evidence || 'no evidence recorded'}`);
+        continue;
+      }
+      const prefix = f.severity === 'critical' ? 'CR' : f.severity === 'warning' ? 'WR' : 'IN';
+      counters[prefix]++;
+      counts[f.severity]++;
+      counts.total++;
+      const verification = verdict === undefined ? 'unverified' : 'upheld';
+      if (verdict === undefined) counts.unverified++;
+      const id = `${prefix}-${String(counters[prefix]).padStart(2, '0')}`;
+      const [, ...rest] = f.block.split('\n');
+      body.push([
+        `### ${id}: ${f.title}`,
+        `_Lens: ${report.label} ${f.id} · verification: ${verification} · id: ${findingFingerprint(report.lens, f)}_`,
+        ...rest,
+      ].join('\n'));
+    }
+    sections.push(`## Lens: ${report.label}\n\n${body.length === 0 ? 'No findings.' : body.join('\n\n')}`);
+  }
+
+  const status: ComposedReview['status'] = counts.total > 0 ? 'issues_found' : missingReports.length > 0 ? 'incomplete' : 'clean';
+  return { sections, refutedLines, counts, missingReports, status };
+}
+
+export interface PhaseComposeInput {
+  /** The phase number as the phase review names it (`XX-name` in the reviewer's frontmatter). */
+  phase: string;
+  depth: string;
+  files: readonly string[];
+  reports: ComposeInput['reports'];
+  refutation: string | null;
+  reviewedAt: string;
+}
+
+/**
+ * F2: a phase's `<NN>-REVIEW.md` assembled from the window review's parts — correctness per zone,
+ * the standards lens, the refuter's verdicts — in the frontmatter every phase-review consumer
+ * already reads (`phase`, `status`, `findings`, `files_reviewed`). It carries `unit: phase` and
+ * NO `tip`/`base`: it is a review of one phase's files, never a window, so the milestone gate
+ * (`windowReviewProblem`) cannot count it as coverage of the commits between two refs.
+ */
+export function composePhaseReview(input: PhaseComposeInput): ComposedReview {
+  const body = composeLensSections(input.reports, input.refutation);
+  const { sections, counts, missingReports, status } = body;
+  const frontmatter = [
+    '---',
+    `phase: ${input.phase}`,
+    `reviewed: ${input.reviewedAt}`,
+    `depth: ${input.depth}`,
+    'unit: phase',
+    `lenses:${yamlList(input.reports.map((r) => r.label), '  ')}`,
+    `files_reviewed: ${input.files.length}`,
+    `files_reviewed_list:${yamlList(input.files, '  ')}`,
+    'findings:',
+    `  critical: ${counts.critical}`,
+    `  warning: ${counts.warning}`,
+    `  info: ${counts.info}`,
+    `  total: ${counts.total}`,
+    `refuted: ${counts.refuted}`,
+    `unverified: ${counts.unverified}`,
+    `missing_reports:${yamlList(missingReports, '  ')}`,
+    `status: ${status}`,
+    '---',
+  ].join('\n');
+  const parts = [
+    frontmatter,
+    '',
+    `# Phase ${input.phase} Code Review`,
+    '',
+    `**Files:** ${input.files.length}  **Zones:** ${input.reports.filter((r) => r.lens === 'correctness').length}  **Status:** ${status}`,
+    '',
+    'Composed from the window review parts: correctness per zone, then the standards lens. Findings are not merged or re-ranked across lenses.',
+    '',
+    ...sections.flatMap((s) => [s, '']),
+  ];
+  return finishComposed(parts, body, input.refutation);
 }
 
 /**

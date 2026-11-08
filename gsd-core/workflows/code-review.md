@@ -731,21 +731,7 @@ scenario Tier 3 protects, so a second, divergent recomputation here would silent
 mis-scoping one tier down AND make the external lane review a different diff than the internal
 reviewer (a previously-latent bug #4209 made observable — see B3 in `.wolf/buglog.json`).
 
-Build required_reading block for agent:
-```bash
-FILES_TO_READ=""
-for file in "${REVIEW_FILES[@]}"; do
-  FILES_TO_READ+="- ${file}\n"
-done
-```
-
-Build config block for agent:
-```bash
-CONFIG_FILES=""
-for file in "${REVIEW_FILES[@]}"; do
-  CONFIG_FILES+="  - ${file}\n"
-done
-```
+**Zones (F2).** Read and execute `gsd-core/workflows/code-review/steps/phase-zones.md`: it splits `REVIEW_FILES` into zones of at most 40 files, adds the standards lens, verifies and composes `${REVIEW_PATH}`. Spawn the correctness agent below once per correctness report, with that report's files as `files:` and its path as `review_path:` (list the files under `required_reading` too); the reports replace the single `${REVIEW_PATH}` the agent used to write.
 
 Build structural findings block for agent:
 ```bash
@@ -796,7 +782,7 @@ Print: `◆ Spawning code reviewer... (runs in a subagent — no output until it
 ```
 Agent(subagent_type="gsd-code-reviewer", model="{REVIEWER_MODEL}", prompt="
 <required_reading>
-${FILES_TO_READ}
+{the zone's files, one '- path' line each}
 </required_reading>
 
 ${STRUCTURAL_FINDINGS_BLOCK}
@@ -806,13 +792,13 @@ ${EXTERNAL_EVIDENCE_BLOCK}
 <config>
 depth: ${REVIEW_DEPTH}
 phase_dir: ${PHASE_DIR}
-review_path: ${REVIEW_PATH}
+review_path: {zone report path}
 ${DIFF_BASE:+diff_base: ${DIFF_BASE}}
 files:
-${CONFIG_FILES}
+{the zone's files, one '  - path' line each}
 </config>
 
-Review the listed source files at ${REVIEW_DEPTH} depth. Write findings to ${REVIEW_PATH}.
+Review the listed source files at ${REVIEW_DEPTH} depth. Write findings to {zone report path}.
 Do NOT commit the output — the orchestrator handles that.
 ${INSTRUCTION_FILES_BLOCK}
 ${AGENT_SKILLS_REVIEWER}
@@ -832,6 +818,7 @@ No REVIEW.md created. You can retry with /gsd:code-review ${PHASE_ARG} or check 
 ```
 
 Do NOT proceed to commit_review step. Do NOT create a partial or empty REVIEW.md. Exit workflow.
+(A zone agent that fails after others wrote their reports is the `phase-compose` case: its report is named missing and the review is `incomplete`.)
 </step>
 
 <step name="commit_review">
@@ -860,7 +847,7 @@ if [ -f "${REVIEW_PATH}" ]; then
     if [ "$COMMIT_DOCS" = "true" ]; then
       gsd_run query commit \
         "docs(${PADDED_PHASE}): add code review report" \
-        --files "${REVIEW_PATH}"
+        --files "${REVIEW_PATH}" ${PARTS_DIR:+"${PARTS_DIR}"}
     fi
   else
     echo "Warning: REVIEW.md exists but has invalid or missing frontmatter (no status field)."
