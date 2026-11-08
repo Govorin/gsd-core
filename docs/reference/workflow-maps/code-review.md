@@ -2,7 +2,7 @@
 
 # code-review
 
-Источник: `gsd-core/workflows/code-review.md`. Единицы: 11 шагов `<step>`, 2 секции `gsd:section`. Спавнов: 4 (агенты: `gsd-code-reviewer`, `gsd-standards-reviewer`, `gsd-finding-refuter`). Точки цикла: нет.
+Источник: `gsd-core/workflows/code-review.md`. Единицы: 11 шагов `<step>`, 2 секции `gsd:section`. Спавнов: 5 (агенты: `gsd-code-reviewer`, `gsd-standards-reviewer`, `gsd-finding-refuter`). Точки цикла: нет.
 
 > **Переходы в прозе** (фразы «перейди к …»): всего 4; не называют реальный шаг и не рисуются — **0**; названы по имени шага и нарисованы пунктиром `goto` — 4.
 
@@ -76,6 +76,7 @@ flowchart LR
   u_step_window_review -->|"через code-review/steps/window-scope.md"| a_gsd_code_reviewer
   u_step_window_review -->|"через code-review/steps/window-scope.md"| a_gsd_standards_reviewer
   u_step_window_review -->|"через code-review/steps/window-scope.md"| a_gsd_finding_refuter
+  u_step_spawn_reviewer -->|"через code-review/steps/phase-zones.md"| a_gsd_standards_reviewer
   u_step_window_review -.-> w_gsd_core_workflows_code_review_fix_md
   wf_root -.-> w_gsd_core_workflows_code_review_fix_md
   u_section_dispatch_fix -.-> w_gsd_core_workflows_code_review_fix_md
@@ -105,7 +106,7 @@ flowchart LR
 | 7 | `structural_pre_pass` | step |  |  |  | `code-review/steps/structural-pre-pass.md` |
 | 8 | `structural-pre-pass` | section | when: state:fallow-enabled |  |  | `code-review/steps/structural-pre-pass.md` |
 | 9 | `dispatch_reviewer_lanes` | step |  |  |  |  |
-| 10 | `spawn_reviewer` | step |  | `gsd-code-reviewer` |  |  |
+| 10 | `spawn_reviewer` | step |  | `gsd-code-reviewer`, `gsd-standards-reviewer` |  | `code-review/steps/phase-zones.md` |
 | 11 | `commit_review` | step |  |  |  |  |
 | 12 | `dispatch-fix` | section | when: flag:--fix |  |  | `code-review/steps/dispatch-fix.md` |
 | 13 | `present_results` | step |  |  |  |  |

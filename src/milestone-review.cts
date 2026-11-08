@@ -490,6 +490,8 @@ function windowReviewHeader(text: string): WindowReviewHeader {
 export function windowReviewProblem(text: string): { reason: string } | null {
   const fm = rawFrontmatterMapping(text);
   if (fm === null) return { reason: 'not a composed window review (no frontmatter)' };
+  // F2: a phase review composed from window parts reviews one phase's files, not the commits between two refs.
+  if (fm.unit === 'phase') return { reason: 'a phase review (unit: phase) covers one phase\'s files, not a window' };
   const base = fm.base === 'null' || fm.base === null ? null : fm.base;
   if (typeof fm.tip !== 'string' || !FULL_SHA.test(fm.tip)) return { reason: 'not a composed window review (tip is not a full commit sha)' };
   if (base !== null && (typeof base !== 'string' || !FULL_SHA.test(base))) return { reason: 'not a composed window review (base is not a full commit sha or null)' };
