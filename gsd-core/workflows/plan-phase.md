@@ -714,6 +714,10 @@ After pattern mapper completes, update the path variable:
 PATTERNS_PATH="${PHASE_DIR}/${PADDED_PHASE}-PATTERNS.md"
 ```
 
+## 7.85. Contract Wave
+
+If `PLAN_PRE_HOOKS_JSON` has an active `contract-first` step hook (`verify contract-need`), run `gsd-core/references/contract-first.md` (its loop ends at state `none` or `done`).
+
 ## 7.9. Regenerate API-SURFACE.md (intel gate)
 
 > Capability-driven dispatch. Resolves active `plan:pre` step hooks via the capability registry; the intel hook's `when: intel.enabled` condition is evaluated by the registry — no inline config-get needed.

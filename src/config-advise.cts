@@ -29,6 +29,8 @@
  *                      → `workflow.spec_phase`
  *   ui_skills          the project renders a DOM (or uses Storybook) and some of the UI skills
  *                      `UI_SKILL_CANDIDATES` names are installed → `ui.skills` (only the installed ones)
+ *   contract_first     the project has a `ports` or `dtos` directory, or stories (F1) → `workflow.contract_first`
+ *                      with `workflow.architecture_design`, whose DESIGN.md says whether a phase needs a contract
  *   ui_stories         the project uses Storybook and defines a script that runs the stories as
  *                      tests → a `stories` check in `workflow.verify_gates` (D2)
  *
@@ -117,6 +119,7 @@ export const ADVICE_RULE = Object.freeze({
   SPEC_PHASE: 'spec_phase',
   UI_SKILLS: 'ui_skills',
   UI_STORIES: 'ui_stories',
+  CONTRACT_FIRST: 'contract_first',
 } as const);
 export type AdviceRule = (typeof ADVICE_RULE)[keyof typeof ADVICE_RULE];
 
@@ -702,6 +705,76 @@ function ruleUiSkills(cwd: string, config: Record<string, unknown>): { outcome: 
   };
 }
 
+/** Directory names whose presence means the project keeps shapes apart from behaviour (hexagon, DTO layer). */
+const CONTRACT_DIR_NAMES: ReadonlySet<string> = new Set(['ports', 'dtos']);
+const STORY_FILE_RE = /\.stories\.[cm]?[jt]sx?$/;
+const CONTRACT_WALK_SKIP: ReadonlySet<string> = new Set(['node_modules', 'dist', 'build', 'target', 'coverage', 'vendor', 'tmp']);
+/** Entries read and levels descended while looking for contract layers: a monorepo is wide, not deep. */
+export const CONTRACT_WALK_MAX_ENTRIES = 20000;
+export const CONTRACT_WALK_MAX_DEPTH = 8;
+
+/** The first `ports` / `dtos` directory and the first story file under `cwd` (breadth first, bounded, dot-directories skipped). */
+export function contractLayerEvidence(cwd: string): { layer: string | null; story: string | null; truncated: boolean } {
+  const found: { layer: string | null; story: string | null } = { layer: null, story: null };
+  let seen = 0;
+  let truncated = false;
+  let level: string[] = [''];
+  for (let depth = 0; depth <= CONTRACT_WALK_MAX_DEPTH && level.length > 0 && (found.layer === null || found.story === null); depth++) {
+    const next: string[] = [];
+    for (const rel of level) {
+      let entries: fs.Dirent[];
+      try {
+        entries = fs.readdirSync(path.join(cwd, rel), { withFileTypes: true });
+      } catch {
+        continue;
+      }
+      for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+        if (++seen > CONTRACT_WALK_MAX_ENTRIES) return { ...found, truncated: true };
+        const here = rel === '' ? entry.name : `${rel}/${entry.name}`;
+        if (entry.isDirectory()) {
+          if (entry.name.startsWith('.') || CONTRACT_WALK_SKIP.has(entry.name)) continue;
+          if (found.layer === null && CONTRACT_DIR_NAMES.has(entry.name)) found.layer = here;
+          next.push(here);
+        } else if (found.story === null && STORY_FILE_RE.test(entry.name)) {
+          found.story = here;
+        }
+      }
+    }
+    level = next;
+    if (depth === CONTRACT_WALK_MAX_DEPTH && next.length > 0) truncated = true;
+  }
+  return { ...found, truncated };
+}
+
+function ruleContractFirst(cwd: string, config: Record<string, unknown>): { outcome: RuleOutcome; rec: Recommendation | null } {
+  const evidence = contractLayerEvidence(cwd);
+  const fired = evidence.layer !== null || evidence.story !== null;
+  const already = configValue(config, 'workflow.contract_first') === true;
+  const outcome: RuleOutcome = {
+    rule: ADVICE_RULE.CONTRACT_FIRST,
+    fired,
+    already_enabled: already,
+    evidence: { layer: evidence.layer, story: evidence.story, truncated: evidence.truncated },
+  };
+  if (!fired || already) return { outcome, rec: null };
+  // The architect's DESIGN.md says which phases cross a plan boundary; a project that switched it off keeps it off.
+  const architect = configValue(config, 'workflow.architecture_design');
+  const settings: Record<string, unknown> = {
+    'workflow.contract_first': true,
+    ...(architect === true || architect === false ? {} : { 'workflow.architecture_design': true }),
+  };
+  const where = evidence.layer !== null ? `${evidence.layer}/ keeps shapes apart from behaviour` : `${evidence.story ?? 'a story'} is a story, a shape of a UI state`;
+  return {
+    outcome,
+    rec: {
+      rule: ADVICE_RULE.CONTRACT_FIRST,
+      settings,
+      reason: `${where} — a phase whose DESIGN.md declares a signature that crosses a plan boundary gets one contract plan, written as compiled code and approved before the rest is planned, so executors fill shapes in instead of inventing them; a phase that declares none is unchanged`,
+      command: configSetCommand(settings),
+    },
+  };
+}
+
 function ruleUiStories(cwd: string, config: Record<string, unknown>): { outcome: RuleOutcome; rec: Recommendation | null } {
   const storybook = detectStorybook(cwd);
   const command = storybook === null ? null : storyGateCommand(cwd, storybook);
@@ -832,6 +905,7 @@ const AUTO_APPLY_RULES: ReadonlySet<AdviceRule> = new Set<AdviceRule>([
   ADVICE_RULE.SPEC_PHASE,
   ADVICE_RULE.UI_SKILLS,
   ADVICE_RULE.UI_STORIES,
+  ADVICE_RULE.CONTRACT_FIRST,
 ]);
 
 /**
@@ -844,6 +918,7 @@ function explicitlyRefused(rule: AdviceRule, config: Record<string, unknown>): b
   switch (rule) {
     case ADVICE_RULE.PLAN_CHUNKED: return configValue(config, 'workflow.plan_chunked') === false;
     case ADVICE_RULE.LIVE_DOM_UAT: return configValue(config, 'workflow.live_dom_uat') === false;
+    case ADVICE_RULE.CONTRACT_FIRST: return configValue(config, 'workflow.contract_first') === false;
     case ADVICE_RULE.SPEC_PHASE: return configValue(config, 'workflow.spec_phase') === false;
     case ADVICE_RULE.UI_SKILLS: {
       const v = configValue(config, 'ui.skills');
@@ -893,6 +968,7 @@ export function adviseConfig(cwd: string): ConfigAdvice {
     ruleSpecPhase(cwd, config, phases),
     ruleUiSkills(cwd, config),
     ruleUiStories(cwd, config),
+    ruleContractFirst(cwd, config),
   ];
   const { declined } = ownerOffRules(config, evaluated.map((e) => e.outcome));
   for (const e of evaluated) e.outcome.declined = declined.includes(e.outcome.rule);

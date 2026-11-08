@@ -43,13 +43,14 @@ flowchart LR
     a_gsd_verifier[["gsd-verifier"]]:::agent
   end
   subgraph g_points["Точки цикла и капабилити"]
-    p_plan_pre{{"plan#58;pre<br/>+3 gates, +14 contributions"}}:::point
+    p_plan_pre{{"plan#58;pre<br/>+3 gates, +15 contributions"}}:::point
     c_plan_pre_ai_integration_skill_ai_integration_phase["ai-integration#58; skill ai-integration-phase"]:::capability
     c_plan_pre_architecture_agent_gsd_system_architect["architecture#58; agent gsd-system-architect"]:::capability
     c_plan_pre_intel_command_intel_api_surface["intel#58; command intel api-surface"]:::capability
     c_plan_pre_mempalace_skill_mempalace_recall["mempalace#58; skill mempalace-recall"]:::capability
     c_plan_pre_research_agent_gsd_phase_researcher["research#58; agent gsd-phase-researcher"]:::capability
     c_plan_pre_ui_skill_ui_phase["ui#58; skill ui-phase"]:::capability
+    c_plan_pre_contract_first_command_verify_contract_need["contract-first#58; command verify contract-need"]:::capability
     c_plan_pre_pattern_mapper_agent_gsd_pattern_mapper["pattern-mapper#58; agent gsd-pattern-mapper"]:::capability
   end
   subgraph g_files["Другие workflows и файлы"]
@@ -71,6 +72,7 @@ flowchart LR
   p_plan_pre -.-> c_plan_pre_mempalace_skill_mempalace_recall
   p_plan_pre -.-> c_plan_pre_research_agent_gsd_phase_researcher
   p_plan_pre -.-> c_plan_pre_ui_skill_ui_phase
+  p_plan_pre -.-> c_plan_pre_contract_first_command_verify_contract_need
   p_plan_pre -.-> c_plan_pre_pattern_mapper_agent_gsd_pattern_mapper
   wf_root -->|"через quick-batch/steps/planner-wave.md"| p_plan_pre
   wf_root -.-> w_gsd_core_workflows_quick_md

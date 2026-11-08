@@ -394,6 +394,10 @@ Skill(skill="gsd-plan-phase", args="${PHASE_NUM} --in-autonomous")
 
 Verify plan produced output — re-run `init phase-op` and check `has_plans`. If false → go to handle_blocker: "Plan phase ${PHASE_NUM} did not produce any plans."
 
+<!-- gsd:section id="contract-wait" when="always" -->
+If `section_manifest` is `null` or `"contract-wait"` is in its `included` list: read and execute `gsd-core/workflows/autonomous/steps/contract-wait.md`. Otherwise skip — do not read the file.
+<!-- /gsd:section -->
+
 **3c. Execute**
 
 **If `INTERACTIVE` is set:** Wait for the plan agent to complete (if not already) and verify plans exist. Same rule as the plan dispatch above (#1708): run **inline** unless `dispatch-should-flatten` returns `false`. Resolve first:

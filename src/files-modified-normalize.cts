@@ -225,7 +225,7 @@ function walkDirectory(fs: FsProbe, dir: string, depth = 0): string[] {
  * `**` (any depth). Every regex metacharacter except `*` is escaped, so a
  * pattern containing `.` or `+` matches literally rather than as a wildcard.
  */
-function globToRegExp(pattern: string): RegExp {
+export function globToRegExp(pattern: string): RegExp {
   // Scanned left to right rather than by chained `replace` calls: a chain has to
   // park intermediate results in sentinel characters, and any sentinel that can
   // also appear in a real path silently corrupts the pattern.

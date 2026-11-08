@@ -92,7 +92,7 @@ flowchart LR
     c_execute_pre_mn_verify_gate_command_verify_baseline["mn-verify-gate#58; command verify baseline"]:::capability
     p_execute_wave_pre{{"execute#58;wave#58;pre"}}:::point
     c_execute_wave_pre_drift_command_verify_plan_refresh["drift#58; command verify plan-refresh"]:::capability
-    p_execute_wave_post{{"execute#58;wave#58;post<br/>+8 gates, +2 contributions"}}:::point
+    p_execute_wave_post{{"execute#58;wave#58;post<br/>+9 gates, +2 contributions"}}:::point
     c_execute_wave_post_code_review_skill_code_review["code-review#58; skill code-review"]:::capability
     c_execute_wave_post_live_dom_uat_agent_gsd_dom_verifier["live-dom-uat#58; agent gsd-dom-verifier"]:::capability
     p_verify_post{{"verify#58;post"}}:::point

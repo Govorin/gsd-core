@@ -2,7 +2,7 @@
 
 # plan-phase
 
-Источник: `gsd-core/workflows/plan-phase.md`. Единицы: 41 раздел H2, 6 секций `gsd:section`. Спавнов: 10 (агенты: `gsd-planner`, `gsd-plan-checker`). Точки цикла: `plan:pre`, `plan:post`.
+Источник: `gsd-core/workflows/plan-phase.md`. Единицы: 42 раздела H2, 6 секций `gsd:section`. Спавнов: 10 (агенты: `gsd-planner`, `gsd-plan-checker`). Точки цикла: `plan:pre`, `plan:post`.
 
 > **Переходы в прозе** (фразы «перейди к …»): всего 44; не называют реальный шаг и не рисуются — **17**; названы по имени шага и нарисованы пунктиром `goto` — 27.
 
@@ -52,6 +52,7 @@ flowchart TB
     u_heading_7__Use_Context_Paths_from_INIT["7. Use Context Paths from INIT"]
     u_heading_7_5__Verify_Nyquist_Artifacts["7.5. Verify Nyquist Artifacts"]
     u_heading_7_8__Spawn_gsd_pattern_mapper_Agent__Optional_["7.8. Spawn gsd-pattern-mapper Agent (Optional)"]
+    u_heading_7_85__Contract_Wave["7.85. Contract Wave"]
     u_heading_7_9__Regenerate_API_SURFACE_md__intel_gate_["7.9. Regenerate API-SURFACE.md (intel gate)"]
     u_heading_7_95__Spec_less_Probe_Fallback__gate_["7.95. Spec-less Probe Fallback (gate)"]
     u_heading_7_99__Bounded_Stall_Detection_Helpers___2650_["7.99. Bounded Stall-Detection Helpers (#35;2650)"]
@@ -117,7 +118,8 @@ flowchart TB
   u_heading_6__Check_Existing_Plans --> u_heading_7__Use_Context_Paths_from_INIT
   u_heading_7__Use_Context_Paths_from_INIT --> u_heading_7_5__Verify_Nyquist_Artifacts
   u_heading_7_5__Verify_Nyquist_Artifacts --> u_heading_7_8__Spawn_gsd_pattern_mapper_Agent__Optional_
-  u_heading_7_8__Spawn_gsd_pattern_mapper_Agent__Optional_ --> u_heading_7_9__Regenerate_API_SURFACE_md__intel_gate_
+  u_heading_7_8__Spawn_gsd_pattern_mapper_Agent__Optional_ --> u_heading_7_85__Contract_Wave
+  u_heading_7_85__Contract_Wave --> u_heading_7_9__Regenerate_API_SURFACE_md__intel_gate_
   u_heading_7_9__Regenerate_API_SURFACE_md__intel_gate_ --> u_heading_7_95__Spec_less_Probe_Fallback__gate_
   u_heading_7_95__Spec_less_Probe_Fallback__gate_ --> u_heading_7_99__Bounded_Stall_Detection_Helpers___2650_
   u_heading_7_99__Bounded_Stall_Detection_Helpers___2650_ --> u_heading_8__Spawn_gsd_planner_Agent
@@ -179,13 +181,14 @@ flowchart LR
     a_gsd_plan_checker[["gsd-plan-checker"]]:::agent
   end
   subgraph g_points["Точки цикла и капабилити"]
-    p_plan_pre{{"plan#58;pre<br/>+3 gates, +14 contributions"}}:::point
+    p_plan_pre{{"plan#58;pre<br/>+3 gates, +15 contributions"}}:::point
     c_plan_pre_ai_integration_skill_ai_integration_phase["ai-integration#58; skill ai-integration-phase"]:::capability
     c_plan_pre_architecture_agent_gsd_system_architect["architecture#58; agent gsd-system-architect"]:::capability
     c_plan_pre_intel_command_intel_api_surface["intel#58; command intel api-surface"]:::capability
     c_plan_pre_mempalace_skill_mempalace_recall["mempalace#58; skill mempalace-recall"]:::capability
     c_plan_pre_research_agent_gsd_phase_researcher["research#58; agent gsd-phase-researcher"]:::capability
     c_plan_pre_ui_skill_ui_phase["ui#58; skill ui-phase"]:::capability
+    c_plan_pre_contract_first_command_verify_contract_need["contract-first#58; command verify contract-need"]:::capability
     c_plan_pre_pattern_mapper_agent_gsd_pattern_mapper["pattern-mapper#58; agent gsd-pattern-mapper"]:::capability
     p_plan_post{{"plan#58;post<br/>+6 gates, +2 contributions"}}:::point
     c_plan_post_mempalace_skill_mempalace_capture["mempalace#58; skill mempalace-capture"]:::capability
@@ -206,6 +209,7 @@ flowchart LR
   p_plan_pre -.-> c_plan_pre_mempalace_skill_mempalace_recall
   p_plan_pre -.-> c_plan_pre_research_agent_gsd_phase_researcher
   p_plan_pre -.-> c_plan_pre_ui_skill_ui_phase
+  p_plan_pre -.-> c_plan_pre_contract_first_command_verify_contract_need
   p_plan_pre -.-> c_plan_pre_pattern_mapper_agent_gsd_pattern_mapper
   u_heading_5__Handle_Research --> p_plan_pre
   u_heading_5_6__Plan_Pre_Capability_Dispatch_and_UI_Design_Contract_Gate --> p_plan_pre
@@ -258,30 +262,31 @@ flowchart LR
 | 21 | `7. Use Context Paths from INIT` | H2 |  |  |  |  |
 | 22 | `7.5. Verify Nyquist Artifacts` | H2 |  |  |  |  |
 | 23 | `7.8. Spawn gsd-pattern-mapper Agent (Optional)` | H2 |  | `pattern_mapper_hook.ref.agent` |  |  |
-| 24 | `7.9. Regenerate API-SURFACE.md (intel gate)` | H2 |  |  |  |  |
-| 25 | `7.95. Spec-less Probe Fallback (gate)` | H2 |  |  |  |  |
-| 26 | `7.99. Bounded Stall-Detection Helpers (#2650)` | H2 |  |  |  | `plan-phase/steps/stall-detection-helpers.md` |
-| 27 | `8. Spawn gsd-planner Agent` | H2 |  |  |  |  |
-| 28 | `Anti-Shallow Execution Rules (MANDATORY)` | H2 |  | `gsd-planner` |  | `plan-phase/steps/chunked-planning-mode.md` |
-| 29 | `chunked-planning-mode` | section | when: state:chunked-mode | `gsd-planner` |  | `plan-phase/steps/chunked-planning-mode.md` |
-| 30 | `9. Handle Planner Return` | H2 |  |  |  |  |
-| 31 | `9a. Filesystem Fallback (Planner)` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
-| 32 | `9b. Handle Phase Split Recommendation` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
-| 33 | `9c. Handle Source Audit Gaps` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
-| 34 | `10. Spawn gsd-plan-checker Agent` | H2 |  | `gsd-plan-checker` |  |  |
-| 35 | `11. Handle Checker Return` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
-| 36 | `11a. Filesystem Fallback (Checker)` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
-| 37 | `11b. Refute Findings (conditional)` | H2 |  |  |  |  |
-| 38 | `12. Revision Loop (Max 3 Iterations)` | H2 |  | `gsd-planner` |  |  |
-| 39 | `12.5. Plan Bounce (Optional External Refinement)` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
-| 40 | `13. Requirements Coverage Gate` | H2 |  |  |  |  |
-| 41 | `13a. Decision Coverage Gate` | H2 |  |  |  |  |
-| 42 | `13b. Record Planning Completion in STATE.md` | H2 |  |  |  | `plan-phase/steps/owner-questions.md` |
-| 43 | `13c. Annotate ROADMAP with Wave Dependencies and Cross-cutting Constraints` | H2 |  |  |  |  |
-| 44 | `13d. Commit Plans if commit_docs is true` | H2 |  |  |  |  |
-| 45 | `13e. Post-Planning Gap Analysis (plan:post capability gate dispatch)` | H2 |  |  | `plan:post` |  |
-| 46 | `14. Present Final Status` | H2 |  |  |  |  |
-| 47 | `15. Auto-Advance Check` | H2 |  |  |  | `plan-phase/steps/auto-advance-check.md` |
+| 24 | `7.85. Contract Wave` | H2 |  |  |  |  |
+| 25 | `7.9. Regenerate API-SURFACE.md (intel gate)` | H2 |  |  |  |  |
+| 26 | `7.95. Spec-less Probe Fallback (gate)` | H2 |  |  |  |  |
+| 27 | `7.99. Bounded Stall-Detection Helpers (#2650)` | H2 |  |  |  | `plan-phase/steps/stall-detection-helpers.md` |
+| 28 | `8. Spawn gsd-planner Agent` | H2 |  |  |  |  |
+| 29 | `Anti-Shallow Execution Rules (MANDATORY)` | H2 |  | `gsd-planner` |  | `plan-phase/steps/chunked-planning-mode.md` |
+| 30 | `chunked-planning-mode` | section | when: state:chunked-mode | `gsd-planner` |  | `plan-phase/steps/chunked-planning-mode.md` |
+| 31 | `9. Handle Planner Return` | H2 |  |  |  |  |
+| 32 | `9a. Filesystem Fallback (Planner)` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
+| 33 | `9b. Handle Phase Split Recommendation` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
+| 34 | `9c. Handle Source Audit Gaps` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
+| 35 | `10. Spawn gsd-plan-checker Agent` | H2 |  | `gsd-plan-checker` |  |  |
+| 36 | `11. Handle Checker Return` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
+| 37 | `11a. Filesystem Fallback (Checker)` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
+| 38 | `11b. Refute Findings (conditional)` | H2 |  |  |  |  |
+| 39 | `12. Revision Loop (Max 3 Iterations)` | H2 |  | `gsd-planner` |  |  |
+| 40 | `12.5. Plan Bounce (Optional External Refinement)` | H2 |  |  |  | `plan-phase/detail/elaboration.md` |
+| 41 | `13. Requirements Coverage Gate` | H2 |  |  |  |  |
+| 42 | `13a. Decision Coverage Gate` | H2 |  |  |  |  |
+| 43 | `13b. Record Planning Completion in STATE.md` | H2 |  |  |  | `plan-phase/steps/owner-questions.md` |
+| 44 | `13c. Annotate ROADMAP with Wave Dependencies and Cross-cutting Constraints` | H2 |  |  |  |  |
+| 45 | `13d. Commit Plans if commit_docs is true` | H2 |  |  |  |  |
+| 46 | `13e. Post-Planning Gap Analysis (plan:post capability gate dispatch)` | H2 |  |  | `plan:post` |  |
+| 47 | `14. Present Final Status` | H2 |  |  |  |  |
+| 48 | `15. Auto-Advance Check` | H2 |  |  |  | `plan-phase/steps/auto-advance-check.md` |
 
 ## Дефекты
 

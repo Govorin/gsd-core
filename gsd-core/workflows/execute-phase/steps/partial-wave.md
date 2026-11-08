@@ -25,6 +25,8 @@ Selected wave finished successfully. This phase still has incomplete plans, so p
 /gsd:execute-phase {phase} --wave {next} ${GSD_WS}  # Run the next wave explicitly
 ```
 
+**Contract wave (contract-first).** If the plans just executed are `type: contract` (wave 0) and `gsd_run verify contract-need --phase "${PHASE_NUMBER}" --raw` reports a `state` other than `done`, the rest of the phase is not planned yet, so "no incomplete plans" means nothing: STOP, print `Contract wave executed — planning continues in plan-phase`, and return to the caller. Do not verify or complete the phase.
+
 **If no incomplete plans remain after the selected wave finishes:**
 - continue with the normal phase-level verification and completion flow below
 - this means the selected wave happened to be the last remaining work in the phase

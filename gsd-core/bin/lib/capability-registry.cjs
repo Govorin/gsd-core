@@ -1547,6 +1547,73 @@ const capabilities = {
       }
     }
   },
+  "contract-first": {
+    "id": "contract-first",
+    "role": "feature",
+    "version": "1.19.0",
+    "title": "Contract first: shapes as compiled code, approved before the rest is planned",
+    "description": "When DESIGN.md declares a signature that crosses a plan boundary, the phase gets one plan of `type: contract` (wave 0) that holds only forms — branded ids, DTOs, ports, error contracts, fakes, red contract tests — and is executed and gated before the other plans are planned: the typecheck must pass and the contract tests must fail (`verify contract-gate`). A decision approves it (`verify contract-decide`) and stamps the approving commit into the plan; the owner decides, or the pipeline approves an INTERNAL contract on its own with a label the owner confirms before the milestone closes, while an EXTERNAL one (a consumer outside the repo) waits in the owner's list. After the approval the plan's files are frozen (`check mn-contract-freeze` after every wave): a change needs an amendment, which is a decision too. `phase complete` refuses a phase whose contract plan has no approval. Runs the same way in /gsd-plan-phase, /gsd-execute-phase and /gsd-autonomous. Off by default; config-advise switches it on at a milestone start for a project with `ports`, `dtos` or stories. Reads the project's own layers from `contract.paths`, `contract.external_paths`, `contract.gate.typecheck` and `contract.gate.tests`.",
+    "tier": "full",
+    "requires": [],
+    "engines": {
+      "gsd": ">=1.15.0"
+    },
+    "runtimeCompat": {
+      "supported": [
+        "*"
+      ],
+      "unsupported": []
+    },
+    "skills": [],
+    "agents": [],
+    "commands": [],
+    "hooks": [],
+    "config": {
+      "workflow.contract_first": {
+        "type": "boolean",
+        "default": false,
+        "description": "Plan a contract wave before the rest of a phase whose DESIGN.md declares a signature that crosses a plan boundary (needs workflow.architecture_design, which writes that DESIGN.md): one `type: contract` plan with forms only, executed and gated (typecheck green, contract tests red), approved by a decision, then frozen; the other plans are planned against that HEAD. `phase complete` refuses a phase whose contract has no approval, and complete-milestone refuses while a contract the pipeline approved is unconfirmed by the owner. Ships off like the capability's neighbours; config-advise (`--apply`) switches it on, together with workflow.architecture_design, at a milestone start for a project with ports, dtos or stories, and never again after the owner switched it off."
+      }
+    },
+    "steps": [
+      {
+        "point": "plan:pre",
+        "ref": {
+          "command": "verify contract-need"
+        },
+        "produces": [],
+        "consumes": [
+          "DESIGN.md"
+        ],
+        "when": "workflow.contract_first",
+        "onError": "skip"
+      }
+    ],
+    "contributions": [
+      {
+        "point": "plan:pre",
+        "into": "planner",
+        "fragment": {
+          "inline": "<contract_first_active>\n**Contract-first is ON.** Read `gsd-core/references/contract-first.md` before planning.\n- If the orchestrator asks for the CONTRACT PLAN: write exactly one plan, `type: contract`, `wave: 0`, `contract_class: internal|external`, holding only forms (types, DTOs, ports with their error contracts, fakes, red contract tests, one empty story per UI state). No behaviour. `files_modified` lists every file; stubs the executors will fill go in `contract_open`.\n- Otherwise the approved contract is already in HEAD: list the contract plan in every plan's `depends_on`, read its files, import their symbols in `<interfaces>` and `<read_first>`, and never redeclare one. A shape the contract lacks is a contract amendment, not a new type in an ordinary plan.\n</contract_first_active>"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.contract_first",
+        "onError": "skip"
+      }
+    ],
+    "gates": [
+      {
+        "point": "execute:wave:post",
+        "check": {
+          "query": "mn-contract-freeze"
+        },
+        "when": "workflow.contract_first",
+        "blocking": true,
+        "onError": "halt"
+      }
+    ]
+  },
   "copilot": {
     "id": "copilot",
     "role": "runtime",
@@ -5850,6 +5917,19 @@ const byLoopPoint = {
         "onError": "skip"
       },
       {
+        "capId": "contract-first",
+        "point": "plan:pre",
+        "ref": {
+          "command": "verify contract-need"
+        },
+        "produces": [],
+        "consumes": [
+          "DESIGN.md"
+        ],
+        "when": "workflow.contract_first",
+        "onError": "skip"
+      },
+      {
         "capId": "pattern-mapper",
         "point": "plan:pre",
         "ref": {
@@ -5900,6 +5980,18 @@ const byLoopPoint = {
           "CONTEXT.md"
         ],
         "when": "workflow.assumption_delta",
+        "onError": "skip"
+      },
+      {
+        "capId": "contract-first",
+        "point": "plan:pre",
+        "into": "planner",
+        "fragment": {
+          "inline": "<contract_first_active>\n**Contract-first is ON.** Read `gsd-core/references/contract-first.md` before planning.\n- If the orchestrator asks for the CONTRACT PLAN: write exactly one plan, `type: contract`, `wave: 0`, `contract_class: internal|external`, holding only forms (types, DTOs, ports with their error contracts, fakes, red contract tests, one empty story per UI state). No behaviour. `files_modified` lists every file; stubs the executors will fill go in `contract_open`.\n- Otherwise the approved contract is already in HEAD: list the contract plan in every plan's `depends_on`, read its files, import their symbols in `<interfaces>` and `<read_first>`, and never redeclare one. A shape the contract lacks is a contract amendment, not a new type in an ordinary plan.\n</contract_first_active>"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.contract_first",
         "onError": "skip"
       },
       {
@@ -6331,6 +6423,16 @@ const byLoopPoint = {
       }
     ],
     "gates": [
+      {
+        "capId": "contract-first",
+        "point": "execute:wave:post",
+        "check": {
+          "query": "mn-contract-freeze"
+        },
+        "when": "workflow.contract_first",
+        "blocking": true,
+        "onError": "halt"
+      },
       {
         "capId": "drift",
         "point": "execute:wave:post",
@@ -6911,6 +7013,7 @@ const configKeys = {
   "review.max_prompt_tokens_per_reviewer.codex": "codex",
   "review.timeouts.codex": "codex",
   "review.effort.codex": "codex",
+  "workflow.contract_first": "contract-first",
   "review.models.cursor": "cursor",
   "review.max_prompt_tokens_per_reviewer.cursor": "cursor",
   "workflow.drift_threshold": "drift",
@@ -7320,6 +7423,12 @@ const configSchema = {
     "type": "string",
     "default": "",
     "description": "Reasoning effort for the Codex reviewer lane: minimal, low, medium, high, xhigh, max, or inherit. Unset falls back to the lane's declared review default (high); inherit emits no effort argument so the CLI's own configuration decides. An unrecognized value falls back to the lane default rather than being forwarded."
+  },
+  "workflow.contract_first": {
+    "owner": "contract-first",
+    "type": "boolean",
+    "default": false,
+    "description": "Plan a contract wave before the rest of a phase whose DESIGN.md declares a signature that crosses a plan boundary (needs workflow.architecture_design, which writes that DESIGN.md): one `type: contract` plan with forms only, executed and gated (typecheck green, contract tests red), approved by a decision, then frozen; the other plans are planned against that HEAD. `phase complete` refuses a phase whose contract has no approval, and complete-milestone refuses while a contract the pipeline approved is unconfirmed by the owner. Ships off like the capability's neighbours; config-advise (`--apply`) switches it on, together with workflow.architecture_design, at a milestone start for a project with ports, dtos or stories, and never again after the owner switched it off."
   },
   "review.models.cursor": {
     "owner": "cursor",
@@ -10941,6 +11050,7 @@ const _requiresGraph = {
   "codebuddy": [],
   "coderabbit": [],
   "codex": [],
+  "contract-first": [],
   "copilot": [],
   "cursor": [],
   "drift": [],

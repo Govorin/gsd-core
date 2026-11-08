@@ -11,7 +11,7 @@ any of them changes without regeneration.
 This map answers "what happens at a point, and in what order". Where a capability attaches is the
 `capability-matrix.md` question; this document does not repeat it.
 
-87 registered hook(s) at 16 of 16 points.
+90 registered hook(s) at 16 of 16 points.
 
 ## Overview
 
@@ -45,24 +45,26 @@ flowchart LR
     n_hook_plan_pre_step_mempalace_3["mempalace#58; skill#58;mempalace-recall"]:::step
     n_hook_plan_pre_step_research_4["research#58; agent#58;gsd-phase-researcher"]:::step
     n_hook_plan_pre_step_ui_5["ui#58; skill#58;ui-phase"]:::step
-    n_hook_plan_pre_step_pattern_mapper_6["pattern-mapper#58; agent#58;gsd-pattern-mapper"]:::step
-    n_hook_plan_pre_gate_drift_7{"drift#58; check verify.codebase-drift"}:::gate
-    n_hook_plan_pre_gate_drift_8{"drift#58; check verify.context-drift"}:::gate
-    n_hook_plan_pre_gate_ui_9{"ui#58; check ui.plan-gate"}:::crit
-    n_hook_plan_pre_contribution_ai_integration_10["ai-integration#58; into planner · fragments/api-coverage-plan-pre.md"]:::contribution
-    n_hook_plan_pre_contribution_assumption_delta_11["assumption-delta#58; into planner · fragments/plan-pre.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_12["mn-verify-gate#58; into planner · fragments/plan-pre-design.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_13["mn-verify-gate#58; into planner · fragments/plan-pre-typemodel.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_14["mn-verify-gate#58; into planner · fragments/plan-pre-fieldtable.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_15["mn-verify-gate#58; into planner · fragments/plan-pre-user-route.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_16["mn-verify-gate#58; into planner · fragments/plan-pre-migration.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_17["mn-verify-gate#58; into planner · fragments/plan-pre-design-registry.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_18["mn-verify-gate#58; into checker · fragments/plan-pre-refute-findings.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_19["mn-verify-gate#58; into planner · fragments/plan-pre-restate-goal.md"]:::contribution
-    n_hook_plan_pre_contribution_mn_verify_gate_20["mn-verify-gate#58; into planner · fragments/plan-pre-failure-paths.md"]:::contribution
-    n_hook_plan_pre_contribution_schema_gate_21["schema-gate#58; into planner · fragments/plan-pre.md"]:::contribution
-    n_hook_plan_pre_contribution_security_22["security#58; into planner · inline"]:::contribution
-    n_hook_plan_pre_contribution_tdd_23["tdd#58; into planner · inline"]:::contribution
+    n_hook_plan_pre_step_contract_first_6["contract-first#58; command#58;verify contract-need"]:::step
+    n_hook_plan_pre_step_pattern_mapper_7["pattern-mapper#58; agent#58;gsd-pattern-mapper"]:::step
+    n_hook_plan_pre_gate_drift_8{"drift#58; check verify.codebase-drift"}:::gate
+    n_hook_plan_pre_gate_drift_9{"drift#58; check verify.context-drift"}:::gate
+    n_hook_plan_pre_gate_ui_10{"ui#58; check ui.plan-gate"}:::crit
+    n_hook_plan_pre_contribution_ai_integration_11["ai-integration#58; into planner · fragments/api-coverage-plan-pre.md"]:::contribution
+    n_hook_plan_pre_contribution_assumption_delta_12["assumption-delta#58; into planner · fragments/plan-pre.md"]:::contribution
+    n_hook_plan_pre_contribution_contract_first_13["contract-first#58; into planner · inline"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_14["mn-verify-gate#58; into planner · fragments/plan-pre-design.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_15["mn-verify-gate#58; into planner · fragments/plan-pre-typemodel.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_16["mn-verify-gate#58; into planner · fragments/plan-pre-fieldtable.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_17["mn-verify-gate#58; into planner · fragments/plan-pre-user-route.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_18["mn-verify-gate#58; into planner · fragments/plan-pre-migration.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_19["mn-verify-gate#58; into planner · fragments/plan-pre-design-registry.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_20["mn-verify-gate#58; into checker · fragments/plan-pre-refute-findings.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_21["mn-verify-gate#58; into planner · fragments/plan-pre-restate-goal.md"]:::contribution
+    n_hook_plan_pre_contribution_mn_verify_gate_22["mn-verify-gate#58; into planner · fragments/plan-pre-failure-paths.md"]:::contribution
+    n_hook_plan_pre_contribution_schema_gate_23["schema-gate#58; into planner · fragments/plan-pre.md"]:::contribution
+    n_hook_plan_pre_contribution_security_24["security#58; into planner · inline"]:::contribution
+    n_hook_plan_pre_contribution_tdd_25["tdd#58; into planner · inline"]:::contribution
     n_hook_plan_post_step_mempalace_0["mempalace#58; skill#58;mempalace-capture"]:::step
     n_hook_plan_post_gate_architecture_1{"architecture#58; check architecture.diagrams"}:::crit
     n_hook_plan_post_gate_gap_analysis_2{"gap-analysis#58; check gap-analysis.plan-post"}:::gate
@@ -85,16 +87,17 @@ flowchart LR
     n_hook_execute_wave_pre_step_drift_0["drift#58; command#58;verify plan-refresh"]:::step
     n_hook_execute_wave_post_step_code_review_0["code-review#58; skill#58;code-review"]:::step
     n_hook_execute_wave_post_step_live_dom_uat_1["live-dom-uat#58; agent#58;gsd-dom-verifier"]:::step
-    n_hook_execute_wave_post_gate_drift_2{"drift#58; check verify.schema-drift"}:::crit
-    n_hook_execute_wave_post_gate_drift_3{"drift#58; check verify.codebase-drift"}:::gate
-    n_hook_execute_wave_post_gate_mn_verify_gate_4{"mn-verify-gate#58; check mn-migration-safety"}:::crit
+    n_hook_execute_wave_post_gate_contract_first_2{"contract-first#58; check mn-contract-freeze"}:::crit
+    n_hook_execute_wave_post_gate_drift_3{"drift#58; check verify.schema-drift"}:::crit
+    n_hook_execute_wave_post_gate_drift_4{"drift#58; check verify.codebase-drift"}:::gate
     n_hook_execute_wave_post_gate_mn_verify_gate_5{"mn-verify-gate#58; check mn-migration-safety"}:::crit
-    n_hook_execute_wave_post_gate_mn_verify_gate_6{"mn-verify-gate#58; check mn-plan-status"}:::crit
-    n_hook_execute_wave_post_gate_mn_verify_gate_7{"mn-verify-gate#58; check mn-undeclared-exports"}:::gate
-    n_hook_execute_wave_post_gate_mn_verify_gate_8{"mn-verify-gate#58; check mn-undeclared-exports"}:::crit
-    n_hook_execute_wave_post_gate_ui_9{"ui#58; check ui.safety-gate"}:::crit
-    n_hook_execute_wave_post_contribution_external_job_10["external-job#58; into executor · fragments/execute-wave-post.md"]:::contribution
-    n_hook_execute_wave_post_contribution_mempalace_11["mempalace#58; into verifier · fragments/capture-problems.md"]:::contribution
+    n_hook_execute_wave_post_gate_mn_verify_gate_6{"mn-verify-gate#58; check mn-migration-safety"}:::crit
+    n_hook_execute_wave_post_gate_mn_verify_gate_7{"mn-verify-gate#58; check mn-plan-status"}:::crit
+    n_hook_execute_wave_post_gate_mn_verify_gate_8{"mn-verify-gate#58; check mn-undeclared-exports"}:::gate
+    n_hook_execute_wave_post_gate_mn_verify_gate_9{"mn-verify-gate#58; check mn-undeclared-exports"}:::crit
+    n_hook_execute_wave_post_gate_ui_10{"ui#58; check ui.safety-gate"}:::crit
+    n_hook_execute_wave_post_contribution_external_job_11["external-job#58; into executor · fragments/execute-wave-post.md"]:::contribution
+    n_hook_execute_wave_post_contribution_mempalace_12["mempalace#58; into verifier · fragments/capture-problems.md"]:::contribution
     n_hook_execute_post_step_code_review_0["code-review#58; skill#58;code-review"]:::step
     n_hook_execute_post_step_refactor_trigger_1["refactor-trigger#58; command#58;refactor evaluate"]:::step
     n_hook_execute_post_step_retro_2["retro#58; command#58;retro stage"]:::step
@@ -163,24 +166,26 @@ flowchart LR
   n_point_plan_pre --> n_hook_plan_pre_step_mempalace_3
   n_point_plan_pre --> n_hook_plan_pre_step_research_4
   n_point_plan_pre --> n_hook_plan_pre_step_ui_5
-  n_point_plan_pre --> n_hook_plan_pre_step_pattern_mapper_6
-  n_point_plan_pre --> n_hook_plan_pre_gate_drift_7
+  n_point_plan_pre --> n_hook_plan_pre_step_contract_first_6
+  n_point_plan_pre --> n_hook_plan_pre_step_pattern_mapper_7
   n_point_plan_pre --> n_hook_plan_pre_gate_drift_8
-  n_point_plan_pre ==> n_hook_plan_pre_gate_ui_9
-  n_hook_plan_pre_contribution_ai_integration_10 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_assumption_delta_11 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_mn_verify_gate_12 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_mn_verify_gate_13 -.->|"planner"| n_point_plan_pre
+  n_point_plan_pre --> n_hook_plan_pre_gate_drift_9
+  n_point_plan_pre ==> n_hook_plan_pre_gate_ui_10
+  n_hook_plan_pre_contribution_ai_integration_11 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_assumption_delta_12 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_contract_first_13 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_14 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_15 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_16 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_17 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_mn_verify_gate_18 -.->|"checker"| n_point_plan_pre
+  n_hook_plan_pre_contribution_mn_verify_gate_18 -.->|"planner"| n_point_plan_pre
   n_hook_plan_pre_contribution_mn_verify_gate_19 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_mn_verify_gate_20 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_schema_gate_21 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_security_22 -.->|"planner"| n_point_plan_pre
-  n_hook_plan_pre_contribution_tdd_23 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_mn_verify_gate_20 -.->|"checker"| n_point_plan_pre
+  n_hook_plan_pre_contribution_mn_verify_gate_21 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_mn_verify_gate_22 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_schema_gate_23 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_security_24 -.->|"planner"| n_point_plan_pre
+  n_hook_plan_pre_contribution_tdd_25 -.->|"planner"| n_point_plan_pre
   n_point_plan_post --> n_hook_plan_post_step_mempalace_0
   n_point_plan_post ==> n_hook_plan_post_gate_architecture_1
   n_point_plan_post --> n_hook_plan_post_gate_gap_analysis_2
@@ -201,16 +206,17 @@ flowchart LR
   n_point_execute_wave_pre --> n_hook_execute_wave_pre_step_drift_0
   n_point_execute_wave_post --> n_hook_execute_wave_post_step_code_review_0
   n_point_execute_wave_post --> n_hook_execute_wave_post_step_live_dom_uat_1
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_drift_2
-  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_drift_3
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_4
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_contract_first_2
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_drift_3
+  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_drift_4
   n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_5
   n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_6
-  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_mn_verify_gate_7
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_8
-  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_ui_9
-  n_hook_execute_wave_post_contribution_external_job_10 -.->|"executor"| n_point_execute_wave_post
-  n_hook_execute_wave_post_contribution_mempalace_11 -.->|"verifier"| n_point_execute_wave_post
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_7
+  n_point_execute_wave_post --> n_hook_execute_wave_post_gate_mn_verify_gate_8
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_mn_verify_gate_9
+  n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_ui_10
+  n_hook_execute_wave_post_contribution_external_job_11 -.->|"executor"| n_point_execute_wave_post
+  n_hook_execute_wave_post_contribution_mempalace_12 -.->|"verifier"| n_point_execute_wave_post
   n_point_execute_post --> n_hook_execute_post_step_code_review_0
   n_point_execute_post --> n_hook_execute_post_step_refactor_trigger_1
   n_point_execute_post --> n_hook_execute_post_step_retro_2
@@ -322,13 +328,14 @@ flowchart TB
   f_artifact_RESEARCH_md[("RESEARCH.md")]:::artifact
   f_hook_step_ui_5["ui#58; skill#58;ui-phase"]:::step
   f_artifact_UI_SPEC_md[("UI-SPEC.md")]:::artifact
-  f_hook_step_pattern_mapper_6["pattern-mapper#58; agent#58;gsd-pattern-mapper"]:::step
+  f_hook_step_contract_first_6["contract-first#58; command#58;verify contract-need"]:::step
+  f_hook_step_pattern_mapper_7["pattern-mapper#58; agent#58;gsd-pattern-mapper"]:::step
   f_artifact_PATTERNS_md[("PATTERNS.md")]:::artifact
-  f_hook_contribution_ai_integration_7["ai-integration#58; into planner · fragments/api-coverage-plan-pre.md"]:::contribution
+  f_hook_contribution_ai_integration_8["ai-integration#58; into planner · fragments/api-coverage-plan-pre.md"]:::contribution
   f_artifact_COVERAGE_md[("COVERAGE.md")]:::artifact
-  f_hook_contribution_assumption_delta_8["assumption-delta#58; into planner · fragments/plan-pre.md"]:::contribution
-  f_hook_contribution_schema_gate_9["schema-gate#58; into planner · fragments/plan-pre.md"]:::contribution
-  f_hook_contribution_security_10["security#58; into planner · inline"]:::contribution
+  f_hook_contribution_assumption_delta_9["assumption-delta#58; into planner · fragments/plan-pre.md"]:::contribution
+  f_hook_contribution_schema_gate_10["schema-gate#58; into planner · fragments/plan-pre.md"]:::contribution
+  f_hook_contribution_security_11["security#58; into planner · inline"]:::contribution
   f_artifact_CONTEXT_md --> f_hook_step_ai_integration_0
   f_hook_step_ai_integration_0 --> f_artifact_AI_SPEC_md
   f_artifact_CONTEXT_md --> f_hook_step_architecture_1
@@ -340,13 +347,14 @@ flowchart TB
   f_hook_step_research_4 --> f_artifact_RESEARCH_md
   f_artifact_CONTEXT_md --> f_hook_step_ui_5
   f_hook_step_ui_5 --> f_artifact_UI_SPEC_md
-  f_artifact_RESEARCH_md --> f_hook_step_pattern_mapper_6
-  f_hook_step_pattern_mapper_6 --> f_artifact_PATTERNS_md
-  f_artifact_CONTEXT_md --> f_hook_contribution_ai_integration_7
-  f_hook_contribution_ai_integration_7 --> f_artifact_COVERAGE_md
-  f_artifact_CONTEXT_md --> f_hook_contribution_assumption_delta_8
-  f_artifact_CONTEXT_md --> f_hook_contribution_schema_gate_9
-  f_artifact_CONTEXT_md --> f_hook_contribution_security_10
+  f_artifact_DESIGN_md --> f_hook_step_contract_first_6
+  f_artifact_RESEARCH_md --> f_hook_step_pattern_mapper_7
+  f_hook_step_pattern_mapper_7 --> f_artifact_PATTERNS_md
+  f_artifact_CONTEXT_md --> f_hook_contribution_ai_integration_8
+  f_hook_contribution_ai_integration_8 --> f_artifact_COVERAGE_md
+  f_artifact_CONTEXT_md --> f_hook_contribution_assumption_delta_9
+  f_artifact_CONTEXT_md --> f_hook_contribution_schema_gate_10
+  f_artifact_CONTEXT_md --> f_hook_contribution_security_11
   classDef point fill:#e8f0fe,stroke:#1a73e8
   classDef core fill:#fff,stroke:#555,stroke-width:2px
   classDef step fill:#fff,stroke:#2e7d32
@@ -513,12 +521,14 @@ flowchart TB
 | `plan:pre` | mempalace | step | `skill:mempalace-recall` | `mempalace.enabled` | `skip` |  |
 | `plan:pre` | research | step | `agent:gsd-phase-researcher` | `workflow.research` | `skip` |  |
 | `plan:pre` | ui | step | `skill:ui-phase` | `workflow.ui_phase` | `skip` |  |
+| `plan:pre` | contract-first | step | `command:verify contract-need` | `workflow.contract_first` | `skip` |  |
 | `plan:pre` | pattern-mapper | step | `agent:gsd-pattern-mapper` | `workflow.pattern_mapper` | `skip` |  |
 | `plan:pre` | drift | gate | `verify.codebase-drift` | `workflow.plan_drift_precheck` | `skip` | no |
 | `plan:pre` | drift | gate | `verify.context-drift` | `workflow.context_drift_precheck` | `skip` | no |
 | `plan:pre` | ui | gate | `ui.plan-gate` | `workflow.ui_safety_gate` | `halt` | yes |
 | `plan:pre` | ai-integration | contribution | `planner · fragments/api-coverage-plan-pre.md` | `workflow.api_coverage_gate` | `skip` |  |
 | `plan:pre` | assumption-delta | contribution | `planner · fragments/plan-pre.md` | `workflow.assumption_delta` | `skip` |  |
+| `plan:pre` | contract-first | contribution | `planner · inline` | `workflow.contract_first` | `skip` |  |
 | `plan:pre` | mn-verify-gate | contribution | `planner · fragments/plan-pre-design.md` | `workflow.design_phase` | `skip` |  |
 | `plan:pre` | mn-verify-gate | contribution | `planner · fragments/plan-pre-typemodel.md` | `workflow.type_model` | `skip` |  |
 | `plan:pre` | mn-verify-gate | contribution | `planner · fragments/plan-pre-fieldtable.md` | `workflow.data_contract_for_ui` | `skip` |  |
@@ -546,6 +556,7 @@ flowchart TB
 | `execute:wave:pre` | drift | step | `command:verify plan-refresh` | `workflow.plan_refresh` | `skip` |  |
 | `execute:wave:post` | code-review | step | `skill:code-review` | `workflow.code_review` | `skip` |  |
 | `execute:wave:post` | live-dom-uat | step | `agent:gsd-dom-verifier` | `workflow.live_dom_uat` | `skip` |  |
+| `execute:wave:post` | contract-first | gate | `mn-contract-freeze` | `workflow.contract_first` | `halt` | yes |
 | `execute:wave:post` | drift | gate | `verify.schema-drift` | `workflow.schema_drift_gate` | `skip` | yes |
 | `execute:wave:post` | drift | gate | `verify.codebase-drift` | `workflow.schema_drift_gate` | `skip` | no |
 | `execute:wave:post` | mn-verify-gate | gate | `mn-migration-safety` | `workflow.migration_safety` | `halt` | yes |
