@@ -44,7 +44,7 @@ Core package and are stamped with the package version at release (per
 ADR-1244 D6). They are not subject to the consent or integrity-pin flow applied
 to third-party capabilities.
 
-### Feature capabilities (role: feature) — 30
+### Feature capabilities (role: feature) — 31
 
 Feature capabilities extend what the loop does — contributing research,
 planning, execution, verification, or ship artefacts at the loop extension
@@ -58,6 +58,7 @@ points.
 | `audit` | feature | full | `>=1.6.0` | — | — | first-party |
 | `broken-windows` | feature | full | `>=1.7.0` | `ship:pre` | gate | first-party |
 | `claude-orchestration` | feature | full | `>=1.7.0` | `plan:post` | contribution | first-party |
+| `code-health` | feature | full | `>=1.15.0` | `execute:post`, `milestone:pre` | step | first-party |
 | `code-review` | feature | full | `>=1.6.0` | `execute:wave:post`, `execute:post`, `milestone:pre` | step, gate | first-party |
 | `contract-first` | feature | full | `>=1.15.0` | `plan:pre`, `execute:wave:post` | step, contribution, gate | first-party |
 | `drift` | feature | full | `>=1.6.0` | `plan:pre`, `execute:wave:pre`, `execute:wave:post` | step, gate | first-party |

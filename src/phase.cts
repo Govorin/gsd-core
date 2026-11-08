@@ -22,6 +22,9 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { locateFrontmatterFence } from './frontmatter-fence.cjs';
 import { contractCompletionRefusal } from './contract-first.cjs';
+import { healthConfig } from './code-health.cjs';
+import { phaseClose } from './boy-scout.cjs';
+import { readAutoChainActive } from './auto-chain-state.cjs';
 import { findProjectRoot } from './project-root.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- io.cjs is an export= CommonJS module
 import ioMod = require('./io.cjs');
@@ -6731,6 +6734,22 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
     error(`Phase ${phaseNum} cannot be completed: ${contractRefusal}.`, ERROR_REASON.PHASE_CONTRACT_NOT_APPROVED);
   }
 
+  // Line P (continuous code health): the counters that may only go down are measured at every close, manual
+  // or autonomous. Advisory unless code_health.ratchet_mode is `gate` — and in autonomous even `gate` does not
+  // stop the run: growth goes to the owner's list (`code-health status`), the line below names it.
+  let codeHealth: string | null = null;
+  let healthRefusal: string | null = null;
+  try {
+    const health = phaseClose(cwd, healthConfig(cwd), { autonomous: readAutoChainActive(cwd) });
+    codeHealth = health.line;
+    healthRefusal = health.refusal;
+  } catch {
+    // The check failing is never the close failing.
+  }
+  if (healthRefusal !== null) {
+    error(`Phase ${phaseNum} cannot be completed: ${healthRefusal}.`, ERROR_REASON.PHASE_RATCHET_GREW);
+  }
+
   try {
     const phaseFiles = fs.readdirSync(phaseFullDir);
     // #3511: scope this advisory pre-scan to THIS phase's own token so a
@@ -8170,6 +8189,8 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
     ...(reviewCurator.summary !== null ? { review_curator: reviewCurator.summary } : {}),
     // Advisory one line (instruction files with references that are gone, stale, oversized); absent when clean.
     ...(instructionHealth !== null ? { instruction_health: instructionHealth } : {}),
+    // Line P: the ratchets and the debt register in one line; absent when the mechanism is off or has nothing to say.
+    ...(codeHealth !== null ? { code_health: codeHealth } : {}),
     milestone_conflict: milestoneConflict,
     preservation_warnings: preservationWarnings,
   };

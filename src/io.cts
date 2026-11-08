@@ -361,6 +361,7 @@ const ERROR_REASON = Object.freeze({
   PHASE_VERIFICATION_INCOMPLETE: 'phase_verification_incomplete',
   PHASE_PLAN_COVERAGE_INCOMPLETE: 'phase_plan_coverage_incomplete',
   PHASE_CONTRACT_NOT_APPROVED: 'phase_contract_not_approved',
+  PHASE_RATCHET_GREW: 'phase_ratchet_grew',
   SUMMARY_NO_PLANNING: 'summary_no_planning',
   // #3579: workstream-mode fail-safe guards (init.progress, phase.complete) —
   // distinguishes "no marker/pointer anywhere" from "a marker exists but
@@ -537,6 +538,7 @@ const REASON_TO_OUTCOME: Readonly<Record<string, string>> = Object.freeze({
   [ERROR_REASON.PHASE_VERIFICATION_INCOMPLETE]: 'UNAVAILABLE',
   [ERROR_REASON.PHASE_PLAN_COVERAGE_INCOMPLETE]: 'UNAVAILABLE',
   [ERROR_REASON.PHASE_CONTRACT_NOT_APPROVED]: 'UNAVAILABLE',
+  [ERROR_REASON.PHASE_RATCHET_GREW]: 'UNAVAILABLE',
   // Its own docstring: "a marker exists but didn't resolve" — a broken
   // prerequisite, not the "no marker anywhere" emptiness NONE_ACTIVE covers.
   [ERROR_REASON.WORKSTREAM_MODE_MARKER_UNRESOLVED]: 'UNAVAILABLE',

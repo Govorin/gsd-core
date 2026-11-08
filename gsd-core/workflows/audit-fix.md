@@ -27,10 +27,11 @@ Extract flags from the user's invocation:
 Validate `--source` is a supported audit. Currently supported:
 - `audit-uat` — findings parsed from the phases' UAT and VERIFICATION files
 - `window-review` — the findings of a window review that no fix has reached
+- `code-health` — the debt-register cards the boy-scout lane took (`gsd_run code-health lane`); the lane starts this source itself at `execute:post`
 
 If `--source` is not supported, stop with an error:
 ```
-Error: Unsupported audit source "{source}". Supported sources: audit-uat, window-review
+Error: Unsupported audit source "{source}". Supported sources: audit-uat, window-review, code-health
 ```
 
 `--review` with any other source is an error:
@@ -77,6 +78,9 @@ with the reason — stop and show it (the user runs `/gsd:code-review --since �
 - **severity** — `level` (Critical → high, Warning → medium, Info → low)
 - **file_refs** — `file` and `line`
 `fixed[]` lists findings an earlier fix pass already fixed; they are not findings to fix again.
+
+For `code-health` source, read `gsd-core/references/code-health-lane.md` first and follow it; the findings come from
+`gsd_run code-health findings`, each with its own `commit_type`, `proof_cmd` and `constraints`.
 </step>
 
 <step name="classify-findings">
@@ -191,7 +195,7 @@ fi
 git add {changed_files}
 git commit -m "fix({scope}): resolve {ID} — {description}"
 ```
-The commit message **must** include the finding ID (e.g., F-01) for traceability.
+The commit message **must** include the finding ID (e.g., F-01) for traceability. `code-health` source: the subject starts with the finding's `commit_type` (`refactor`/`docs`), never `fix`, then `gsd_run code-health settle {ID} --outcome fixed`.
 
 For `window-review` source, record the fix in the window's REVIEW-FIX.md right after the commit,
 so the broken-window bookkeeping below knows it is fixed:
@@ -203,7 +207,7 @@ gsd_run review record-fixed --review "$WINDOW_REVIEW" --finding "{ID}" --commit 
 ```bash
 git checkout -- {changed_files} 2>/dev/null
 ```
-Log the failure reason and stop processing — do not continue to the next finding.
+Log the failure reason and stop processing — do not continue to the next finding. `code-health` source: also `gsd_run code-health settle {ID} --outcome release --reason "<why>"`.
 A test failure indicates the codebase may be in an unexpected state, so the pipeline
 must halt to avoid cascading issues. Remaining auto-fixable findings will appear in the
 report as `not-attempted`.

@@ -11,7 +11,7 @@ any of them changes without regeneration.
 This map answers "what happens at a point, and in what order". Where a capability attaches is the
 `capability-matrix.md` question; this document does not repeat it.
 
-92 registered hook(s) at 16 of 16 points.
+94 registered hook(s) at 16 of 16 points.
 
 ## Overview
 
@@ -99,10 +99,11 @@ flowchart LR
     n_hook_execute_wave_post_gate_ui_11{"ui#58; check ui.safety-gate"}:::crit
     n_hook_execute_wave_post_contribution_external_job_12["external-job#58; into executor · fragments/execute-wave-post.md"]:::contribution
     n_hook_execute_wave_post_contribution_mempalace_13["mempalace#58; into verifier · fragments/capture-problems.md"]:::contribution
-    n_hook_execute_post_step_code_review_0["code-review#58; skill#58;code-review"]:::step
-    n_hook_execute_post_step_refactor_trigger_1["refactor-trigger#58; command#58;refactor evaluate"]:::step
-    n_hook_execute_post_step_retro_2["retro#58; command#58;retro stage"]:::step
-    n_hook_execute_post_gate_tdd_3{"tdd#58; check tdd.review-checkpoint"}:::gate
+    n_hook_execute_post_step_code_health_0["code-health#58; command#58;code-health lane"]:::step
+    n_hook_execute_post_step_code_review_1["code-review#58; skill#58;code-review"]:::step
+    n_hook_execute_post_step_refactor_trigger_2["refactor-trigger#58; command#58;refactor evaluate"]:::step
+    n_hook_execute_post_step_retro_3["retro#58; command#58;retro stage"]:::step
+    n_hook_execute_post_gate_tdd_4{"tdd#58; check tdd.review-checkpoint"}:::gate
   end
   subgraph n_step_verify["verify"]
     n_point_verify_pre(["verify#58;pre"]):::point
@@ -143,10 +144,11 @@ flowchart LR
     n_point_milestone_pre(["milestone#58;pre"]):::point
     n_core_milestone("milestone#58; orchestrator → MILESTONES.md"):::core
     n_point_milestone_post(["milestone#58;post"]):::point
-    n_hook_milestone_pre_step_code_review_0["code-review#58; command#58;review stage"]:::step
-    n_hook_milestone_pre_step_code_review_1["code-review#58; command#58;review settle-windows"]:::step
-    n_hook_milestone_pre_step_code_review_2["code-review#58; command#58;review curate"]:::step
-    n_hook_milestone_pre_gate_code_review_3{"code-review#58; check milestone-review"}:::crit
+    n_hook_milestone_pre_step_code_health_0["code-health#58; command#58;code-health milestone"]:::step
+    n_hook_milestone_pre_step_code_review_1["code-review#58; command#58;review stage"]:::step
+    n_hook_milestone_pre_step_code_review_2["code-review#58; command#58;review settle-windows"]:::step
+    n_hook_milestone_pre_step_code_review_3["code-review#58; command#58;review curate"]:::step
+    n_hook_milestone_pre_gate_code_review_4{"code-review#58; check milestone-review"}:::crit
     n_hook_milestone_post_step_architecture_0["architecture#58; command#58;arch stage"]:::step
   end
   n_point_roadmap_pre --> n_core_roadmap
@@ -220,10 +222,11 @@ flowchart LR
   n_point_execute_wave_post ==> n_hook_execute_wave_post_gate_ui_11
   n_hook_execute_wave_post_contribution_external_job_12 -.->|"executor"| n_point_execute_wave_post
   n_hook_execute_wave_post_contribution_mempalace_13 -.->|"verifier"| n_point_execute_wave_post
-  n_point_execute_post --> n_hook_execute_post_step_code_review_0
-  n_point_execute_post --> n_hook_execute_post_step_refactor_trigger_1
-  n_point_execute_post --> n_hook_execute_post_step_retro_2
-  n_point_execute_post --> n_hook_execute_post_gate_tdd_3
+  n_point_execute_post --> n_hook_execute_post_step_code_health_0
+  n_point_execute_post --> n_hook_execute_post_step_code_review_1
+  n_point_execute_post --> n_hook_execute_post_step_refactor_trigger_2
+  n_point_execute_post --> n_hook_execute_post_step_retro_3
+  n_point_execute_post --> n_hook_execute_post_gate_tdd_4
   n_point_verify_pre --> n_core_verify
   n_core_verify --> n_point_verify_post
   n_point_execute_post ==> n_point_verify_pre
@@ -258,10 +261,11 @@ flowchart LR
   n_point_milestone_pre --> n_core_milestone
   n_core_milestone --> n_point_milestone_post
   n_point_ship_post ==> n_point_milestone_pre
-  n_point_milestone_pre --> n_hook_milestone_pre_step_code_review_0
+  n_point_milestone_pre --> n_hook_milestone_pre_step_code_health_0
   n_point_milestone_pre --> n_hook_milestone_pre_step_code_review_1
   n_point_milestone_pre --> n_hook_milestone_pre_step_code_review_2
-  n_point_milestone_pre ==> n_hook_milestone_pre_gate_code_review_3
+  n_point_milestone_pre --> n_hook_milestone_pre_step_code_review_3
+  n_point_milestone_pre ==> n_hook_milestone_pre_gate_code_review_4
   n_point_milestone_post --> n_hook_milestone_post_step_architecture_0
   classDef point fill:#e8f0fe,stroke:#1a73e8
   classDef core fill:#fff,stroke:#555,stroke-width:2px
@@ -572,6 +576,7 @@ flowchart TB
 | `execute:wave:post` | ui | gate | `ui.safety-gate` | `workflow.ui_safety_gate` | `halt` | yes |
 | `execute:wave:post` | external-job | contribution | `executor · fragments/execute-wave-post.md` | `external_job.enabled` | `skip` |  |
 | `execute:wave:post` | mempalace | contribution | `verifier · fragments/capture-problems.md` | `mempalace.enabled` | `skip` |  |
+| `execute:post` | code-health | step | `command:code-health lane` | `code_health.enabled` | `skip` |  |
 | `execute:post` | code-review | step | `skill:code-review` | `workflow.code_review` | `skip` |  |
 | `execute:post` | refactor-trigger | step | `command:refactor evaluate` | `refactor.trigger_enabled` | `skip` |  |
 | `execute:post` | retro | step | `command:retro stage` | `retro.enabled` | `skip` |  |
@@ -601,6 +606,7 @@ flowchart TB
 | `ship:pre` | security | gate |  | `workflow.security_enforcement` | `halt` | yes |
 | `ship:post` | mempalace | step | `agent:gsd-mempalace-curator` | `mempalace.enabled` | `skip` |  |
 | `ship:post` | retro | step | `command:retro stage signals` | `retro.enabled` | `skip` |  |
+| `milestone:pre` | code-health | step | `command:code-health milestone` | `code_health.enabled` | `skip` |  |
 | `milestone:pre` | code-review | step | `command:review stage` | `workflow.code_review` | `skip` |  |
 | `milestone:pre` | code-review | step | `command:review settle-windows` | `workflow.code_review` | `skip` |  |
 | `milestone:pre` | code-review | step | `command:review curate` | `code_review.curator` | `skip` |  |

@@ -154,14 +154,15 @@ function hex(seed: string, n: number): string {
 }
 
 /** The evidence ref of a rule class: the guard kind and the finding's title, never its file or line. */
-export function guardRef(kind: 'review-only' | 'weak', title: string): string {
+export function guardRef(kind: 'review-only' | 'weak' | 'rule-without-check', title: string): string {
   return `review-guard:${hex(`${kind}\0${normalizeKey(title)}`, 10)}`;
 }
 
 export interface GuardGroup {
   /** `review-guard:<10hex>` — what a retro candidate cites. */
   ref: string;
-  kind: 'review-only' | 'weak';
+  /** `rule-without-check`: a rule of the project's registry nothing checks (src/code-health.cts, line P). */
+  kind: 'review-only' | 'weak' | 'rule-without-check';
   title: string;
   /** Findings of this class. */
   findings: number;
