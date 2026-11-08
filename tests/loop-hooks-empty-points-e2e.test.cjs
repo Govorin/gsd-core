@@ -435,14 +435,16 @@ describe('execute:pre — real registry empty-resolution + synthetic resolver me
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('execute:wave:pre — real registry empty-resolution + synthetic mechanics', () => {
-  it('[empty-resolution] execute:wave:pre with real registry returns empty activeHooks and exact placeholder text', () => {
+  it('[empty-resolution] execute:wave:pre with real registry renders only the default-on plan refresh step (F4)', () => {
     const result = spawnGsd(['loop', 'render-hooks', 'execute:wave:pre', '--raw'], os.tmpdir());
     assert.strictEqual(result.status, 0, `expected exit 0. stderr: ${result.stderr}`);
     const envelope = JSON.parse(result.stdout.trim());
     assert.strictEqual(envelope.point, 'execute:wave:pre');
     assert.ok(Array.isArray(envelope.activeHooks), 'activeHooks must be an array');
-    assert.strictEqual(envelope.activeHooks.length, 0);
-    assert.strictEqual(envelope.rendered, '_No active hooks at execute:wave:pre._');
+    assert.deepStrictEqual(
+      envelope.activeHooks.map((h) => `${h.capId}:${h.kind}:${h.ref && h.ref.command}`),
+      ['drift:step:verify plan-refresh'],
+    );
   });
 
   it('[happy] execute:wave:pre with synthetic registry containing a gate hook resolves it correctly', () => {
@@ -783,11 +785,10 @@ describe('CLI contract — missing/invalid point argument (shared across all 6 e
 // SECTION 8: Parametric empty-point sweep across all 6 points (E2E regression guard)
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('Parametric E2E sweep — 3 empty points return correct envelope shape via real registry (ship:post excluded — mempalace registers 1 step there; verify:pre excluded since #1562 added the api-coverage gate; execute:pre excluded since the fork\'s default-on tool preflight gate)', () => {
+describe('Parametric E2E sweep — 2 empty points return correct envelope shape via real registry (ship:post excluded — mempalace registers 1 step there; verify:pre excluded since #1562 added the api-coverage gate; execute:pre excluded since the fork\'s default-on tool preflight gate)', () => {
   const EMPTY_POINTS = [
     'discuss:pre',
     'discuss:post',
-    'execute:wave:pre',
   ];
 
   for (const point of EMPTY_POINTS) {

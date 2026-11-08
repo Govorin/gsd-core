@@ -41,6 +41,11 @@ import type { Evidence } from './gate-evidence.cjs';
 import { gateVerdict, gateUnreadable } from './gate-verdict.cjs';
 import { preflightPlanContent, PREFLIGHT_STATUS } from './tool-preflight.cjs';
 import { planStoryDefects } from './ui-skills.cjs';
+import { loadRegistry, planRuleDefects, summaryRuleAnswers } from './rules-registry.cjs';
+import { findProjectRoot } from './project-root.cjs';
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- config-loader.cjs is an export= CommonJS module
+import configLoaderMod = require('./config-loader.cjs');
+const { loadConfigResolved } = configLoaderMod;
 import type { GateVerdict } from './gate-verdict.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- agent-install-check.cjs is an export= CommonJS module
 import agentInstallCheck = require('./agent-install-check.cjs');
@@ -101,6 +106,8 @@ interface SummaryVerification {
     files_created: { checked: number; found: number; missing: string[] };
     commits_exist: boolean;
     self_check: string;
+    /** Present only when the plan names rules the registry knows (F5). */
+    rules?: { required: string[]; missing: string[]; invalid: string[] };
   };
   errors: string[];
 }
@@ -279,14 +286,21 @@ function verifySummaryCore(
     errors.push('Referenced commit hashes not found in git history');
   if (selfCheck === 'failed') errors.push('Self-check section indicates failure');
 
+  // F5: every rule the plan named (and the registry knows) is answered by ID in the SUMMARY.
+  const answered = summaryRuleAnswers(projectRoot, () => loadConfigResolved(findProjectRoot(projectRoot)).config, fullPath, content);
+  const ruleGaps = answered === null ? [] : [...answered.missing, ...answered.invalid];
+  if (answered !== null && answered.missing.length > 0) errors.push(`Rules not answered in SUMMARY frontmatter \`rules:\`: ${answered.missing.join(', ')}`);
+  if (answered !== null && answered.invalid.length > 0) errors.push(`Rule answers must be followed, n/a or "deviated: why": ${answered.invalid.join(', ')}`);
+
   const checks = {
     summary_exists: true,
     files_created: { checked: filesToCheck.length, found: filesToCheck.length - missing.length, missing },
     commits_exist: commitsExist,
     self_check: selfCheck,
+    ...(answered === null ? {} : { rules: answered }),
   };
 
-  const passed = missing.length === 0 && selfCheck !== 'failed';
+  const passed = missing.length === 0 && selfCheck !== 'failed' && ruleGaps.length === 0;
   return { passed, checks, errors };
 }
 
@@ -1454,6 +1468,14 @@ function cmdVerifyPlanStructure(cwd: string, filePath: string, raw: boolean): vo
 
   // D2: in a Storybook project every new UI component arrives with its story (silent elsewhere).
   errors.push(...planStoryDefects(cwd, content, fullPath));
+
+  // F5: rules named by ID — at most 8 per task, and every ID known to the project's registry.
+  {
+    const root = findProjectRoot(cwd);
+    const ruleDefects = planRuleDefects(content, fullPath, loadRegistry(root, loadConfigResolved(root).config));
+    errors.push(...ruleDefects.errors);
+    warnings.push(...ruleDefects.warnings);
+  }
 
   emitVerbVerdict(
     validityVerdict(errors.length === 0, {

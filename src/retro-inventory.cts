@@ -390,9 +390,10 @@ export function buildRetroInventory(projectRoot: string, opts: InventoryOptions 
     registryAbs = path.join(root, '.plans', 'rules-registry', 'merged.json');
   }
   if (registryAbs) {
-    const reg = readJson(registryAbs, problems, root) as { rows?: unknown } | undefined;
-    if (reg && Array.isArray(reg.rows)) {
-      const rows = reg.rows as Array<{ id?: unknown; enforced_by?: unknown; checkable?: unknown }>;
+    const reg = readJson(registryAbs, problems, root) as { rows?: unknown; rules?: unknown } | undefined;
+    const registryRows = reg && Array.isArray(reg.rows) ? reg.rows : reg && Array.isArray(reg.rules) ? reg.rules : undefined;
+    if (reg && registryRows !== undefined) {
+      const rows = registryRows as Array<{ id?: unknown; enforced_by?: unknown; checkable?: unknown }>;
       const proseOnly = rows.filter(r =>
         (!Array.isArray(r.enforced_by) || r.enforced_by.length === 0) &&
         r.checkable !== 'semantic' && r.checkable !== 'process');
@@ -403,7 +404,7 @@ export function buildRetroInventory(projectRoot: string, opts: InventoryOptions 
         proseOnlyIds: proseOnly.map(r => (typeof r.id === 'string' ? r.id : '')).filter(Boolean).slice(0, 200),
       };
     } else if (reg !== undefined) {
-      problems.push(`${rel(root, registryAbs)}: no "rows" array`);
+      problems.push(`${rel(root, registryAbs)}: no "rows" or "rules" array`);
     }
   }
 

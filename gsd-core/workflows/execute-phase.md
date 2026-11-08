@@ -98,7 +98,7 @@ if [[ "$INIT" == @file:* ]]; then INIT=$(cat "${INIT#@file:}"); fi
 AGENT_SKILLS=$(gsd_run query agent-skills gsd-executor ${GSD_WS:+--ws=${GSD_WS##* }})
 ```
 
-`AGENT_SKILLS` is per plan: before composing a plan's executor prompt, re-run `gsd_run query agent-skills gsd-executor --plan "{phase_dir}/{plan_file}"` — it adds `ui.skills` for a plan that touches UI and the skills the plan names, nothing otherwise.
+`AGENT_SKILLS` is per plan: before composing a plan's executor prompt, re-run `gsd_run query agent-skills gsd-executor --plan "{phase_dir}/{plan_file}"` — it adds `ui.skills` for a plan that touches UI the skills the plan names and a `<project_rules>` block for the rules it names; nothing otherwise.
 
 Parse JSON for: `executor_model`, `verifier_model`, `commit_docs`, `parallelization`, `branching_strategy`, `branch_name`, `phase_found`, `phase_dir`, `phase_number`, `padded_phase`, `phase_name`, `phase_slug`, `plans`, `incomplete_plans`, `plan_count`, `incomplete_count`, `state_exists`, `roadmap_exists`, `phase_req_ids`, `response_language`, `requirements_path`, `instruction_files_block`, `section_manifest`, `threat_id_duplicate_count`, `gsd_tools_cmd` (ADR-5211: fills every `{GSD_TOOLS_CMD}` in executor prompts and inlined files; null → halt).
 

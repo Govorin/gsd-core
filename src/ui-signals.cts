@@ -52,7 +52,7 @@ function posix(file: string): string {
 }
 
 /** One `ui.paths` entry as a matcher: `dir/` prefix, plain path, or a glob (`*` within a segment, `**` across). */
-function pathMatcher(pattern: string): (file: string) => boolean {
+export function pathMatcher(pattern: string): (file: string) => boolean {
   const pat = posix(pattern.trim());
   if (pat.length === 0) return () => false;
   const hasGlob = /[*?]/.test(pat);
