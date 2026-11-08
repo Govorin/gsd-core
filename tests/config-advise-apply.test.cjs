@@ -805,3 +805,66 @@ describe('config-advise contract_first', () => {
     assert.equal(readConfig(dir).workflow.contract_first, false);
   });
 });
+
+/**
+ * Rule `code_health` (line P, D6): a project that already measures — knip, fallow or jscpd among its
+ * dependencies, or a rules registry — gets `code_health.enabled` switched on by itself, in a commit of
+ * its own, and never again once the owner switched it off. A bare TS/JS project is left alone.
+ */
+const healthRule = (advice) => ruleOf(advice, 'code_health');
+const healthRec = (advice) => recOf(advice, 'code_health');
+
+describe('config-advise code_health', () => {
+  let dir;
+  beforeEach(() => {
+    dir = createTempGitProject('gsd-advise-health-');
+  });
+  afterEach(() => cleanup(dir));
+
+  const mk = (rel, body) => {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, body);
+  };
+
+  test('a bare TS/JS project is silent: the owner turns it on there', () => {
+    mk('package.json', '{"name":"x"}');
+    mk('tsconfig.json', '{}');
+    const a = advise.adviseConfig(dir);
+    assert.equal(healthRule(a).fired, false);
+    assert.equal(healthRec(a), undefined);
+  });
+
+  test('a detector among the dependencies fires it, and says which', () => {
+    mk('package.json', '{"devDependencies":{"knip":"5.0.0"}}');
+    const a = advise.adviseConfig(dir);
+    assert.deepEqual(healthRule(a).evidence.tools, ['knip']);
+    assert.deepEqual(healthRec(a).settings, { 'code_health.enabled': true });
+    assert.match(healthRec(a).reason, /knip already finds dead code or clones/);
+  });
+
+  test('a rules registry fires it', () => {
+    mk('.plans/rules-registry/merged.json', '{"rules":[]}');
+    assert.equal(healthRule(advise.adviseConfig(dir)).evidence.rules_registry, true);
+    assert.deepEqual(healthRec(advise.adviseConfig(dir)).settings, { 'code_health.enabled': true });
+  });
+
+  test('already on: nothing to recommend', () => {
+    mk('package.json', '{"devDependencies":{"jscpd":"4.0.0"}}');
+    runGsdTools(['config-set', 'code_health.enabled', 'true'], dir);
+    assert.equal(healthRec(advise.adviseConfig(dir)), undefined);
+  });
+
+  test('--apply switches it on, says how back, and a switch-off is remembered', () => {
+    mk('package.json', '{"devDependencies":{"fallow":"1.0.0"}}');
+    const result = JSON.parse(runGsdTools(['config-advise', '--apply', '--json'], dir).output);
+    assert.deepEqual(result.applied.map((a) => a.rule), ['code_health']);
+    assert.equal(readConfig(dir).code_health.enabled, true);
+    assert.match(result.line, /roll back with `gsd_run config-set code_health\.enabled false`/);
+
+    runGsdTools(['config-set', 'code_health.enabled', 'false'], dir);
+    const again = JSON.parse(runGsdTools(['config-advise', '--apply', '--json'], dir).output);
+    assert.deepEqual(again.applied, []);
+    assert.equal(readConfig(dir).code_health.enabled, false);
+  });
+});

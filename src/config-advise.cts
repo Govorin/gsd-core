@@ -31,6 +31,8 @@
  *                      `UI_SKILL_CANDIDATES` names are installed → `ui.skills` (only the installed ones)
  *   contract_first     the project has a `ports` or `dtos` directory, or stories (F1) → `workflow.contract_first`
  *                      with `workflow.architecture_design`, whose DESIGN.md says whether a phase needs a contract
+ *   code_health        the project has knip / fallow / jscpd as a dependency, or a rules registry (line P)
+ *                      → `code_health.enabled`: ratchets, a debt register and the boy-scout lane
  *   ui_stories         the project uses Storybook and defines a script that runs the stories as
  *                      tests → a `stories` check in `workflow.verify_gates` (D2)
  *
@@ -60,6 +62,9 @@ import configMod = require('./config.cjs');
 import { runtimeCommand } from './runtime-slash.cjs';
 import { detectStorybook, storyGateCommand } from './ui-signals.cjs';
 import { installedGlobalSkills } from './ui-skills.cjs';
+import { projectHasTool } from './code-health.cjs';
+import { isJsProject } from './ratchets.cjs';
+import { registryFile } from './rules-registry.cjs';
 import { scanFencedBlocks, scanInlineCodeSpans } from './markdown-sectionizer.cjs';
 import { joinLines, splitLines } from './text-lines.cjs';
 import { phaseEntryRegExp } from './phase-entry-grammar.cjs';
@@ -120,6 +125,7 @@ export const ADVICE_RULE = Object.freeze({
   UI_SKILLS: 'ui_skills',
   UI_STORIES: 'ui_stories',
   CONTRACT_FIRST: 'contract_first',
+  CODE_HEALTH: 'code_health',
 } as const);
 export type AdviceRule = (typeof ADVICE_RULE)[keyof typeof ADVICE_RULE];
 
@@ -775,6 +781,36 @@ function ruleContractFirst(cwd: string, config: Record<string, unknown>): { outc
   };
 }
 
+/** Detector tools whose presence in `package.json` shows the project already measures dead code or clones. */
+const HEALTH_TOOLS: readonly string[] = ['knip', 'fallow', 'jscpd'];
+
+function ruleCodeHealth(cwd: string, config: Record<string, unknown>): { outcome: RuleOutcome; rec: Recommendation | null } {
+  const tools = HEALTH_TOOLS.filter((t) => projectHasTool(cwd, t));
+  const js = isJsProject(cwd);
+  const registry = registryFile(cwd, config).file !== null;
+  // A bare TS/JS project does not fire it: the owner turns it on there. It fires where the project already measures.
+  const fired = tools.length > 0 || registry;
+  const already = configValue(config, 'code_health.enabled') === true;
+  const outcome: RuleOutcome = {
+    rule: ADVICE_RULE.CODE_HEALTH,
+    fired,
+    already_enabled: already,
+    evidence: { js_project: js, tools, rules_registry: registry },
+  };
+  if (!fired || already) return { outcome, rec: null };
+  const settings: Record<string, unknown> = { 'code_health.enabled': true };
+  const what = [tools.length > 0 ? `${tools.join(', ')} already finds dead code or clones` : null, registry ? 'its rules registry has rules nothing checks' : null].filter(Boolean).join('; ');
+  return {
+    outcome,
+    rec: {
+      rule: ADVICE_RULE.CODE_HEALTH,
+      settings,
+      reason: `${what} — counters that only go down are checked at every phase close, findings of the project's own detectors become cards with an age, and the files a phase touched get a small cleanup in their own commits; advisory, nothing blocks and nothing structural is edited without the owner`,
+      command: configSetCommand(settings),
+    },
+  };
+}
+
 function ruleUiStories(cwd: string, config: Record<string, unknown>): { outcome: RuleOutcome; rec: Recommendation | null } {
   const storybook = detectStorybook(cwd);
   const command = storybook === null ? null : storyGateCommand(cwd, storybook);
@@ -906,6 +942,7 @@ const AUTO_APPLY_RULES: ReadonlySet<AdviceRule> = new Set<AdviceRule>([
   ADVICE_RULE.UI_SKILLS,
   ADVICE_RULE.UI_STORIES,
   ADVICE_RULE.CONTRACT_FIRST,
+  ADVICE_RULE.CODE_HEALTH,
 ]);
 
 /**
@@ -919,6 +956,7 @@ function explicitlyRefused(rule: AdviceRule, config: Record<string, unknown>): b
     case ADVICE_RULE.PLAN_CHUNKED: return configValue(config, 'workflow.plan_chunked') === false;
     case ADVICE_RULE.LIVE_DOM_UAT: return configValue(config, 'workflow.live_dom_uat') === false;
     case ADVICE_RULE.CONTRACT_FIRST: return configValue(config, 'workflow.contract_first') === false;
+    case ADVICE_RULE.CODE_HEALTH: return configValue(config, 'code_health.enabled') === false;
     case ADVICE_RULE.SPEC_PHASE: return configValue(config, 'workflow.spec_phase') === false;
     case ADVICE_RULE.UI_SKILLS: {
       const v = configValue(config, 'ui.skills');
@@ -969,6 +1007,7 @@ export function adviseConfig(cwd: string): ConfigAdvice {
     ruleUiSkills(cwd, config),
     ruleUiStories(cwd, config),
     ruleContractFirst(cwd, config),
+    ruleCodeHealth(cwd, config),
   ];
   const { declined } = ownerOffRules(config, evaluated.map((e) => e.outcome));
   for (const e of evaluated) e.outcome.declined = declined.includes(e.outcome.rule);
