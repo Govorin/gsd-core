@@ -1,8 +1,5 @@
 'use strict';
 
-// allow-test-rule: source-text-is-the-product
-// Reads shipped .md prompt surfaces whose exact text is what a model loads.
-
 /**
  * F6 (November 2026 usage review): the acceptance zone. The questions "what is needed first",
  * "which external accesses the checks stand on" and "method / environment / access of each
