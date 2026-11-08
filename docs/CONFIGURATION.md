@@ -301,6 +301,7 @@ before it was ever applied. `config.json` is the only place this memory lives.
 | An active phase has a `*-UI-SPEC.md` and a `package.json` (root, or one level under `apps/`/`packages/`) depends on a DOM framework | both | `workflow.live_dom_uat` — never for a project without a DOM |
 | Active phases whose VERIFICATION is `gaps_found` and that have no `*-SPEC.md` | 2 or more | `workflow.spec_phase` |
 | A `package.json` depends on a DOM framework (or Storybook), and some of `impeccable`, `antislop-ui`, `antislop-layoutmobile`, `antislop-human` are installed | any | `ui.skills` — the installed ones only |
+| A `ports` or `dtos` directory, or a `*.stories.*` file, within 9 levels of the project root (`node_modules`, build output and dot directories skipped) | any | `workflow.contract_first` + `workflow.architecture_design` (the architect's DESIGN.md says which phase needs a contract; a project that set it to `false` keeps it off) |
 | The project uses Storybook (`.storybook/` or a `storybook` dependency) and defines a `test-storybook`-style script | any | a `stories` check in `workflow.verify_gates` (`<pm> run <script>`; applied by itself only when the script is in the root `package.json`) |
 
 The thresholds come from the October and November 2026 usage reviews: planner runs on phases

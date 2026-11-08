@@ -698,3 +698,110 @@ describe('config-advise --apply for the acceptance signal', () => {
     assert.equal(config().workflow.spec_phase, false);
   });
 });
+
+/**
+ * Rule `contract_first` (F1, D6): a project that keeps shapes in `ports` / `dtos` directories, or has stories,
+ * gets `workflow.contract_first` (with the architect whose DESIGN.md says which phase needs a contract) switched
+ * on by itself, in a commit of its own, and never again once the owner switched it off. The walk is bounded: the
+ * depth limit is tested at limit-1, limit and limit+1.
+ */
+const contractRule = (advice) => ruleOf(advice, 'contract_first');
+const contractRec = (advice) => recOf(advice, 'contract_first');
+
+describe('config-advise contract_first', () => {
+  let dir;
+  beforeEach(() => {
+    dir = createTempGitProject('gsd-advise-contract-');
+  });
+  afterEach(() => cleanup(dir));
+
+  const mk = (rel, body) => {
+    const full = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, body ?? '');
+  };
+
+  test('a project with no ports, dtos or stories: silent', () => {
+    mk('src/index.ts', 'export {}\n');
+    const a = advise.adviseConfig(dir);
+    assert.equal(contractRule(a).fired, false);
+    assert.equal(contractRec(a), undefined);
+  });
+
+  test('a ports directory fires it: the contract wave and the architect that decides where it is needed', () => {
+    mk('libs/trade/ports/trade.port.ts', 'export interface TradePort {}\n');
+    const a = advise.adviseConfig(dir);
+    assert.equal(contractRule(a).fired, true);
+    assert.equal(contractRule(a).evidence.layer, 'libs/trade/ports');
+    assert.deepEqual(contractRec(a).settings, { 'workflow.contract_first': true, 'workflow.architecture_design': true });
+    assert.match(contractRec(a).reason, /libs\/trade\/ports\/ keeps shapes apart from behaviour/);
+  });
+
+  test('a dtos directory, or a story file, fires it too', () => {
+    mk('libs/trade/dtos/trade.dto.ts', 'export {}\n');
+    assert.equal(contractRule(advise.adviseConfig(dir)).evidence.layer, 'libs/trade/dtos');
+    cleanup(dir);
+    dir = createTempGitProject('gsd-advise-contract-');
+    mk('apps/web/src/Button.stories.tsx', 'export default {}\n');
+    const a = advise.adviseConfig(dir);
+    assert.equal(contractRule(a).fired, true);
+    assert.equal(contractRule(a).evidence.story, 'apps/web/src/Button.stories.tsx');
+    assert.match(contractRec(a).reason, /a story, a shape of a UI state/);
+  });
+
+  test('node_modules, dot directories and build output are not the project', () => {
+    mk('node_modules/pkg/ports/index.js', '');
+    mk('.hidden/ports/x.ts', '');
+    mk('dist/dtos/x.js', '');
+    assert.equal(contractRule(advise.adviseConfig(dir)).fired, false);
+  });
+
+  test(`the walk is bounded: ports at depth ${advise.CONTRACT_WALK_MAX_DEPTH + 1} is found, one level deeper is not`, () => {
+    const nest = (levels) => [...Array(levels - 1).fill('d'), 'ports'].join('/');
+    const probe = (levels) => {
+      const project = createTempGitProject('gsd-advise-contract-depth-');
+      fs.mkdirSync(path.join(project, nest(levels)), { recursive: true });
+      const fired = contractRule(advise.adviseConfig(project)).fired;
+      cleanup(project);
+      return fired;
+    };
+    const limit = advise.CONTRACT_WALK_MAX_DEPTH + 1;
+    assert.deepEqual([probe(limit - 1), probe(limit), probe(limit + 1)], [true, true, false]);
+  });
+
+  test('already on: fired, not recommended again', () => {
+    mk('libs/trade/ports/trade.port.ts', '');
+    runGsdTools(['config-set', 'workflow.contract_first', 'true'], dir);
+    const a = advise.adviseConfig(dir);
+    assert.deepEqual([contractRule(a).fired, contractRule(a).already_enabled, contractRec(a)], [true, true, undefined]);
+  });
+
+  test('an explicit false is the owner\'s refusal: never recommended', () => {
+    mk('libs/trade/ports/trade.port.ts', '');
+    runGsdTools(['config-set', 'workflow.contract_first', 'false'], dir);
+    const a = advise.adviseConfig(dir);
+    assert.equal(contractRule(a).declined, true);
+    assert.equal(contractRec(a), undefined);
+  });
+
+  test('the architect the owner switched off stays off: only the contract key is written', () => {
+    mk('libs/trade/ports/trade.port.ts', '');
+    runGsdTools(['config-set', 'workflow.architecture_design', 'false'], dir);
+    assert.deepEqual(contractRec(advise.adviseConfig(dir)).settings, { 'workflow.contract_first': true });
+  });
+
+  test('--apply switches both on by itself, says why and how back, and a switch-off is remembered', () => {
+    mk('libs/trade/ports/trade.port.ts', '');
+    const result = JSON.parse(runGsdTools(['config-advise', '--apply', '--json'], dir).output);
+    assert.deepEqual(result.applied.map((a) => a.rule), ['contract_first']);
+    assert.equal(readConfig(dir).workflow.contract_first, true);
+    assert.equal(readConfig(dir).workflow.architecture_design, true);
+    assert.match(result.line, /enabled workflow\.contract_first \+ workflow\.architecture_design because libs\/trade\/ports\//);
+    assert.match(result.line, /roll back with `gsd_run config-set workflow\.contract_first false && gsd_run config-set workflow\.architecture_design false`/);
+
+    runGsdTools(['config-set', 'workflow.contract_first', 'false'], dir);
+    const again = JSON.parse(runGsdTools(['config-advise', '--apply', '--json'], dir).output);
+    assert.deepEqual(again.applied, []);
+    assert.equal(readConfig(dir).workflow.contract_first, false);
+  });
+});
