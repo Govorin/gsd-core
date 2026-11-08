@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 425,
+  "count": 433,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -10,6 +10,7 @@
     "CONTRACT": 8,
     "EXEC": 8,
     "GSD-RESEARCH": 6,
+    "HEALTH": 6,
     "LEARNING": 1,
     "LIVE-CONFIG": 6,
     "META": 4,
@@ -28,7 +29,7 @@
     "RULES": 5,
     "RULESET": 65,
     "RUNSTATE": 6,
-    "SEAM": 56,
+    "SEAM": 58,
     "SESSION": 9,
     "SETTINGS-HOOKS": 6,
     "TOOL": 5,
@@ -258,6 +259,36 @@
       "id": "GSD-RESEARCH.PROVIDER.availability",
       "klass": "GSD-RESEARCH",
       "value": "config flags brave_search/exa_search/firecrawl/tavily_search/ref_search/perplexity/jina (env <X>_API_KEY or ~/.gsd/<x>_api_key); context7/jina/websearch always available; planResearch falls through waterfall to websearch terminal"
+    },
+    {
+      "id": "HEALTH.detector.contract",
+      "klass": "HEALTH",
+      "value": "a class is {id, detectors[], precision out of 10, mode auto-patch|ask-owner|report-only, commitType}; precision below code_health.min_precision (9) is report-only whatever the mode"
+    },
+    {
+      "id": "HEALTH.lane.guards",
+      "klass": "HEALTH",
+      "value": "at most code_health.scout_max_edits (3) cards and scout_max_lines (60) estimated lines per run, one refactor: or docs: commit per card, tests green, public API unchanged; ask-owner cards wait for the owner and the owner list is capped at code_health.owner_queue_max (10)"
+    },
+    {
+      "id": "HEALTH.origin.rule",
+      "klass": "HEALTH",
+      "value": "introduced only when the phase's own diff created the file, added the named line, or added a line mentioning the symbol; unknown without a diff, never blamed on a guess"
+    },
+    {
+      "id": "HEALTH.ratchet.direction",
+      "klass": "HEALTH",
+      "value": "a baseline only goes down: check --tighten lowers it, accept raises it and needs a reason that stays in the entry; a counter that could not be measured is unmeasured, never unchanged"
+    },
+    {
+      "id": "HEALTH.ratchet.severity",
+      "klass": "HEALTH",
+      "value": "grew is high, unmeasured medium, tightened info; gate mode refuses phase complete on a grown counter except in autonomous, where it goes to the owner's list"
+    },
+    {
+      "id": "HEALTH.register.lifetime",
+      "klass": "HEALTH",
+      "value": "a card past code_health.debt_ttl_days (45) is an owner decision (act or not-fixing with a reason); a closed card leaves the file after 30 days; closed/added over 30 days is in every summary"
     },
     {
       "id": "LEARNING.prompt-budget.boundary-gap",
@@ -1603,6 +1634,16 @@
       "id": "SEAM.capability-activation-precedence-owner.owns",
       "klass": "SEAM",
       "value": "the config-key four-level precedence walk (loadConfig result → workstream config.json → root config.json → registry.configSchema default → absent), owned solely by src/capability-activation.cts"
+    },
+    {
+      "id": "SEAM.code-health.enforced-by",
+      "klass": "SEAM",
+      "value": "test:tests/ratchets.test.cjs"
+    },
+    {
+      "id": "SEAM.code-health.owns",
+      "klass": "SEAM",
+      "value": "checkRatchets / syncRegister / selectLane / healthDecisions (src/ratchets.cts, src/code-health.cts, src/boy-scout.cts) are the single owners of the counter baselines, the card register and the lane's selection; audit-fix only edits the cards the lane took"
     },
     {
       "id": "SEAM.evaluation-scope.enforced-by",

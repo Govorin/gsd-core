@@ -942,7 +942,35 @@ function resolveRoster(cwd: string): { ok: true; checks: GateCheck[] } | Refusal
       }),
     };
   }
-  return { ok: true, checks: config.checks };
+  // Line P, gate tiers: a check named in `code_health.slow_gates` runs at milestone:pre (`code-health
+  // milestone`), not at every phase. It stays in the one roster — one place for the commands.
+  const slow = slowGateNames(cwd);
+  const phaseTier = config.checks.filter((c) => !slow.has(c.name));
+  if (phaseTier.length === 0) {
+    return {
+      ok: false,
+      verdict: gateVerdict('empty', false, {
+        ok: false,
+        reason: 'no_phase_tier_checks',
+        message:
+          'every check of workflow.verify_gates is named in code_health.slow_gates, so none runs at a phase: ' +
+          'keep at least the fast ones (tests, typecheck, lint) off that list, or the phase records nothing.',
+      }),
+    };
+  }
+  return { ok: true, checks: phaseTier };
+}
+
+/** The names `code_health.slow_gates` (a comma list) moves to the milestone tier; empty when unset or unreadable. */
+function slowGateNames(cwd: string): Set<string> {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(path.join(cwd, '.planning', 'config.json'), 'utf8')) as Record<string, unknown>;
+    const section = cfg['code_health'];
+    const raw = section !== null && typeof section === 'object' ? (section as Record<string, unknown>)['slow_gates'] : undefined;
+    return new Set(typeof raw === 'string' ? raw.split(',').map((x) => x.trim()).filter(Boolean) : []);
+  } catch {
+    return new Set();
+  }
 }
 
 // ─── Lint command (CR-5) ─────────────────────────────────────────────────

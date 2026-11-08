@@ -78,6 +78,7 @@ flowchart TB
 flowchart LR
   subgraph g_points["Точки цикла и капабилити"]
     p_execute_post{{"execute#58;post<br/>+1 gates, +0 contributions"}}:::point
+    c_execute_post_code_health_command_code_health_lane["code-health#58; command code-health lane"]:::capability
     c_execute_post_code_review_skill_code_review["code-review#58; skill code-review"]:::capability
     c_execute_post_refactor_trigger_command_refactor_evaluate["refactor-trigger#58; command refactor evaluate"]:::capability
     c_execute_post_retro_command_retro_stage["retro#58; command retro stage"]:::capability
@@ -97,6 +98,7 @@ flowchart LR
   end
   u_step_execute_phase["execute_phase"]
   u_section_blocking_gates("§ blocking-gates")
+  p_execute_post -.-> c_execute_post_code_health_command_code_health_lane
   p_execute_post -.-> c_execute_post_code_review_skill_code_review
   p_execute_post -.-> c_execute_post_refactor_trigger_command_refactor_evaluate
   p_execute_post -.-> c_execute_post_retro_command_retro_stage

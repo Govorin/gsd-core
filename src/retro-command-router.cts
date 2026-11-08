@@ -72,6 +72,7 @@ import {
 import type { RetroSignalReport } from './retro-signals.cjs';
 import { buildRetroInventory } from './retro-inventory.cjs';
 import { guardEvidence, projectGuards } from './review-curator.cjs';
+import { ruleGaps, withRuleGaps } from './code-health.cjs';
 import { registryFile } from './rules-registry.cjs';
 import type { RetroInventory } from './retro-inventory.cjs';
 import {
@@ -694,7 +695,8 @@ function handlePrepare(env: Env): Invalid | undefined {
     const recurring = recurringFor(env.cwd, paths.stem, current, runsRead.journal.runs, lessonsRead.journal);
     const host = { name: runtime, version: transcript?.hostVersion ?? null };
     // F8 (CU-2): the rule classes only a reviewer enforces, from the reviews on disk — evidence for a mechanical check.
-    const guards = projectGuards(env.cwd);
+    // Line P: a rule of the registry with no automatic check goes through the same channel (kind `rule-without-check`).
+    const guards = withRuleGaps(projectGuards(env.cwd), ruleGaps(env.cwd, loadConfig(env.cwd)));
     const bundle = {
       version: 2,
       stem: paths.stem,

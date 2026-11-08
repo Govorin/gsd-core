@@ -70,6 +70,7 @@ flowchart TB
 flowchart LR
   subgraph g_points["Точки цикла и капабилити"]
     p_milestone_pre{{"milestone#58;pre<br/>+1 gates, +0 contributions"}}:::point
+    c_milestone_pre_code_health_command_code_health_milestone["code-health#58; command code-health milestone"]:::capability
     c_milestone_pre_code_review_command_review_stage["code-review#58; command review stage"]:::capability
     c_milestone_pre_code_review_command_review_settle_windows["code-review#58; command review settle-windows"]:::capability
     c_milestone_pre_code_review_command_review_curate["code-review#58; command review curate"]:::capability
@@ -78,6 +79,7 @@ flowchart LR
   end
   u_step_milestone_pre_hooks["milestone_pre_hooks"]
   u_step_milestone_post_hooks["milestone_post_hooks"]
+  p_milestone_pre -.-> c_milestone_pre_code_health_command_code_health_milestone
   p_milestone_pre -.-> c_milestone_pre_code_review_command_review_stage
   p_milestone_pre -.-> c_milestone_pre_code_review_command_review_settle_windows
   p_milestone_pre -.-> c_milestone_pre_code_review_command_review_curate

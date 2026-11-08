@@ -302,6 +302,7 @@ before it was ever applied. `config.json` is the only place this memory lives.
 | Active phases whose VERIFICATION is `gaps_found` and that have no `*-SPEC.md` | 2 or more | `workflow.spec_phase` |
 | A `package.json` depends on a DOM framework (or Storybook), and some of `impeccable`, `antislop-ui`, `antislop-layoutmobile`, `antislop-human` are installed | any | `ui.skills` — the installed ones only |
 | A `ports` or `dtos` directory, or a `*.stories.*` file, within 9 levels of the project root (`node_modules`, build output and dot directories skipped) | any | `workflow.contract_first` + `workflow.architecture_design` (the architect's DESIGN.md says which phase needs a contract; a project that set it to `false` keeps it off) |
+| `knip`, `fallow` or `jscpd` among the dependencies of a `package.json`, or a rules registry | any | `code_health.enabled` (counters that only go down, a debt register, a small cleanup of the files a phase touched; advisory) |
 | The project uses Storybook (`.storybook/` or a `storybook` dependency) and defines a `test-storybook`-style script | any | a `stories` check in `workflow.verify_gates` (`<pm> run <script>`; applied by itself only when the script is in the root `package.json`) |
 
 The thresholds come from the October and November 2026 usage reviews: planner runs on phases
@@ -1424,6 +1425,32 @@ Keys of the `retro` capability ([ADR-5209](adr/5209-retro-capability.md)). `/gsd
 | `refactor.trigger_strict` | boolean | `false` | Record an untriaged refactor proposal as an open `deviation` entry in the broken-windows ledger, so it becomes a tracked task that must be resolved before ship. Off by default and deliberately so: a blocking complexity number is a metric an executor can satisfy by splitting one coherent function into two incoherent ones, so the entry clears on the proposal being dispositioned (`gsd-tools refactor accept\|decline`), never on the score improving. Ship blocking is the broken-windows capability's existing `ship:pre` gate — enable it separately with `workflow.windows_enforce`. With broken-windows absent, strict mode still records the proposal locally and says so; it cannot block on its own. Enabling `refactor.trigger_strict` without also enabling `workflow.windows_enforce` (or with broken-windows not installed) surfaces a typed `refactor_strict_not_enforcing` warning on every triggering `refactor evaluate`, naming the exact remediation. Advisory mode (the default) surfaces the same proposal and tracks nothing. Added in v1.10.0 |
 
 See [ADR-1953](adr/1953-complexity-triggered-refactor.md) for the design rationale, including why the anchor moves only on disposition and never on the score improving.
+
+### Code Health Settings
+
+The continuous code-health mechanism (line P of the November 2026 usage review): counters that only go down, a debt register with ages, and a small cleanup of the files a phase touched. It runs by itself at `phase complete`, at `execute:post` and at `milestone:pre`, in a manual run and in `/gsd-autonomous` alike; the commands (`gsd_run code-health ...`) are for the owner's answers. Off by default; `config-advise --apply` switches it on for a project that already has knip, fallow or jscpd as a dependency, or a rules registry.
+
+| Setting | Type | Default | Description |
+|---------|------|---------|-------------|
+| `code_health.enabled` | boolean | `false` | The mechanism as a whole. Advisory: nothing blocks, nothing is edited without a card the owner approved or a class set to `auto-patch`. |
+| `code_health.scout` | boolean | `true` | The boy-scout lane at `execute:post`: debt-register cards in the files the phase touched go to `audit-fix --source code-health`, one `refactor:` commit each. `false` keeps the register and the ratchets. |
+| `code_health.ratchet_mode` | `advisory` \| `gate` | `advisory` | What a grown counter does at `phase complete`. `gate` refuses the close until the counter is back under its baseline or the growth is accepted with a reason; in autonomous it goes to the owner's list instead of stopping the run. |
+| `code_health.seed_ratchets` | boolean | `true` | At the first close of a TS/JS project with no `.planning/ratchets.json`, start counting suppression comments, `as any` and skipped tests (plain `git grep` counts). |
+| `code_health.min_precision` | number | `9` | A detector class with a precision (out of 10, on a hand-checked sample) below this is report-only. |
+| `code_health.scout_max_edits` | number | `3` | Cards the lane edits per run. |
+| `code_health.scout_max_lines` | number | `60` | Estimated lines the lane touches per run (a clone's span counts double, a dead export 3). |
+| `code_health.owner_queue_max` | number | `10` | Health cards waiting on the owner at once; no new card is queued past it. |
+| `code_health.debt_ttl_days` | number | `45` | Days an open card may sit before it is an owner decision: act on it, or settle it `not-fixing` with a reason. |
+| `code_health.proof_timeout_ms` | number | `120000` | Time budget of one proof or detector command. |
+| `code_health.slow_classes` | string | `""` | Comma list of detector classes run only at `milestone:pre`. |
+| `code_health.slow_gates` | string | `""` | Comma list of `workflow.verify_gates` check names moved from every phase to `milestone:pre` (`verify gates` skips them; `code-health milestone` runs them and records `.planning/health/milestone-gates.json`). |
+| `code_health.detectors` | string map | `{}` | Command per adapter: `knip`, `fallow`, `jscpd`, or `items:<class>` for a project class (a command printing `{"items":[{"file","line"?,"symbol"?,"files"?,"detail"?}]}`). Unset, knip and jscpd run with a default command when the project depends on them. |
+| `code_health.modes` | string map | `{}` | Mode per class: `auto-patch`, `ask-owner` or `report-only`. Built-in `dead-export` and `duplicate-exact` are `ask-owner`. |
+| `code_health.precision` | string map | `{}` | Precision per project class, 0 to 10; a class without one is 8 and so report-only. |
+
+Files: `.planning/ratchets.json` (class, `proof_cmd`, baseline, last value, age, the owner's accepted bumps with their reasons), `.planning/health/candidates.json` (the debt register). Ratchet commands: `code-health ratchet list | check [--tighten] | add <id> --cmd <proof> | accept <id> --reason <why> | seed`. Card commands: `code-health status | sync | findings | settle <id> --outcome approve|not-fixing|release|fixed`. A rule of the rules registry with no automatic check becomes a retro candidate of category `mechanical` (`retro prepare`); adding the check closes its card.
+
+To connect a project's own detector, set its command: `config-set code_health.detectors '{"knip":"npx knip --reporter json"}'`. The adapters read the tool's JSON, so the project keeps its own entry points and ignores; GSD ships no detector.
 
 ### Usage
 

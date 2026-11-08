@@ -49,6 +49,8 @@ const { gitExec } = pristineBaseline;
 import { requireSafePath, sanitizeForDisplay, PathAcceptance } from './security.cjs';
 import { listContractDecisions, CONTRACT_REVIEW_MINUTES } from './contract-first.cjs';
 import type { ContractDecision } from './contract-first.cjs';
+import { enabledHealthDecisions } from './boy-scout.cjs';
+import type { HealthDecision } from './boy-scout.cjs';
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- config-loader.cjs is an export= CommonJS module
 import configLoader = require('./config-loader.cjs');
 const { loadConfig } = configLoader;
@@ -215,6 +217,8 @@ interface OwnerDebt {
   automatable: number;
   /** Of `items`: contract decisions (F1) — an external contract awaiting approval, or an approval the pipeline gave. */
   contracts: number;
+  /** Of `items`: code-health decisions (line P) — a grown ratchet, a queued cleanup card, a card past its time to live. */
+  health: number;
   line: string | null;
 }
 
@@ -230,8 +234,8 @@ const OWNER_MINUTES: Readonly<Record<'device' | 'owner-decision' | 'unclassified
  * `complete` does not count its `human_needed` report again). Deferred rows carry a recorded reason
  * and are not waiting; `automatable` items are the phase's gaps.
  */
-function ownerDebtOf(results: readonly UatFileResult[], uatComplete: ReadonlySet<string>, contracts: readonly ContractDecision[] = []): OwnerDebt {
-  const debt: OwnerDebt = { items: 0, minutes: 0, by_class: { device: 0, 'owner-decision': 0, unclassified: 0 }, automatable: 0, contracts: contracts.length, line: null };
+function ownerDebtOf(results: readonly UatFileResult[], uatComplete: ReadonlySet<string>, contracts: readonly ContractDecision[] = [], health: readonly HealthDecision[] = []): OwnerDebt {
+  const debt: OwnerDebt = { items: 0, minutes: 0, by_class: { device: 0, 'owner-decision': 0, unclassified: 0 }, automatable: 0, contracts: contracts.length, health: health.length, line: null };
   // A started UAT session is made of the rows its phase's `human_verification:` produced: once a
   // phase has open UAT rows, its VERIFICATION report is the same items and is not counted again.
   const uatOpen = new Set(results.filter((r) => r.type === 'uat' && !r.archived_milestone).map((r) => r.phase));
@@ -254,6 +258,10 @@ function ownerDebtOf(results: readonly UatFileResult[], uatComplete: ReadonlySet
   debt.items += contracts.length;
   debt.by_class['owner-decision'] += contracts.length;
   debt.minutes += contracts.length * CONTRACT_REVIEW_MINUTES;
+  // Line P: a grown ratchet, a boy-scout card put on the owner's list, a card past its time to live, a red milestone gate.
+  debt.items += health.length;
+  debt.by_class['owner-decision'] += health.length;
+  debt.minutes += health.reduce((sum, d) => sum + d.minutes, 0);
   if (debt.items > 0) {
     debt.line = `${debt.items} item${debt.items === 1 ? '' : 's'} waiting on you (~${debt.minutes} min)`
       + `${debt.automatable > 0 ? `; ${debt.automatable} more are phase gaps, not yours` : ''}`;
@@ -520,7 +528,7 @@ function collectAuditUat(cwd: string): AuditUatReport | null {
     current_milestone: { files: 0, items: 0 },
     archived: { files: 0, items: 0, by_milestone: {} },
     verify_work_phases: verifyWorkPhases(results, uatCompletePhases),
-    owner_debt: ownerDebtOf(results, uatCompletePhases, listContractDecisions(cwd)),
+    owner_debt: ownerDebtOf(results, uatCompletePhases, listContractDecisions(cwd), enabledHealthDecisions(cwd)),
   };
 
   for (const r of results) {

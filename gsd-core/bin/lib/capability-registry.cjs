@@ -1019,6 +1019,140 @@ const capabilities = {
       }
     }
   },
+  "code-health": {
+    "id": "code-health",
+    "role": "feature",
+    "version": "1.19.0",
+    "title": "Continuous code health: counters that only fall, a debt register, a boy-scout lane",
+    "description": "Three things the loop does by itself, in a manual run and in /gsd-autonomous alike. (1) Ratchets: `.planning/ratchets.json` holds counters a project reproduces with one command (suppression comments, `as any`, skipped tests, and whatever the project adds); a phase close measures them, lowers a baseline that fell, and reports growth with the command that accepts it (`code-health ratchet accept <id> --reason`). In `gate` mode growth refuses `phase complete`; in autonomous it goes to the owner's list instead, so a run nobody watches is never stopped silently. (2) A debt register, `.planning/health/candidates.json`: findings of detector classes (dead exports, exact duplicates, a rule with no automatic check), each a card with a proof command, an origin (introduced by this phase, inherited, or unknown, from the phase's own diff), a hot spot score from arch metrics, an age and a status; a card past its time to live becomes a decision, not a corpse. The detectors are the project's own tools (knip, fallow, jscpd, or any command printing items) read through adapters; none is built in. (3) The boy-scout lane at execute:post: the cards in the files the phase touched are taken inside a budget (cards and lines), one `refactor:` commit each through the existing audit-fix executor, tests green and the public API unchanged; anything structural goes to the owner's list. A rule of the project's registry with no automatic check is handed to retro as a mechanical candidate. Slow checks of workflow.verify_gates can be moved to milestone:pre (code_health.slow_gates). Off by default; config-advise switches it on at a milestone start.",
+    "tier": "full",
+    "requires": [],
+    "engines": {
+      "gsd": ">=1.15.0"
+    },
+    "runtimeCompat": {
+      "supported": [
+        "*"
+      ],
+      "unsupported": []
+    },
+    "skills": [],
+    "agents": [],
+    "activationKey": "code_health.enabled",
+    "config": {
+      "code_health.enabled": {
+        "type": "boolean",
+        "default": false,
+        "description": "Turn the continuous code-health mechanism on: the ratchet check at every phase close, the debt register, the boy-scout lane at execute:post and the milestone pass at milestone:pre. Advisory by default (nothing blocks, nothing is edited without a card the owner approved or a class set to auto-patch). Off by default like its neighbours; config-advise (`--apply`) switches it on at a milestone start and never again after the owner switched it off."
+      },
+      "code_health.scout": {
+        "type": "boolean",
+        "default": true,
+        "description": "Run the boy-scout lane at execute:post: pick the debt-register cards in the files the phase touched and hand the editable ones to audit-fix (`--source code-health`). False keeps the detectors, the register and the ratchets and drops only the lane."
+      },
+      "code_health.ratchet_mode": {
+        "type": "enum",
+        "values": [
+          "advisory",
+          "gate"
+        ],
+        "default": "advisory",
+        "description": "What a grown ratchet does at a phase close. advisory: reported, and on the owner's list. gate: `phase complete` refuses until the counter is back under its baseline or the growth is accepted with a reason; in autonomous it still goes to the owner's list, never a silent stop."
+      },
+      "code_health.seed_ratchets": {
+        "type": "boolean",
+        "default": true,
+        "description": "At the first phase close of a TS/JS project with no ratchets.json, start counting suppression comments, `as any` and skipped tests (git grep counts the owner can reproduce)."
+      },
+      "code_health.min_precision": {
+        "type": "number",
+        "default": 9,
+        "description": "A detector class whose precision (out of 10 on a hand-checked sample) is below this is report-only whatever its mode asks: it is listed and counted, never queued or edited."
+      },
+      "code_health.scout_max_edits": {
+        "type": "number",
+        "default": 3,
+        "description": "Cards the boy-scout lane edits in one run. A cleanup rides along with a phase; it never becomes the phase."
+      },
+      "code_health.scout_max_lines": {
+        "type": "number",
+        "default": 60,
+        "description": "Estimated lines the boy-scout lane touches in one run (a clone's span counts double, a dead export 3). Cards past it stay in the register."
+      },
+      "code_health.owner_queue_max": {
+        "type": "number",
+        "default": 10,
+        "description": "Health cards waiting on the owner at once. Past it no new card is queued: the register keeps it, the owner's list does not grow."
+      },
+      "code_health.debt_ttl_days": {
+        "type": "number",
+        "default": 45,
+        "description": "Days an open card may sit in the register before it becomes a decision for the owner: act on it, or settle it as not-fixing with a reason."
+      },
+      "code_health.proof_timeout_ms": {
+        "type": "number",
+        "default": 120000,
+        "description": "Time budget of one proof or detector command."
+      },
+      "code_health.slow_classes": {
+        "type": "string",
+        "default": "",
+        "description": "Comma-separated detector classes (dead-export, duplicate-exact, or a project class) run only at milestone:pre, not at every phase. For a detector that walks the whole repository and takes minutes."
+      },
+      "code_health.slow_gates": {
+        "type": "string",
+        "default": "",
+        "description": "Comma-separated names of workflow.verify_gates checks that run at milestone:pre instead of every phase: the full e2e or mutation run. `verify gates` skips them; `code-health milestone` runs them and records the answer in .planning/health/milestone-gates.json, and a red or unmeasured one goes to the owner's list."
+      },
+      "code_health.detectors": {
+        "type": "string-map",
+        "default": {},
+        "description": "Command lines of the detectors, by adapter: `knip` (knip --reporter json), `fallow` (fallow's JSON report), `jscpd` (jscpd --reporter json), or `items:<class>` for a project class: a command printing {\"items\":[{\"file\",\"line\"?,\"symbol\"?,\"files\"?,\"detail\"?}]}. Unset, knip and jscpd run with their default command when they are dependencies of the project; a tool that is absent is skipped, one that cannot run closes no card."
+      },
+      "code_health.modes": {
+        "type": "string-map",
+        "default": {},
+        "description": "Mode per detector class: auto-patch (the lane may edit, in budget), ask-owner (the card goes to the owner's list; an approved card then follows the auto path) or report-only. Built-in dead-export and duplicate-exact are ask-owner: removing an export or merging two copies changes the public surface."
+      },
+      "code_health.precision": {
+        "type": "string-map",
+        "default": {},
+        "description": "Precision per project detector class, a number from 0 to 10 measured on a hand-checked sample. A class with none is 8 and therefore report-only under code_health.min_precision."
+      }
+    },
+    "commands": [
+      {
+        "family": "code-health",
+        "module": "code-health-command-router.cjs",
+        "router": "routeCodeHealthCommand"
+      }
+    ],
+    "hooks": [],
+    "steps": [
+      {
+        "point": "execute:post",
+        "ref": {
+          "command": "code-health lane"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_health.scout",
+        "onError": "skip"
+      },
+      {
+        "point": "milestone:pre",
+        "ref": {
+          "command": "code-health milestone"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_health.enabled",
+        "onError": "skip"
+      }
+    ],
+    "contributions": [],
+    "gates": []
+  },
   "code-review": {
     "id": "code-review",
     "role": "feature",
@@ -6518,6 +6652,17 @@ const byLoopPoint = {
   "execute:post": {
     "steps": [
       {
+        "capId": "code-health",
+        "point": "execute:post",
+        "ref": {
+          "command": "code-health lane"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_health.scout",
+        "onError": "skip"
+      },
+      {
         "capId": "code-review",
         "point": "execute:post",
         "ref": {
@@ -6905,6 +7050,17 @@ const byLoopPoint = {
   "milestone:pre": {
     "steps": [
       {
+        "capId": "code-health",
+        "point": "milestone:pre",
+        "ref": {
+          "command": "code-health milestone"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "code_health.enabled",
+        "onError": "skip"
+      },
+      {
         "capId": "code-review",
         "point": "milestone:pre",
         "ref": {
@@ -6997,6 +7153,21 @@ const configKeys = {
   "claude_orchestration.enabled": "claude-orchestration",
   "claude_orchestration.execution_backend": "claude-orchestration",
   "claude_orchestration.min_agent_sdk_version": "claude-orchestration",
+  "code_health.enabled": "code-health",
+  "code_health.scout": "code-health",
+  "code_health.ratchet_mode": "code-health",
+  "code_health.seed_ratchets": "code-health",
+  "code_health.min_precision": "code-health",
+  "code_health.scout_max_edits": "code-health",
+  "code_health.scout_max_lines": "code-health",
+  "code_health.owner_queue_max": "code-health",
+  "code_health.debt_ttl_days": "code-health",
+  "code_health.proof_timeout_ms": "code-health",
+  "code_health.slow_classes": "code-health",
+  "code_health.slow_gates": "code-health",
+  "code_health.detectors": "code-health",
+  "code_health.modes": "code-health",
+  "code_health.precision": "code-health",
   "workflow.code_review": "code-review",
   "workflow.code_review_depth": "code-review",
   "workflow.code_review_point": "code-review",
@@ -7318,6 +7489,100 @@ const configSchema = {
     "type": "string",
     "default": "0.3.149",
     "description": "Minimum Agent SDK version required to activate the Workflow backend under execution_backend='auto'. Defaults to 0.3.149 (the release that introduced the Workflow tool). Raise to pin a higher floor; the detection seam fails closed to inline for any runtime reporting an older or unknown version."
+  },
+  "code_health.enabled": {
+    "owner": "code-health",
+    "type": "boolean",
+    "default": false,
+    "description": "Turn the continuous code-health mechanism on: the ratchet check at every phase close, the debt register, the boy-scout lane at execute:post and the milestone pass at milestone:pre. Advisory by default (nothing blocks, nothing is edited without a card the owner approved or a class set to auto-patch). Off by default like its neighbours; config-advise (`--apply`) switches it on at a milestone start and never again after the owner switched it off."
+  },
+  "code_health.scout": {
+    "owner": "code-health",
+    "type": "boolean",
+    "default": true,
+    "description": "Run the boy-scout lane at execute:post: pick the debt-register cards in the files the phase touched and hand the editable ones to audit-fix (`--source code-health`). False keeps the detectors, the register and the ratchets and drops only the lane."
+  },
+  "code_health.ratchet_mode": {
+    "owner": "code-health",
+    "type": "enum",
+    "default": "advisory",
+    "description": "What a grown ratchet does at a phase close. advisory: reported, and on the owner's list. gate: `phase complete` refuses until the counter is back under its baseline or the growth is accepted with a reason; in autonomous it still goes to the owner's list, never a silent stop.",
+    "values": [
+      "advisory",
+      "gate"
+    ]
+  },
+  "code_health.seed_ratchets": {
+    "owner": "code-health",
+    "type": "boolean",
+    "default": true,
+    "description": "At the first phase close of a TS/JS project with no ratchets.json, start counting suppression comments, `as any` and skipped tests (git grep counts the owner can reproduce)."
+  },
+  "code_health.min_precision": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 9,
+    "description": "A detector class whose precision (out of 10 on a hand-checked sample) is below this is report-only whatever its mode asks: it is listed and counted, never queued or edited."
+  },
+  "code_health.scout_max_edits": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 3,
+    "description": "Cards the boy-scout lane edits in one run. A cleanup rides along with a phase; it never becomes the phase."
+  },
+  "code_health.scout_max_lines": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 60,
+    "description": "Estimated lines the boy-scout lane touches in one run (a clone's span counts double, a dead export 3). Cards past it stay in the register."
+  },
+  "code_health.owner_queue_max": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 10,
+    "description": "Health cards waiting on the owner at once. Past it no new card is queued: the register keeps it, the owner's list does not grow."
+  },
+  "code_health.debt_ttl_days": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 45,
+    "description": "Days an open card may sit in the register before it becomes a decision for the owner: act on it, or settle it as not-fixing with a reason."
+  },
+  "code_health.proof_timeout_ms": {
+    "owner": "code-health",
+    "type": "number",
+    "default": 120000,
+    "description": "Time budget of one proof or detector command."
+  },
+  "code_health.slow_classes": {
+    "owner": "code-health",
+    "type": "string",
+    "default": "",
+    "description": "Comma-separated detector classes (dead-export, duplicate-exact, or a project class) run only at milestone:pre, not at every phase. For a detector that walks the whole repository and takes minutes."
+  },
+  "code_health.slow_gates": {
+    "owner": "code-health",
+    "type": "string",
+    "default": "",
+    "description": "Comma-separated names of workflow.verify_gates checks that run at milestone:pre instead of every phase: the full e2e or mutation run. `verify gates` skips them; `code-health milestone` runs them and records the answer in .planning/health/milestone-gates.json, and a red or unmeasured one goes to the owner's list."
+  },
+  "code_health.detectors": {
+    "owner": "code-health",
+    "type": "string-map",
+    "default": {},
+    "description": "Command lines of the detectors, by adapter: `knip` (knip --reporter json), `fallow` (fallow's JSON report), `jscpd` (jscpd --reporter json), or `items:<class>` for a project class: a command printing {\"items\":[{\"file\",\"line\"?,\"symbol\"?,\"files\"?,\"detail\"?}]}. Unset, knip and jscpd run with their default command when they are dependencies of the project; a tool that is absent is skipped, one that cannot run closes no card."
+  },
+  "code_health.modes": {
+    "owner": "code-health",
+    "type": "string-map",
+    "default": {},
+    "description": "Mode per detector class: auto-patch (the lane may edit, in budget), ask-owner (the card goes to the owner's list; an approved card then follows the auto path) or report-only. Built-in dead-export and duplicate-exact are ask-owner: removing an export or merging two copies changes the public surface."
+  },
+  "code_health.precision": {
+    "owner": "code-health",
+    "type": "string-map",
+    "default": {},
+    "description": "Precision per project detector class, a number from 0 to 10 measured on a hand-checked sample. A class with none is 8 and therefore report-only under code_health.min_precision."
   },
   "workflow.code_review": {
     "owner": "code-review",
@@ -10856,6 +11121,11 @@ const commandFamilies = {
     "module": "claude-orchestration-command-router.cjs",
     "router": "routeClaudeOrchestrationCommand"
   },
+  "code-health": {
+    "capId": "code-health",
+    "module": "code-health-command-router.cjs",
+    "router": "routeCodeHealthCommand"
+  },
   "extract-messages": {
     "capId": "profile-pipeline",
     "module": "profile-pipeline-command-router.cjs",
@@ -11046,6 +11316,7 @@ const _requiresGraph = {
   "claude": [],
   "claude-orchestration": [],
   "cline": [],
+  "code-health": [],
   "code-review": [],
   "codebuddy": [],
   "coderabbit": [],
