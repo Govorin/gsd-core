@@ -139,7 +139,7 @@ describe('execGit against a real index lock', () => {
 
   test('a lock released while execGit waits lets the add succeed', () => {
     const { clock, sleeps } = recordingClock();
-    const releasing = { ...clock, sleep: (ms) => { sleeps.push(ms); fs.rmSync(lock, { force: true }); } };
+    const releasing = { ...clock, sleep: (ms) => { sleeps.push(ms); fs.unlinkSync(lock); } };
     const out = execGit(['add', 'a.txt'], { cwd: tmp, lockRetry: { attempts: 3, pauseMs: 10, clock: releasing } });
     assert.equal(out.exitCode, 0, out.stderr);
     assert.deepEqual(sleeps, [10], 'one wait was enough');

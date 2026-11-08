@@ -35,9 +35,9 @@
 // See docs/TESTING-SUITES.md for full grouping policy.
 'use strict';
 
-const { appendFileSync, readdirSync, readFileSync, realpathSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } = require('fs');
-const { join, basename, resolve } = require('path');
-const { tmpdir } = require('os');
+const { appendFileSync, readdirSync, readFileSync, realpathSync, mkdtempSync, rmSync, statSync, unlinkSync, writeFileSync } = require('fs');
+const { join, basename, dirname, resolve } = require('path');
+const { tmpdir, constants: osConstants } = require('os');
 const { pathToFileURL } = require('url');
 const { execFileSync, spawn } = require('child_process');
 const { ExitError, runMain } = require('./lib/cli-exit.cjs');
@@ -384,7 +384,7 @@ function defaultMaxUnmeasuredPerChunk(platform) {
 const RUN_TEMP_ROOT_PREFIX = 'gsd-test-run-';
 // Children the runner itself keeps alive across chunks — the sweep must spare
 // them (GSD_HOME's nested-spawn REUSE contract; the chunk-diagnostics events dir).
-const RESERVED_TEMP_PREFIXES = [GSD_HOME_SANDBOX_PREFIX, 'gsd-run-tests-events-'];
+const RESERVED_TEMP_PREFIXES = [GSD_HOME_SANDBOX_PREFIX, 'gsd-run-tests-events-', '.gsd-run-owner'];
 
 /**
  * Create (or reuse) this run's private temp root and repoint the env at it.
@@ -421,8 +421,105 @@ function setupRunTempRoot() {
   }
   createdRunTempRoot = !inherited;
   const root = inherited || mkdtempSync(join(tmpdir(), RUN_TEMP_ROOT_PREFIX));
+  if (createdRunTempRoot) writeRunRootOwner(root);
   for (const key of ['TMPDIR', 'TEMP', 'TMP']) process.env[key] = root;
   return root;
+}
+
+// A run that is killed (SIGINT from a cancelled agent, SIGTERM from a timeout, a laptop lid, SIGKILL)
+// never reaches the 'exit' handler, so its root stayed: 403 `gsd-*` directories filled a 10 GB
+// volume (ENOSPC, 2026-11-08). Two defences: signal handlers that remove the root on the way out,
+// and a reaper at the NEXT start for what no handler could catch (SIGKILL). The owner file names
+// the pid that created the root, so the reaper never touches a root a parallel run still owns.
+const RUN_ROOT_OWNER_FILE = '.gsd-run-owner';
+const STALE_RUN_ROOT_MIN_AGE_MS = 6 * 60 * 60 * 1000;
+const RUN_CLEANUP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+
+function writeRunRootOwner(root, pid = process.pid) {
+  try {
+    writeFileSync(join(root, RUN_ROOT_OWNER_FILE), `${pid}\n`);
+  } catch {
+    /* an unmarked root is reaped by age instead */
+  }
+}
+
+function pidIsAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return !(err && err.code === 'ESRCH');
+  }
+}
+
+/**
+ * Remove `gsd-test-run-*` roots under `baseDir` whose owner is gone: the owner file's pid is not
+ * alive, or (no readable owner file) the root is older than `minAgeMs`. `keep` is this run's own
+ * root. Returns the removed directory names. Clock, liveness and removal are injectable.
+ *
+ * Exported for in-process tests.
+ */
+function reapStaleRunTempRoots(baseDir, opts = {}) {
+  const { keep = '', isAlive = pidIsAlive, now = Date.now(), minAgeMs = STALE_RUN_ROOT_MIN_AGE_MS, remove = rmSync } = opts;
+  let entries;
+  try {
+    entries = readdirSync(baseDir);
+  } catch {
+    return [];
+  }
+  const removed = [];
+  for (const name of entries) {
+    if (!name.startsWith(RUN_TEMP_ROOT_PREFIX)) continue;
+    const full = join(baseDir, name);
+    if (full === keep) continue;
+    let owner = NaN;
+    try {
+      owner = Number.parseInt(readFileSync(join(full, RUN_ROOT_OWNER_FILE), 'utf8'), 10);
+    } catch {
+      /* no owner file */
+    }
+    let stale;
+    if (Number.isInteger(owner) && owner > 0) {
+      stale = !isAlive(owner);
+    } else {
+      try {
+        stale = now - statSync(full).mtimeMs >= minAgeMs;
+      } catch {
+        stale = false;
+      }
+    }
+    if (!stale) continue;
+    try {
+      remove(full, { recursive: true, force: true });
+      removed.push(name);
+    } catch {
+      /* best-effort: a wedged directory must not fail the run */
+    }
+  }
+  return removed;
+}
+
+/**
+ * Remove `root` when the process exits AND when it is told to stop (SIGINT/SIGTERM/SIGHUP, exit
+ * code 128+signal), which `process.on('exit')` alone never sees. `proc` and `remove` are injectable.
+ *
+ * Exported for in-process tests.
+ */
+function installRunTempRootCleanup(root, proc = process, remove = rmSync) {
+  const cleanup = () => {
+    try {
+      remove(root, { recursive: true, force: true });
+    } catch {
+      /* best-effort; a wedged child dir must not block exit reporting */
+    }
+  };
+  proc.on('exit', cleanup);
+  for (const sig of RUN_CLEANUP_SIGNALS) {
+    proc.on(sig, () => {
+      cleanup();
+      proc.exit(128 + (osConstants.signals[sig] || 0));
+    });
+  }
 }
 
 /**
@@ -1808,13 +1905,10 @@ async function main() {
   // removes it — a nested run-tests spawn (the harness regression test) reuses
   // the outer run's root and must leave it standing mid-suite.
   if (createdRunTempRoot) {
-    process.on('exit', () => {
-      try {
-        rmSync(runTempRoot, { recursive: true, force: true });
-      } catch {
-        /* best-effort; a wedged child dir must not block exit reporting */
-      }
-    });
+    installRunTempRootCleanup(runTempRoot);
+    // Roots that a SIGKILLed run (or a pre-handler run-tests) left behind.
+    const reaped = reapStaleRunTempRoots(dirname(runTempRoot), { keep: runTempRoot });
+    if (reaped.length > 0) console.error(`run-tests: removed ${reaped.length} stale run temp root(s) left by dead runs`);
   }
 
   // #4020: the temp sweep must never remove a directory holding a file a LATER
@@ -2521,6 +2615,10 @@ module.exports = {
   setupRunTempRoot,
   sweepRunTempRoot,
   assertTempRootBounded,
+  reapStaleRunTempRoots,
+  installRunTempRootCleanup,
+  RUN_ROOT_OWNER_FILE,
+  STALE_RUN_ROOT_MIN_AGE_MS,
   // #4220: extracted for in-process unit coverage of the ancestor-walk
   // termination logic (Windows drive-root hang fix) without a real
   // Windows/POSIX runner.
