@@ -26,7 +26,7 @@ Read the `<arguments>` block:
 
 Anything else is a usage error: show the command's `argument-hint` and stop.
 
-`--apply`, `--checks` and `--lessons` skip `prepare`, whose bash block is where `gsd_run` gets defined: run that resolver line (`@gsd-core/references/gsd-run-resolver.md`) once before the step's first `gsd_run`.
+`--apply`, `--checks` and `--lessons` skip `prepare`, whose bash block is where `gsd_run` gets defined: run the first line of that block (the launcher preamble) once before the step's first `gsd_run`.
 </step>
 
 <step name="prepare">
