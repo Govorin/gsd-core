@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 403,
+  "count": 407,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -22,9 +22,10 @@
     "RELEASE-NOTES": 31,
     "REQREVIEW": 9,
     "RETRO": 14,
+    "REVIEW": 2,
     "RULESET": 65,
     "RUNSTATE": 6,
-    "SEAM": 54,
+    "SEAM": 56,
     "SESSION": 9,
     "SETTINGS-HOOKS": 6,
     "TOOL": 5,
@@ -1126,6 +1127,16 @@
       "value": "signals|milestone-start|cadence; signals = friction score >= retro.signal_threshold (retro-signals); milestone-start and cadence are the schedule; the stage answer names the one that fired in `trigger` and all that fired in `triggers`; friction wins when both fire and keeps its unchanged command"
     },
     {
+      "id": "REVIEW.curator.map",
+      "klass": "REVIEW",
+      "value": "eight dimensions, each from one source, none combined; no gate reads the map"
+    },
+    {
+      "id": "REVIEW.curator.noise",
+      "klass": "REVIEW",
+      "value": "probation at code_review.noise_percent (10) of at least code_review.noise_min_sample (20) decided findings over the newest code_review.noise_windows (3) window reviews; decided is patched, backlog or wontfix, deferred and refuted are not"
+    },
+    {
       "id": "RULESET.ADR-HEADER",
       "klass": "RULESET",
       "value": "every docs/adr/NNNN-*.md must open with - **Status:** Accepted|Proposed|Superseded (by [ADR-NNNN](file.md))|Legacy + - **Date:** YYYY-MM-DD immediately after title"
@@ -1649,6 +1660,16 @@
       "id": "SEAM.phase-status-owner.owns",
       "klass": "SEAM",
       "value": "phaseStatus(phaseDir, deps?) / phaseStatusFromFacts(...) is the single canonical owner of \"what state is phase P in?\" (ADR-5057 §2, epic #5056)"
+    },
+    {
+      "id": "SEAM.review-curator.enforced-by",
+      "klass": "SEAM",
+      "value": "test:tests/review-curator.test.cjs"
+    },
+    {
+      "id": "SEAM.review-curator.owns",
+      "klass": "SEAM",
+      "value": "guardSummary / computeOutcomes / buildQualityMap / curate (src/review-curator.cts) are the single owners of the Guarded-by summary, the per-lens and per-rule noise probation and the quality map; retro cites a guard class only as review-guard:<fp> from the bundle"
     },
     {
       "id": "SEAM.runtime-descriptor-owner.enforced-by",

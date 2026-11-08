@@ -24,7 +24,8 @@
  *                      preflight, `src/tool-preflight.cts`) → `agent_tools` + reinstall
  *   live_dom_uat       an active phase has a UI-SPEC.md AND a package.json depends on a DOM framework
  *                      → `workflow.live_dom_uat` (never for a project without a DOM)
- *   spec_phase         GAPS_FOUND_PHASES+ active phases ended `gaps_found` with no SPEC.md
+ *   spec_phase         GAPS_FOUND_PHASES+ active phases ended `gaps_found` with no SPEC.md, or
+ *                      PROJECT.md declares an `Environments` / `External access` constraint (F6)
  *                      → `workflow.spec_phase`
  *   ui_skills          the project renders a DOM (or uses Storybook) and some of the UI skills
  *                      `UI_SKILL_CANDIDATES` names are installed → `ui.skills` (only the installed ones)
@@ -619,7 +620,25 @@ function ruleLiveDomUat(cwd: string, config: Record<string, unknown>, phases: Ph
 /** `NN-SPEC.md`, the spec-phase artifact — not `NN-UI-SPEC.md` or `NN-AI-SPEC.md`. */
 const PHASE_SPEC_RE = /^\d+(?:\.\d+)*-SPEC\.md$/;
 
-function ruleSpecPhase(config: Record<string, unknown>, phases: PhaseDir[]): { outcome: RuleOutcome; rec: Recommendation | null } {
+/** PROJECT.md Constraint types whose presence means acceptance stands on something outside the repo. */
+const ACCEPTANCE_CONSTRAINTS: readonly string[] = Object.freeze(['Environments', 'External access']);
+
+/**
+ * The acceptance Constraints PROJECT.md really declares (F6): a `- **Environments**: …` or
+ * `- **External access**: …` line with content — the template's `[What]` placeholder is not one.
+ */
+export function declaredAcceptanceConstraints(projectMd: string | null): string[] {
+  if (projectMd === null) return [];
+  const found: string[] = [];
+  for (const type of ACCEPTANCE_CONSTRAINTS) {
+    const re = new RegExp(`^\\s*[-*]\\s+\\*\\*${type}\\*\\*\\s*:\\s*(.+)$`, 'im');
+    const m = re.exec(projectMd);
+    if (m !== null && !/^\[[^\]]*\]/.test(m[1].trim()) && m[1].trim().length > 0) found.push(type);
+  }
+  return found;
+}
+
+function ruleSpecPhase(cwd: string, config: Record<string, unknown>, phases: PhaseDir[]): { outcome: RuleOutcome; rec: Recommendation | null } {
   const unspecified: string[] = [];
   for (const p of phases) {
     const names = listFiles(p.fullPath);
@@ -631,25 +650,22 @@ function ruleSpecPhase(config: Record<string, unknown>, phases: PhaseDir[]): { o
     });
     if (gapped) unspecified.push(p.dir);
   }
-  const fired = unspecified.length >= ADVISE_THRESHOLDS.GAPS_FOUND_PHASES;
+  const gapped = unspecified.length >= ADVISE_THRESHOLDS.GAPS_FOUND_PHASES;
+  const declared = declaredAcceptanceConstraints(readText(path.join(planningDir(cwd), 'PROJECT.md')));
+  const fired = gapped || declared.length > 0;
   const already = configValue(config, 'workflow.spec_phase') === true;
   const outcome: RuleOutcome = {
     rule: ADVICE_RULE.SPEC_PHASE,
     fired,
     already_enabled: already,
-    evidence: { phases: unspecified, threshold: ADVISE_THRESHOLDS.GAPS_FOUND_PHASES },
+    evidence: { phases: unspecified, threshold: ADVISE_THRESHOLDS.GAPS_FOUND_PHASES, project_declares: declared },
   };
   if (!fired || already) return { outcome, rec: null };
   const settings = { 'workflow.spec_phase': true };
-  return {
-    outcome,
-    rec: {
-      rule: ADVICE_RULE.SPEC_PHASE,
-      settings,
-      reason: `${unspecified.length} phases ended gaps_found with no SPEC.md (${unspecified.join(', ')}; ≥ ${ADVISE_THRESHOLDS.GAPS_FOUND_PHASES}) — spec-phase fixes what done means before discuss, and never blocks a phase that is already specified`,
-      command: configSetCommand(settings),
-    },
-  };
+  const reason = gapped
+    ? `${unspecified.length} phases ended gaps_found with no SPEC.md (${unspecified.join(', ')}; ≥ ${ADVISE_THRESHOLDS.GAPS_FOUND_PHASES}) — spec-phase fixes what done means before discuss, and never blocks a phase that is already specified`
+    : `PROJECT.md declares ${declared.join(' and ')} — acceptance stands on something outside the repo, and spec-phase settles method, environment and access before discuss; it never blocks a phase that is already specified`;
+  return { outcome, rec: { rule: ADVICE_RULE.SPEC_PHASE, settings, reason, command: configSetCommand(settings) } };
 }
 
 /** The skills `ui_skills` offers, when installed: the owner's design and anti-slop set. */
@@ -874,7 +890,7 @@ export function adviseConfig(cwd: string): ConfigAdvice {
     ruleVerifyGates(config, phases),
     ruleAgentTools(cwd, phases),
     ruleLiveDomUat(cwd, config, phases),
-    ruleSpecPhase(config, phases),
+    ruleSpecPhase(cwd, config, phases),
     ruleUiSkills(cwd, config),
     ruleUiStories(cwd, config),
   ];

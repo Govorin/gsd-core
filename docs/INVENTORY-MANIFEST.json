@@ -246,6 +246,7 @@
       "verify-work.md"
     ],
     "references": [
+      "acceptance-zone.md",
       "agent-contracts.md",
       "agent-skills-bootstrap.md",
       "ai-evals.md",
@@ -665,6 +666,7 @@
       "retro-lessons.cjs",
       "retro-signals.cjs",
       "review-command-router.cjs",
+      "review-curator.cjs",
       "review-lane-descriptor.cjs",
       "review-lane-invocation.cjs",
       "review-lane-runner.cjs",

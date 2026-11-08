@@ -567,6 +567,7 @@ export default tseslint.config(
       'gsd-core/bin/lib/review-command-router.cjs',
       'gsd-core/bin/lib/milestone-review.cjs',
       'gsd-core/bin/lib/review-settle.cjs',
+      'gsd-core/bin/lib/review-curator.cjs',
       'gsd-core/bin/lib/gate-milestone-review.cjs',
       'gsd-core/bin/lib/arch-metrics.cjs',
       'gsd-core/bin/lib/arch-survey.cjs',

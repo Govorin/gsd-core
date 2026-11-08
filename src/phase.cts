@@ -178,6 +178,7 @@ import milestoneLockMod = require('./milestone-lock.cjs');
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import planDocumentMod = require('./plan-document.cjs');
 import { settlePhaseReviews } from './review-settle.cjs';
+import { curateAdvisory } from './review-curator.cjs';
 import type { PhaseReviewSettlement } from './review-settle.cjs';
 const { parsePlanDocument, planIdFromFile } = planDocumentMod;
 const {
@@ -6834,6 +6835,7 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
   let deferredHuman: { reason: string; items: number } | null = null;
   // Assigned inside the lock callback below, so a holder object (a `let` would narrow to `null`).
   const reviewSettle: { settlements: PhaseReviewSettlement[]; failure: { message: string; reason: unknown } | null } = { settlements: [], failure: null };
+  const reviewCurator: { summary: string | null } = { summary: null };
 
   const verificationBlocked = withPlanningLock(cwd, () => {
     // #3311: completing a phase while a live milestone claim (phase + session)
@@ -8065,6 +8067,8 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
       reviewSettle.failure = { message: e instanceof Error ? e.message : String(e), reason: (e as { reason?: unknown }).reason };
       return null;
     }
+    // F8, D5: the review curator reads the reviews at every phase close, manual or autonomous. Advisory.
+    reviewCurator.summary = curateAdvisory(cwd, new Date());
 
     if (fs.existsSync(statePath)) {
       withStateLock(statePath, runPhaseCompleteTransaction);
@@ -8149,6 +8153,8 @@ function cmdPhaseComplete(cwd: string, phaseNum: string, raw: boolean, opts: { d
     // S10: what became of the phase's review findings; absent when the phase was never reviewed.
     // Additive, like requirements_line_warning above.
     ...(reviewSettle.settlements.length > 0 ? { review_findings: summarizeReviewSettlements(reviewSettle.settlements) } : {}),
+    // F8: the curator's one line (rule classes only a reviewer enforces, a lens on probation); absent when it has none.
+    ...(reviewCurator.summary !== null ? { review_curator: reviewCurator.summary } : {}),
     milestone_conflict: milestoneConflict,
     preservation_warnings: preservationWarnings,
   };

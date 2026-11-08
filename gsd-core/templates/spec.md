@@ -76,6 +76,8 @@ If none: "No additional constraints beyond standard project conventions."]
 - [ ] [Pass/fail criterion]
 - [ ] [Pass/fail criterion]
 
+**Verification:** [per criterion: method (number | eye | scenario) · environment (prod | stand | local | device) · access it needs]
+
 [Every acceptance criterion must be a checkbox that resolves to PASS or FAIL.
 No "should feel good", "looks reasonable", or "generally works" — those are not checkboxes.]
 

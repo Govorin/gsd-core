@@ -162,6 +162,8 @@ export interface RunSnapshot {
   /** Lesson ids (cited as `lesson:<id>`). */
   lessons: string[];
   recurring: RunRecurring[];
+  /** `review-guard:<fp>` refs the review curator handed over; absent on a run journaled before F8. */
+  guards?: string[];
 }
 
 /** Entries of each snapshot ref list, at most; `recurring` holds at most `MAX_RECURRING` (retro-artifacts). */
@@ -171,13 +173,14 @@ export const MAX_SNAPSHOT_REF = 400;
 const SNAPSHOT_RECURRING_MAX = MAX_RECURRING;
 const SNAPSHOT_RECURRING_SIGNALS_MAX = MAX_RECURRING_SIGNALS;
 const LESSON_ID_RE = /^lesson-[0-9a-f]{10}$/;
+const GUARD_REF_RE = /^review-guard:[0-9a-f]{10}$/;
 const RETRO_STEM_LIKE = /^RETRO-\d{4}-\d{2}-\d{2}(?:-[1-9]\d{0,3})?$/;
 
 function snapshotProblems(v: unknown): string[] {
   if (!v || typeof v !== 'object') return ['snapshot must be an object'];
   const sn = v as Partial<RunSnapshot>;
   const problems: string[] = [];
-  const list = (name: 'inventory' | 'checks' | 'lessons', ok: (x: string) => boolean) => {
+  const list = (name: 'inventory' | 'checks' | 'lessons' | 'guards', ok: (x: string) => boolean) => {
     const xs = sn[name] as unknown;
     if (!Array.isArray(xs) || xs.length > MAX_SNAPSHOT_ITEMS || !xs.every(x => typeof x === 'string' && x.length <= MAX_SNAPSHOT_REF && ok(x))) {
       problems.push(`snapshot.${name} must be at most ${MAX_SNAPSHOT_ITEMS} refs`);
@@ -186,6 +189,7 @@ function snapshotProblems(v: unknown): string[] {
   list('inventory', x => x.startsWith('inventory:'));
   list('checks', x => x.length > 0);
   list('lessons', x => LESSON_ID_RE.test(x));
+  if (sn.guards !== undefined) list('guards', x => GUARD_REF_RE.test(x));
   if (!Array.isArray(sn.recurring) || sn.recurring.length > SNAPSHOT_RECURRING_MAX) {
     problems.push(`snapshot.recurring must be at most ${SNAPSHOT_RECURRING_MAX} entries`);
   } else {
@@ -208,6 +212,7 @@ function copySnapshot(sn: RunSnapshot): RunSnapshot {
     inventory: [...sn.inventory],
     checks: [...sn.checks],
     lessons: [...sn.lessons],
+    ...(sn.guards !== undefined ? { guards: [...sn.guards] } : {}),
     recurring: sn.recurring.map(r => ({
       retro: r.retro, candidate: r.candidate, signals: [...r.signals], escalate: r.escalate, weak: r.weak,
       lesson: r.lesson ? { id: r.lesson.id, status: r.lesson.status, layer: r.lesson.layer } : null,
@@ -618,6 +623,7 @@ export function runFor(
         inventory: snapshot.inventory.filter(x => x.startsWith('inventory:') && x.length <= MAX_SNAPSHOT_REF).slice(0, MAX_SNAPSHOT_ITEMS),
         checks: snapshot.checks.filter(x => x.length > 0 && x.length <= MAX_SNAPSHOT_REF).slice(0, MAX_SNAPSHOT_ITEMS),
         lessons: snapshot.lessons.filter(x => LESSON_ID_RE.test(x)).slice(0, MAX_SNAPSHOT_ITEMS),
+        ...(snapshot.guards !== undefined ? { guards: snapshot.guards.filter(x => GUARD_REF_RE.test(x)).slice(0, MAX_SNAPSHOT_ITEMS) } : {}),
         recurring: snapshot.recurring.slice(0, SNAPSHOT_RECURRING_MAX).map(r => ({ ...r, signals: r.signals.filter(x => RUN_SIGNAL_RE.test(x)).slice(0, SNAPSHOT_RECURRING_SIGNALS_MAX) })),
       }),
     } : {}),
