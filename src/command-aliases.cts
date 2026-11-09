@@ -336,6 +336,16 @@ export const VERIFY_COMMAND_ALIASES: CommandAlias[] = [
     "mutation": false
   },
   {
+    // Line R: is there room for the wave's agents, are their worktrees equipped, is an index lock
+    // left over? The `mn-verify-gate` capability's execute:wave:pre step; advisory, never blocks.
+    "canonical": "verify.wave-preflight",
+    "aliases": [
+      "verify wave-preflight"
+    ],
+    "subcommand": "wave-preflight",
+    "mutation": false
+  },
+  {
     // Line N: did each plan of the finished wave touch only the files it declared? The `drift`
     // capability's execute:wave:post step; advisory, never blocks. Writes the finding into the
     // plan's SUMMARY.md ("## Scope drift (advisory)").

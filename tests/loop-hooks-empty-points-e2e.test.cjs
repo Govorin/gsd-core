@@ -435,15 +435,15 @@ describe('execute:pre — real registry empty-resolution + synthetic resolver me
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('execute:wave:pre — real registry empty-resolution + synthetic mechanics', () => {
-  it('[empty-resolution] execute:wave:pre with real registry renders only the default-on plan refresh step (F4)', () => {
+  it('[empty-resolution] execute:wave:pre with real registry renders only the default-on plan refresh (F4) and wave preflight (line R) steps', () => {
     const result = spawnGsd(['loop', 'render-hooks', 'execute:wave:pre', '--raw'], os.tmpdir());
     assert.strictEqual(result.status, 0, `expected exit 0. stderr: ${result.stderr}`);
     const envelope = JSON.parse(result.stdout.trim());
     assert.strictEqual(envelope.point, 'execute:wave:pre');
     assert.ok(Array.isArray(envelope.activeHooks), 'activeHooks must be an array');
     assert.deepStrictEqual(
-      envelope.activeHooks.map((h) => `${h.capId}:${h.kind}:${h.ref && h.ref.command}`),
-      ['drift:step:verify plan-refresh'],
+      envelope.activeHooks.map((h) => `${h.capId}:${h.kind}:${h.ref && h.ref.command}`).sort(),
+      ['drift:step:verify plan-refresh', 'mn-verify-gate:step:verify wave-preflight'],
     );
   });
 

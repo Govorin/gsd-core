@@ -234,7 +234,7 @@ export function refreshPlan(
 
 // ─── The verb ─────────────────────────────────────────────────────────────────
 
-function waveOf(fm: Record<string, unknown>): number | null {
+export function waveOf(fm: Record<string, unknown>): number | null {
   const w = fm['wave'];
   const n = typeof w === 'number' ? w : typeof w === 'string' ? Number.parseInt(w, 10) : Number.NaN;
   return Number.isFinite(n) ? n : null;

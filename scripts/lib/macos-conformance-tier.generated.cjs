@@ -281,6 +281,7 @@ module.exports = {
   "tests/verify-archive-dirs-live-path.test.cjs",
   "tests/verify-command-grounding.test.cjs",
   "tests/verify.test.cjs",
+  "tests/wave-preflight.test.cjs",
   "tests/workflow-fragments.test.cjs",
   "tests/workflow-shell-pinning.test.cjs",
   "tests/workstream-inventory.test.cjs",

@@ -15,6 +15,7 @@ const { routeCjsCommandFamily } = cjsCommandRouterAdapter;
 import checkCommandRouter = require('./check-command-router.cjs');
 import { cmdVerifyToolPreflight } from './tool-preflight.cjs';
 import { cmdVerifyPlanRefresh } from './plan-refresh.cjs';
+import { cmdVerifyWavePreflight } from './wave-preflight.cjs';
 import { cmdVerifyScopeDrift } from './scope-drift.cjs';
 import { cmdVerifyReachability } from './verify-reachability.cjs';
 import { cmdVerifyContractNeed, cmdVerifyContractGate, cmdVerifyContractDecide, cmdVerifyContractFreeze } from './contract-first.cjs';
@@ -140,6 +141,8 @@ function routeVerifyCommand({ verify, args, cwd, raw, error }: RouteVerifyComman
       'tool-preflight': () => cmdVerifyToolPreflight(cwd, args.slice(2), raw),
       // F4: the drift capability's execute:wave:pre step — is the next wave's plan still true against HEAD?
       'plan-refresh': () => cmdVerifyPlanRefresh(cwd, args.slice(2), raw),
+      // Line R: the mn-verify-gate execute:wave:pre step — room on disk, equipped worktrees, no stale index lock before the agents spawn.
+      'wave-preflight': () => cmdVerifyWavePreflight(cwd, args.slice(2), raw),
       // Line N: the drift capability's execute:wave:post step — did each plan of the wave touch only what it declared?
       'scope-drift': () => cmdVerifyScopeDrift(cwd, args.slice(2), raw),
       // F1: the contract-first capability — state machine, recorded gate, decisions, freeze (src/contract-first.cts).
