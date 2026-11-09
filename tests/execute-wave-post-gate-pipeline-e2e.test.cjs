@@ -709,9 +709,10 @@ describe('F. Real registry execute:wave:post shape — guard against accidental 
     // so it was removed outright rather than retargeted. No capability
     // contributes at execute:wave:pre anymore.
     const point = realRegistry.byLoopPoint['execute:wave:pre'];
-    // The drift capability's plan-refresh step is the one sanctioned step here.
-    assert.deepStrictEqual(point.steps.map(s => s.capId), ['drift'],
-      `execute:wave:pre steps must be drift's plan-refresh only; got ${point.steps.length}`);
+    // The sanctioned steps here: drift's plan-refresh and mn-verify-gate's wave-preflight (line R).
+    assert.deepStrictEqual(point.steps.map(s => `${s.capId}:${s.ref.command}`).sort(),
+      ['drift:verify plan-refresh', 'mn-verify-gate:verify wave-preflight'],
+      `execute:wave:pre steps must be plan-refresh and wave-preflight only; got ${point.steps.length}`);
     assert.strictEqual(point.contributions.length, 0,
       `execute:wave:pre must have 0 contributions (#4740); got ${point.contributions.length}`);
     const capIds = point.contributions.map(c => c.capId).sort();
