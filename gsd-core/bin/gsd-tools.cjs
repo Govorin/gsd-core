@@ -179,6 +179,7 @@
  *   verify plan-structure <file>       Check PLAN.md structure + tasks
  *   verify tool-preflight <plan-file>  Installed executor grants the tools a plan names?
  *   verify plan-refresh --phase <N>    Do the next wave's plans still resolve against HEAD? (advisory)
+ *   verify wave-preflight --phase <N>  Disk for the wave's agents, node_modules in their worktrees, stale index lock? (advisory)
  *   verify contract-need --phase <N>   Where is the phase on the way to an approved contract? (state machine)
  *   verify contract-gate --phase <N>   Run the contract's typecheck and red tests, record the result
  *   verify contract-decide <phase> --decision approve|amend|reject|defer --by owner|agent

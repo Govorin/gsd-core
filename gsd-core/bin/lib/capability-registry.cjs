@@ -3699,6 +3699,36 @@ const capabilities = {
         "default": 200,
         "description": "Refuse a worktree whose base is more than this many commits behind the main checkout (0 disables the check). Plans written against a stale base are written against code that has already moved — recorded in the ucars retrospective as \"worktree 380 commits behind main at start\", discovered mid-phase. This is the one provisioning step that BLOCKS, because unlike a missing tool it cannot be worked around: the work has to be redone. An unmeasurable base (shallow clone, unrelated histories) warns instead — refusing there would strand the phase, and the executor's own first build surfaces it anyway."
       },
+      "workflow.wave_preflight": {
+        "type": "boolean",
+        "default": true,
+        "description": "Before the agents of a wave are spawned (execute:wave:pre, `gsd_run verify wave-preflight`), check what took whole waves down in the measured window: free space on the project and temp volumes against agents x workflow.wave_preflight_agent_gb + workflow.wave_preflight_reserve_gb (a wave the disk cannot hold is cut to the number of agents it can, or stopped with the reason; ENOSPC five times in 30 days); whether the key package resolves from the checkout and from every existing agent worktree and whether node_modules links back into itself (ten executors of one wave started without node_modules); whether workflow.worktree_provision is off for a wave of two or more agents; and index locks older than workflow.wave_preflight_lock_stale_seconds. Advisory (ADR-22 needs-acknowledgement): it prints the finding with the exact command and deletes nothing, in /gsd-execute-phase and /gsd-autonomous alike. On by default (absent = enabled), so there is no config-advise switch to forget: turn it off here."
+      },
+      "workflow.wave_preflight_agent_gb": {
+        "type": "number",
+        "default": 2,
+        "description": "Disk one wave agent is estimated to need for its worktree, build output and test run, in GB. The measured spread is 1 GB for a plain Node project and 3 GB or more with cargo or an Nx cache, so raise it for those. The preflight needs agents x this + workflow.wave_preflight_reserve_gb free on the project volume and on the temp volume (counted once when they are one device)."
+      },
+      "workflow.wave_preflight_reserve_gb": {
+        "type": "number",
+        "default": 2,
+        "description": "Free space in GB that must remain after every wave agent has taken its share, so the orchestrator's own commits, the merge and the post-wave gates do not meet a full disk."
+      },
+      "workflow.wave_preflight_lock_stale_seconds": {
+        "type": "number",
+        "default": 120,
+        "description": "Age in seconds from which a .git/index.lock is reported as left by a crashed git. A live commit holds it for milliseconds and a commit that meets it is retried by GSD itself (GSD_GIT_LOCK_RETRIES), so only an old one is a finding. The check never removes it."
+      },
+      "workflow.wave_preflight_stale_tmp_max": {
+        "type": "number",
+        "default": 100,
+        "description": "How many gsd-* directories older than a day the temp directory may hold before the preflight lists them (INFO, with the cleanup command). Test runs leaked 403 of them before the runner started removing its root on cancel."
+      },
+      "workflow.wave_preflight_probe_package": {
+        "type": "string",
+        "default": "",
+        "description": "The package whose resolution stands for \"dependencies are installed\" in the wave preflight. Empty picks the first of vitest, vite, typescript, nx, jest, mocha, eslint, react, next that package.json depends on, else its first dependency; a project without package.json skips the dependency checks."
+      },
       "workflow.worktree_copy_tools": {
         "type": "boolean",
         "default": true,
@@ -3854,6 +3884,16 @@ const capabilities = {
         "produces": [],
         "consumes": [],
         "when": "workflow.verify_gates_baseline",
+        "onError": "skip"
+      },
+      {
+        "point": "execute:wave:pre",
+        "ref": {
+          "command": "verify wave-preflight"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.wave_preflight",
         "onError": "skip"
       },
       {
@@ -6571,6 +6611,17 @@ const byLoopPoint = {
         "consumes": [],
         "when": "workflow.plan_refresh",
         "onError": "skip"
+      },
+      {
+        "capId": "mn-verify-gate",
+        "point": "execute:wave:pre",
+        "ref": {
+          "command": "verify wave-preflight"
+        },
+        "produces": [],
+        "consumes": [],
+        "when": "workflow.wave_preflight",
+        "onError": "skip"
       }
     ],
     "contributions": [],
@@ -7383,6 +7434,12 @@ const configKeys = {
   "workflow.worktree_deps": "mn-verify-gate",
   "workflow.worktree_install_command": "mn-verify-gate",
   "workflow.worktree_max_base_lag": "mn-verify-gate",
+  "workflow.wave_preflight": "mn-verify-gate",
+  "workflow.wave_preflight_agent_gb": "mn-verify-gate",
+  "workflow.wave_preflight_reserve_gb": "mn-verify-gate",
+  "workflow.wave_preflight_lock_stale_seconds": "mn-verify-gate",
+  "workflow.wave_preflight_stale_tmp_max": "mn-verify-gate",
+  "workflow.wave_preflight_probe_package": "mn-verify-gate",
   "workflow.worktree_copy_tools": "mn-verify-gate",
   "workflow.autonomous_max_phases": "mn-verify-gate",
   "workflow.uat_enforce": "mn-verify-gate",
@@ -8300,6 +8357,42 @@ const configSchema = {
     "type": "number",
     "default": 200,
     "description": "Refuse a worktree whose base is more than this many commits behind the main checkout (0 disables the check). Plans written against a stale base are written against code that has already moved — recorded in the ucars retrospective as \"worktree 380 commits behind main at start\", discovered mid-phase. This is the one provisioning step that BLOCKS, because unlike a missing tool it cannot be worked around: the work has to be redone. An unmeasurable base (shallow clone, unrelated histories) warns instead — refusing there would strand the phase, and the executor's own first build surfaces it anyway."
+  },
+  "workflow.wave_preflight": {
+    "owner": "mn-verify-gate",
+    "type": "boolean",
+    "default": true,
+    "description": "Before the agents of a wave are spawned (execute:wave:pre, `gsd_run verify wave-preflight`), check what took whole waves down in the measured window: free space on the project and temp volumes against agents x workflow.wave_preflight_agent_gb + workflow.wave_preflight_reserve_gb (a wave the disk cannot hold is cut to the number of agents it can, or stopped with the reason; ENOSPC five times in 30 days); whether the key package resolves from the checkout and from every existing agent worktree and whether node_modules links back into itself (ten executors of one wave started without node_modules); whether workflow.worktree_provision is off for a wave of two or more agents; and index locks older than workflow.wave_preflight_lock_stale_seconds. Advisory (ADR-22 needs-acknowledgement): it prints the finding with the exact command and deletes nothing, in /gsd-execute-phase and /gsd-autonomous alike. On by default (absent = enabled), so there is no config-advise switch to forget: turn it off here."
+  },
+  "workflow.wave_preflight_agent_gb": {
+    "owner": "mn-verify-gate",
+    "type": "number",
+    "default": 2,
+    "description": "Disk one wave agent is estimated to need for its worktree, build output and test run, in GB. The measured spread is 1 GB for a plain Node project and 3 GB or more with cargo or an Nx cache, so raise it for those. The preflight needs agents x this + workflow.wave_preflight_reserve_gb free on the project volume and on the temp volume (counted once when they are one device)."
+  },
+  "workflow.wave_preflight_reserve_gb": {
+    "owner": "mn-verify-gate",
+    "type": "number",
+    "default": 2,
+    "description": "Free space in GB that must remain after every wave agent has taken its share, so the orchestrator's own commits, the merge and the post-wave gates do not meet a full disk."
+  },
+  "workflow.wave_preflight_lock_stale_seconds": {
+    "owner": "mn-verify-gate",
+    "type": "number",
+    "default": 120,
+    "description": "Age in seconds from which a .git/index.lock is reported as left by a crashed git. A live commit holds it for milliseconds and a commit that meets it is retried by GSD itself (GSD_GIT_LOCK_RETRIES), so only an old one is a finding. The check never removes it."
+  },
+  "workflow.wave_preflight_stale_tmp_max": {
+    "owner": "mn-verify-gate",
+    "type": "number",
+    "default": 100,
+    "description": "How many gsd-* directories older than a day the temp directory may hold before the preflight lists them (INFO, with the cleanup command). Test runs leaked 403 of them before the runner started removing its root on cancel."
+  },
+  "workflow.wave_preflight_probe_package": {
+    "owner": "mn-verify-gate",
+    "type": "string",
+    "default": "",
+    "description": "The package whose resolution stands for \"dependencies are installed\" in the wave preflight. Empty picks the first of vitest, vite, typescript, nx, jest, mocha, eslint, react, next that package.json depends on, else its first dependency; a project without package.json skips the dependency checks."
   },
   "workflow.worktree_copy_tools": {
     "owner": "mn-verify-gate",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "count": 451,
+  "count": 458,
   "classes": {
     "ARCH": 1,
     "CAPABILITY": 3,
@@ -9,6 +9,7 @@
     "CONTENT-ROOT": 6,
     "CONTRACT": 8,
     "EXEC": 8,
+    "GIT": 1,
     "GSD-RESEARCH": 6,
     "HEALTH": 6,
     "INSTRUCTION": 3,
@@ -35,11 +36,12 @@
     "SESSION": 9,
     "SETTINGS-HOOKS": 6,
     "TASTE": 8,
+    "TEST": 1,
     "TOOL": 5,
     "UAT": 2,
     "UI": 3,
     "VERIFY": 2,
-    "WAVE": 5,
+    "WAVE": 10,
     "WORKSTREAM": 5,
     "WORKTREE": 25
   },
@@ -233,6 +235,11 @@
       "id": "EXEC.CLASSIFY.workflow",
       "klass": "EXEC",
       "value": "gsd-core/workflows/execute-phase.md step 7; class-distinct prompts (quota-to-wait-for-reset; classify-handoff-bug-to-spot-check; unknown-to-continue/stop)"
+    },
+    {
+      "id": "GIT.LOCK.retry",
+      "klass": "GIT",
+      "value": "execGit retries on stderr naming index.lock (or Another git process seems to be running) only when git answered (not a timeout, not a spawn error); GSD_GIT_LOCK_RETRIES (default 5, 0 off, max 20) retries with GSD_GIT_LOCK_RETRY_PAUSE_MS (default 200, max 5000) x retry number between them through the Clock seam; the exhausted failure is git's own text"
     },
     {
       "id": "GSD-RESEARCH.CONTEXT-DISCIPLINE",
@@ -2065,6 +2072,11 @@
       "value": "code-health taste at execute:post right after the lane, manual run and autonomous alike; files the phase touched only (readPhaseZone); caps code_health.taste_max_cards (5), taste_max_per_class (2), and the owner list"
     },
     {
+      "id": "TEST.RUN.temp-root",
+      "klass": "TEST",
+      "value": "scripts/run-tests.cjs removes its gsd-test-run-* root on exit and on SIGINT/SIGTERM/SIGHUP (exit 128+signal), writes .gsd-run-owner (the pid) into it, and at start reaps sibling roots whose pid is dead (no owner file: older than 6 h); the owner file is reserved from the between-chunk sweep"
+    },
+    {
       "id": "TOOL.PREFLIGHT.agent",
       "klass": "TOOL",
       "value": "the plan's agent_hint when workflow.agent_hint_routing is not false and resolveAgentHint finds it, else gsd-executor; verify tool-preflight --agent forces one (quick passes gsd-executor)"
@@ -2148,6 +2160,31 @@
       "id": "WAVE.LESSON.sibling-audit-overlap",
       "klass": "WAVE",
       "value": "k015-family parallel dispatch on #3297 + #3298 produced k323 add-backlog.md cross-PR overlap"
+    },
+    {
+      "id": "WAVE.PREFLIGHT.deps",
+      "klass": "WAVE",
+      "value": "the key package (workflow.wave_preflight_probe_package, else the first of vitest/vite/typescript/nx/jest/mocha/eslint/react/next in package.json) resolves from the checkout and from every existing agent worktree (branch agent-*, worktree-agent-*, worktree-wf_*); states no-node-modules, package-missing, loop-self (ELOOP), loop-inner (node_modules/node_modules); every fix command is slash-free (rm node_modules, never rm -rf node_modules/) and a link is made only when the worktree has none"
+    },
+    {
+      "id": "WAVE.PREFLIGHT.disk",
+      "klass": "WAVE",
+      "value": "needs reserve + agents x per-agent free on every distinct device among the project root and the temp dir (workflow.wave_preflight_reserve_gb 2, _agent_gb 2); fits = floor((free - reserve) / per-agent); recommended_parallelism = min(agents, fits); 0 = stop:true, message starts STOP and names handle_blocker; exactly reserve + n x per-agent fits n, one byte less fits n-1"
+    },
+    {
+      "id": "WAVE.PREFLIGHT.lock",
+      "klass": "WAVE",
+      "value": "an index lock at or past workflow.wave_preflight_lock_stale_seconds (120) is a finding with a pgrep-guarded rm command, never removed by the check; a younger one is a live commit and is waited out by execGit"
+    },
+    {
+      "id": "WAVE.PREFLIGHT.provision",
+      "klass": "WAVE",
+      "value": "workflow.worktree_provision off with two or more agents and workflow.use_worktrees on is a finding: the harness creates each worktree and only the WorktreeCreate hook's provisioning links node_modules, so GSD cannot link them from the orchestrator before the spawn"
+    },
+    {
+      "id": "WAVE.PREFLIGHT.trigger",
+      "klass": "WAVE",
+      "value": "capabilities/mn-verify-gate step at execute:wave:pre, ref.command \"verify wave-preflight\", when workflow.wave_preflight (default true, absent = on, no config-advise switch needed), onError skip; autonomous.md runs Skill gsd-execute-phase, which dispatches the point, so both paths pass it"
     },
     {
       "id": "WORKSTREAM.INVARIANT.migrate-name",
