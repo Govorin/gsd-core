@@ -737,7 +737,7 @@ increases monotonically across waves. `{status}` is `complete` (success),
        Run `git commit` normally — hooks run by default. Do NOT pass `--no-verify`
        unless the orchestrator surfaces `workflow.worktree_skip_hooks=true` in this
        prompt; silent bypass violates project CLAUDE.md guidance (#2924).
-       Link `node_modules` only if the worktree has none (`[ -e node_modules ] || ln -s <main checkout>/node_modules node_modules`), check the key package resolves, and `rm node_modules` (no trailing slash) before you return. A git call failing on `index.lock` waits on another agent: pause, retry; it did not happen and nothing was rolled back.
+       Link `node_modules` only if absent; `rm node_modules` (no slash) at the end. `index.lock`: wait, retry.
 
        IMPORTANT: Do NOT modify STATE.md or ROADMAP.md. execute-plan.md
        auto-detects worktree mode (`.git` is a file, not a directory) and skips

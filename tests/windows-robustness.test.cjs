@@ -245,7 +245,7 @@ describe('bug #685: Windows spawns must set windowsHide:true (no console-window 
   const helpers = [
     // execGit passes a third argument (`trim`) to _spawnResult, so the end
     // anchor stops at the program name rather than at the closing paren.
-    ['execGit', 'export function execGit', "_spawnResult(result, 'git'"],
+    ['execGit', 'export function execGit', "}), 'git', opts.trim"],
     ['execNpm', 'export function execNpm', "_spawnResult(result, 'npm')"],
     ['execTool', 'export function execTool', '_spawnResult(result, program)'],
   ];
